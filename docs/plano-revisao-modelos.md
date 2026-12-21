@@ -1,0 +1,257 @@
+# Revisão dos modelos: pele, anatomia e marcos
+
+**Situação:** revisão de dezembro de 2026 sobre o `main`, depois do [PR 17](https://github.com/rodrigohaeitmann-sudo/anatomia/pull/17). É um diagnóstico e um plano: nada daqui foi aplicado ao modelo.
+
+**Para refazer as medidas:**
+
+```bash
+node scripts/hybrid/decode_model.mjs
+```
+
+```bash
+python3 scripts/hybrid/review_model.py
+```
+
+O script imprime a tabela de achados e grava `assets/build/checks/review-model.json`.
+
+## Resumo
+
+- **As conferências automáticas passam.** As cinco suítes do repositório (mama, pele, hábito, poses e retalhos) passam. Elas medem o que foram feitas para medir: mapas, emendas e estiramentos. Não medem se o corpo inteiro está coerente.
+- **O problema principal é a pele.**
+  - É uma casca só do tronco, com quatro aberturas: pescoço, os dois ombros e o quadril.
+  - Pelas aberturas aparecem a borda cortada e o interior oco.
+  - O braço não tem pele.
+  - A pele também não tem coordenadas de textura. O aspecto vem só de um shader procedural, e de perto ela parece plástica.
+- **A pele é feminina e o corpo por baixo é masculino.**
+  - Pele e mamas vêm do Visible Human feminino (HRA). Esqueleto, músculos, vasos e nervos vêm do BodyParts3D, que é masculino.
+  - O registro entre as duas fontes é rígido, com erro médio de 7 mm.
+  - No dorso isso aparece direto: a espinha ilíaca posterossuperior atravessa a pele em até 23 mm, e o grande dorsal em até 6 mm na região lombar. O ângulo inferior da escápula fica 47 mm abaixo da pele; o esperado é até cerca de 20 mm.
+- **Os marcos ósseos estão no lugar.** Os níveis vertebrais conferem com a referência dentro de 2 cm: incisura jugular, ângulo esternal, escápula, crista ilíaca, margem costal, umbigo.
+- **Os desvios estão nas relações locais:**
+  - a mama fica cerca de uma costela abaixo do padrão;
+  - a torácica interna corre rente ao esterno;
+  - o nervo axilar fica longe do colo cirúrgico;
+  - o peitoral maior não chega à origem no esterno;
+  - esterno e coluna se desviam até 14 mm para o lado.
+- **Proposta em cinco fases.**
+  1. Pele: fechar braços, pescoço e quadril, dar textura e um material próprio.
+  2. Base anatômica coerente com o corpo feminino.
+  3. Validação contínua dos marcos.
+  4. Interatividade de nível profissional.
+  5. Governança do conteúdo.
+
+## 1. O que foi revisado e como
+
+| Modelo | Conteúdo | Fonte |
+|---|---|---|
+| Tronco híbrido (`public/models/hybrid/torso-female-hybrid.glb`) | 223 malhas, 52 estruturas, 2,0 milhões de triângulos; 8,7 MB (celular: 3,3 MB) | BodyParts3D 4.3 (191 malhas), BodyParts3D 3.0 (grande dorsal), Z-Anatomy (14), HRA (17) |
+| Anatomia esquemática da mama | 10 estruturas traçadas por regras da literatura (perfurantes, septo de Würinger, ramos cutâneos) | pipeline próprio |
+| Estados da mama | sem ptose, ptose I–III, G3 e G4, com o hábito corporal que acompanha os graus maiores | mapa sobre a mama HRA |
+| Passo a passo | 19 sequências de mamoplastia e 3 de reconstrução (mastectomia, grande dorsal, TRAM) | pipeline próprio |
+| Poses do braço | abdução de 90° e de 130°, flexão de 90° | pipeline próprio |
+| Aba Estudo | 71 marcos, 55 áreas de origem e inserção | Z-Anatomy e cálculo próprio |
+
+**Métodos:**
+
+1. **Suítes do repositório.** As cinco suítes de conferência (seção 3).
+2. **Medições novas** (`scripts/hybrid/review_model.py`):
+   - os marcos contra a anatomia de superfície;
+   - as relações de nervos e vasos com o osso;
+   - as fixações musculares;
+   - as partes moles sobre os marcos palpáveis;
+   - a topologia da pele;
+   - as estruturas que atravessam a pele.
+3. **Capturas no app (desktop).** A câmera gira em volta do tronco com a pele opaca, e as vistas de camadas são feitas com a pele translúcida.
+4. **Leitura do código** de material, luz e rótulos.
+5. **Comparação** com as bases de origem e com a literatura (seção 2 e referências).
+
+## 2. Bases de referência
+
+| Base | O que oferece | Uso aqui |
+|---|---|---|
+| [BodyParts3D](https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/README_e.html) (DBCLS) | Corpo inteiro masculino em malhas, cada uma com o identificador da FMA. O manifesto registra CC BY-SA 2.1 JP; o arquivo oficial hoje lista CC BY 4.0 | Esqueleto, músculos, vasos e nervos |
+| [Z-Anatomy](https://github.com/Z-Anatomy/Models-of-human-anatomy) | Atlas em Blender derivado do BodyParts3D, com nomes da Terminologia Anatômica; CC BY-SA 4.0 | Fáscias, linfonodos, áreas de origem e inserção, marcos |
+| [Human Reference Atlas](https://hubmapconsortium.github.io/ccf/pages/ccf-3d-reference-library.html) (CCF 3D Reference Object Library) | Órgãos de referência feitos a partir do Visible Human masculino e feminino (NLM); CC BY 4.0 | Pele e mamas (VH Female v1.3) |
+| Foundational Model of Anatomy e Terminologia Anatômica 2 (FIPAT) | Ontologia e terminologia oficiais | Nomes e hierarquia das estruturas |
+| Anatomia de superfície e estudos de imagem e de cadáver | Níveis vertebrais, posição da mama, distâncias de vasos | Valores de referência (seção 6) |
+
+## 3. Conferências automáticas do repositório
+
+| Suíte | O que mede | Resultado |
+|---|---|---|
+| `check:breast` | Mapa da mama no app comparado ao pipeline | ok, erro máximo de 0,0009 mm |
+| `check:skin` | Vincos do mapa, pele movida fora da mama, bordas do recorte, refinamento e normais no app | ok. Vinco pior 5,9° (limite 8°); dente das bordas p95 0,12–0,18 mm; aresta máxima 5,1 mm (desktop) e 7,0 mm (celular); normais p95 1,1–2,1°, máximo 13–32° nas dobras |
+| `check:habitus` | Hábito no app comparado ao pipeline; vasos e nervos sob a pele | ok, erro máximo de 0,0003 mm |
+| `check:poses` | Vasos e nervos nas posições do braço | ok pelos limites atuais. O pior estiramento chega a ×6,4 (nervo toracodorsal em abdução de 130°) e o p99 a ×2,6 |
+| `check:flaps` | Mastectomia e retalhos | ok |
+
+As suítes garantem que cada peça faz o que foi desenhada para fazer. O que segue é o que elas não cobrem.
+
+## 4. Pele: achados
+
+| # | Achado | Evidência | Impacto | Gravidade |
+|---|---|---|---|---|
+| P1 | **Casca só do tronco, com quatro aberturas** | Malha única de 54.899 vértices e 55 cm de altura. Aberturas planas: pescoço (42 cm de perímetro), ombros (58 e 59 cm) e quadril (97 cm). Nas capturas de lado, de cima e de baixo aparecem o interior oco e a borda. A pele de origem tem o corpo inteiro, mas os braços estão abduzidos; por isso o pipeline cortou só o tronco | O braço não tem pele: úmero, deltoide, bíceps, tríceps, vasos e nervos ficam expostos. Os epicôndilos e o tubérculo maior, palpáveis, ficam sem pele por cima. Visualmente o modelo parece um manequim cortado | Alta |
+| P2 | **Sem coordenadas de textura nem mapas** | As 223 malhas do GLB têm só posição e normal; 15 materiais de cor lisa, um por tecido | Não há como aplicar textura de pele, poros, aréola pintada nem mapa de normal | Alta |
+| P3 | **Aspecto plástico de perto** | O shader (`src/lib/skinShader.ts`) faz luz que contorna o terminador com tom avermelhado, manchas suaves, microrrelevo por ruído e borda escura nos cortes. Não há espalhamento real sob a pele, nem variação de tom por região, nem dobras finas | A pele parece emborrachada no zoom | Média |
+| P4 | **Partes moles erradas no dorso e na pelve** | Pele feminina sobre esqueleto masculino com registro rígido (rms 7,1 mm; o do Z-Anatomy é 2,0 mm). Espinha ilíaca posterossuperior 15 mm fora da pele; ângulo inferior da escápula 47 mm e borda medial 45 mm abaixo da pele; espinha ilíaca anterossuperior 43 mm | Os marcos palpáveis do dorso e da pelve não correspondem ao que se sente na paciente | Alta |
+| P5 | **Estruturas que atravessam a pele** | Longe das aberturas: osso do quadril até 23 mm, na espinha ilíaca posterossuperior; grande dorsal até 6 mm na região lombar (2.582 vértices). O resto que fica fora está além das aberturas: braço, base do pescoço (trapézio, elevador da escápula, plexo braquial), abaixo do quadril (oblíquo externo) | Aparecem pela pele opaca nas vistas do dorso | Média |
+| P6 | **Emendas de tom** | A pele dos passos tem cor própria: no resultado do dorso o retalho aparece mais escuro que o tronco. Na vista `ptose-mamaria/frente`, uma fileira vertical de pontos escuros corre no vale entre as mamas. Pode ser a emenda dos mapas das duas mamas ou triângulos que viram de lado na dobra; a origem está a confirmar | Emendas visíveis nas vistas de resultado | Média |
+| P7 | **Luz presa à cena** | Luz principal fixa na frente, em cima, à direita; o preenchimento azulado vem de trás (`AnatomyViewer.tsx`, linhas 849–853). Ao girar para as costas, o dorso fica escuro e acastanhado | O dorso fica difícil de ler (grande dorsal, escápula) | Média |
+| P8 | **Rótulos através do corpo** | O rótulo só some fora do enquadramento (`PinOverlay.tsx`, linha 21). Não há teste de oclusão: de costas, os rótulos das mamas aparecem sobre o dorso | Confunde a leitura das vistas giradas | Média |
+| P9 | **Transparência ordenada por objeto** | A pele translúcida (opacidade 0,28) não grava profundidade, e a ordem de desenho é por malha (padrão do three.js). Não apareceu erro nas capturas desta revisão, mas camadas translúcidas sobrepostas podem trocar de ordem conforme o ângulo | Risco nas vistas de camadas | Baixa |
+| P10 | **Qualidade da malha** | Sem vértices duplicados nem arestas não manifold; orientação consistente; 101 triângulos finos (ângulo < 5°); aresta mediana 3,6 mm. O mamilo se projeta até 5 mm, como esperado | Boa | — |
+
+## 5. Anatomia: achados
+
+| # | Achado | Evidência | Gravidade |
+|---|---|---|---|
+| A1 | **Fontes de sexos diferentes** | Pele e mamas são femininas (Visible Human, 59 anos). Esqueleto, músculos, vasos e nervos são masculinos. Os músculos da parede abdominal ficavam cerca de 10 cm atrás da pele e só foram trazidos à frente nos passos do TRAM (`docs/plano-retalhos-miocutaneos.md`) | Alta |
+| A2 | **Conteúdo assimétrico e incompleto** | Só o lado operado tem anatomia profunda completa; do outro lado ficam a mama, os peitorais, a escápula e as costelas. Faltam o úmero contralateral, L3–L5, o sacro, o osso do quadril contralateral, a coluna cervical, o pescoço e o antebraço. A parede abdominal do modelo livre só tem o oblíquo externo; reto, oblíquo interno, transverso e bainha aparecem só nos passos do TRAM | Alta |
+| A3 | **Linha mediana desalinhada** | Esterno e processos espinhosos (T3, T7, T12) se desviam até 14 mm no sentido lateral; o esperado é o mesmo plano sagital, ±5 mm | Média |
+| A4 | **Mama baixa e lateral em relação ao tórax** | Sulco sobre a 7ª costela (referência: 6ª). Topo da mama 3,9 cm acima da 4ª costela, perto da 3ª (referência: 2ª). Mamilo no 5º espaço, a 11,0 cm da linha do esterno e 4 cm lateral ao ponto médio da clavícula. As costelas 4–6 chegam só a 11,1–12,7 cm da linha do esterno, então o mamilo fica quase na borda lateral da caixa torácica. Fúrcula–mamilo de 22,1 cm em linha reta e 22,6 cm sobre a pele (ideal 19–21,5 cm). É a mama real da doadora sobre um tórax masculino | Média |
+| A5 | **Torácica interna rente ao esterno** | 0,3 cm da borda (mediana do 2º ao 4º espaço). Referência: 1,0 cm no 1º espaço e 1,9 cm no 6º, em cadáveres; 1,2 cm no 3º, em necropsias | Média (pedículos e perfurantes mediais) |
+| A6 | **Fixações musculares** | 51 de 55 áreas de origem ou inserção ficam a até 10 mm do músculo (mediana de 3 mm). As que não ficam: peitoral maior na origem esternal (19 e 31 mm), oblíquo externo na crista ilíaca (28 mm) e infraespinal na origem (16 mm) | Média |
+| A7 | **Nervo axilar afastado do colo cirúrgico** | 19 mm do marco, quando deveria contorná-lo. O radial está no sulco (8 mm) e o ulnar atrás do epicôndilo medial (11 mm) | Baixa |
+| A8 | **Nervos que faltam** | Os intercostais do 3º ao 11º e seus ramos cutâneos existem só como esquemas da mama. Não há nervo supraescapular | Média (inervação da mama e do complexo areolopapilar) |
+| A9 | **Nervos esticados nas poses** | p99 de ×1,3 a ×2,6 nas poses do braço; nervos reais deslizam em vez de esticar | Média |
+
+## 6. Marcos anatômicos: validação
+
+As medidas são feitas no lado operado. "Acima" e "abaixo" valem com o tronco em pé. Os níveis abaixo de L2 são extrapolados, porque o modelo não tem L3–L5.
+
+| Marco | Medido | Referência | Situação |
+|---|---|---|---|
+| Incisura jugular | corpo de T3, 9 mm abaixo do disco T2–T3 | disco T2–T3 (TC de 1.035 pacientes: T2 ou T3) | ok |
+| Ângulo esternal | 1 mm abaixo do disco T4–T5 | disco T4–T5 | ok |
+| Junção xifoesternal | corpo de T8, 18 mm acima do centro de T9 | T9 | ok, no limite |
+| Ângulo inferior da escápula | ponta do processo espinhoso de T7 (+1 mm) | T7, braço ao lado do corpo | ok |
+| Ângulo superior da escápula | 7 mm acima da ponta de T2 | T2 | ok |
+| Espinha da escápula (marco do app) | 14 mm acima da ponta de T3 | raiz da espinha em T3 | ok |
+| Ponto mais alto da crista ilíaca | 7 mm acima da ponta de L4 (extrapolada) | L4 (plano supracristal) | ok |
+| Margem costal (ponto mais baixo) | corpo de L2, 21 mm acima do centro de L3 | L3 (plano subcostal) | ok, no limite |
+| Umbigo | 7 mm abaixo do disco L3–L4; 8 cm acima das espinhas ilíacas anterossuperiores; 0,2 cm da linha do esterno | disco L3–L4, na linha mediana | ok |
+| Mamilo | 5º espaço intercostal; 11,0 cm da linha do esterno | 4ª costela ou 4º espaço na linha hemiclavicular (4º–5º na mulher); 9–11 cm | ok, no limite |
+| Mamilo e sulco | mamilo 5,2 cm acima do sulco | mamilo acima do sulco, sem ptose | ok |
+| Sulco inframamário | sobre a 7ª costela | 6ª costela | atenção |
+| Topo da mama | 3,9 cm acima da 4ª costela (a 2ª e a 3ª não chegam a essa linha) | 2ª costela | atenção |
+| Fúrcula–mamilo | 22,1 cm em linha reta; 22,6 cm sobre a pele | ideal 19–21,5 cm | atenção |
+| Hilo do grande dorsal | 10,4 cm abaixo da artéria axilar | cerca de 10 cm | ok |
+| Artéria toracodorsal | 2,6 mm do hilo | entra no hilo | ok |
+| Artéria supraescapular | 6,5 mm da incisura da escápula | sobre o ligamento transverso | ok |
+| Nervo torácico longo | 3,2 cm da linha axilar média | sobre o serrátil, perto da linha | ok |
+| Partes moles sobre marcos palpáveis | ângulo esternal 5 mm; acrômio 15 mm; incisura jugular 15 mm; T7 18 mm; clavícula 21 mm; espinha da escápula 33 mm; borda medial 45 mm; ângulo inferior 47 mm; espinha ilíaca anterossuperior 43 mm; posterossuperior 15 mm fora da pele | marcos subcutâneos 3–20 mm; crista e espinhas ilíacas 10–40 mm | atenção |
+| Marcos palpáveis do braço | epicôndilos e tubérculo maior sem pele por cima | todo marco palpável sob a pele | fora |
+
+## 7. Interatividade: o que existe e o que falta
+
+**Já existe:**
+- **Navegação guiada:** packs com marcadores numerados, texto e relações; modo livre.
+- **Ferramentas do modelo:**
+  - camadas;
+  - corte com face preenchida e vista 2D do corte, em que se toca para identificar;
+  - forma da mama, com medidas sobre a pele (fúrcula–mamilo, mamilo–sulco, volume);
+  - braço;
+  - dissecção: profundidade, janelas de pele, estruturas rebatidas e espaços cirúrgicos;
+  - anotações.
+- **Aba Estudo:** marcos (com os palpáveis destacados), fibras, zonas de perfurantes, régua em linha reta e autoavaliação "encontre o marco", com erro em mm e histórico salvo no aparelho.
+- **Outros:** revisão do especialista, foco cirúrgico, isolar, modo aula, versão de celular e o identificador da FMA na ficha.
+
+**Falta para um nível profissional:**
+- **Pele sobre o osso:** tocar a pele e ver o marco ósseo embaixo, com a profundidade e o nível vertebral.
+- **Medida livre sobre a pele:** a régua mede em linha reta; falta a distância ao longo da pele entre quaisquer dois pontos.
+- **Marcação pelo usuário:** desenhar a marcação cirúrgica (padrão de Wise, elipse do TRAM, fuso do grande dorsal) e comparar com a de referência.
+- **Controle dos passos:** a animação entre passos roda inteira; falta arrastar, pausar no meio com a câmera livre e voltar.
+- **Comparação:** antes e depois, ou duas técnicas lado a lado.
+- **Rótulos e luz:** rótulos que respeitam a oclusão (P8) e luz que acompanha a câmera (P7).
+- **Avaliação além dos marcos:** identificar estruturas, ordenar passos, relações.
+- **Terminologia:** nomes da Terminologia Anatômica 2 (latim, português, inglês).
+- **Realidade aumentada** no celular.
+
+## 8. Plano de melhoria
+
+Esforço: P (dias), M (1–2 semanas), G (3 semanas ou mais). Cada fase termina com `review_model.py` e capturas de antes e depois.
+
+### Fase 1 — Pele profissional (prioridade)
+
+| Tarefa | Solução | Aceite | Esforço |
+|---|---|---|---|
+| 1.1 Fechar braço, pescoço e quadril | Recuperar a pele do braço da própria HRA e trazê-la à posição anatômica com os pesos do sistema de poses (o mesmo que já move músculos, vasos e nervos). Estender a pele até a base do pescoço e a raiz das coxas, fechando com tampas lisas | Nenhuma abertura visível nas vistas giradas; todos os marcos palpáveis do braço sob a pele; "Estruturas além das aberturas" vazio | G |
+| 1.2 Coordenadas de textura e mapas | Desdobrar a pele (UV com xatlas ou Blender, emendas nas costas e nas axilas). Gerar os mapas de cor (com variação de tom por região), normal (poros e dobras finas), rugosidade e espessura. Comprimir em KTX2: 2k no desktop, 1k no celular | Pele sem aspecto plástico no zoom; até 4 MB a mais no desktop | G |
+| 1.3 Material de pele | Espalhamento sob a pele (pré-integrado ou em espaço de tela) guiado pelo mapa de espessura, mais sheen. A pele dos passos usa o mesmo material, com transição suave na emenda | Sem emenda de tom nos resultados (dorso e abdome); linha do vale entre as mamas explicada e resolvida | M |
+| 1.4 Luz e rótulos | Luz principal presa à câmera, com contraluz suave. Rótulos com teste de oclusão (profundidade ou raio): esmaecem quando a âncora fica atrás do corpo | Dorso legível de costas; nenhum rótulo sobre o lado oposto | P |
+| 1.5 Transparência correta | Transparência independente da ordem (weighted blended OIT) ou dithering para a pele e as camadas translúcidas | Nenhuma troca de camadas nas vistas de camadas, girando 360° | M |
+| 1.6 Aréola na pele | Aréola pintada na textura da pele, com relevo no mapa de normal; o mamilo continua como malha | Borda da aréola sem degrau | P |
+
+### Fase 2 — Base anatômica coerente
+
+| Tarefa | Solução | Aceite | Esforço |
+|---|---|---|---|
+| 2.1 Corpo feminino sob a pele feminina | Duas vias, a decidir (seção 10). **A)** Deformar esqueleto e músculos do BodyParts3D para a pele HRA por registro não rígido guiado por marcos (pelve feminina mais larga, caixa torácica, escápulas). **B)** Licenciar um modelo feminino completo (esqueleto, músculos, vasos e nervos) e manter a HRA onde ela for melhor | Partes moles de 3 a 40 mm em todos os marcos palpáveis; "Estruturas que atravessam a pele" só no mamilo | G |
+| 2.2 Registro por marcos | Trocar o ICP rígido (rms de 7 mm) por registro com marcos pareados: incisura jugular, xifoide, processos espinhosos, espinhas ilíacas, acrômios | rms de até 3 mm nos marcos | M |
+| 2.3 Linha mediana | Alinhar esterno e coluna no plano sagital | Desvio de até 5 mm | P |
+| 2.4 Mama sobre o tórax | Manter a mama real da doadora e oferecer uma mama de referência didática: sulco na 6ª costela, mamilo no 4º–5º espaço perto da linha hemiclavicular, fúrcula–mamilo de 19–21 cm | As duas no seletor Forma, com as medidas na ficha | M |
+| 2.5 Correções locais | Torácica interna a 1–2 cm da borda do esterno; peitoral maior até a origem esternal; oblíquo externo até a crista; infraespinal na fossa; nervo axilar contornando o colo cirúrgico | Todas as relações da seção 6 em "ok" | M |
+| 2.6 Completar o corpo | Espelhar a anatomia profunda para o lado contralateral (com o úmero). Acrescentar L3–L5, sacro, quadril contralateral e coluna cervical. Levar a parede abdominal completa ao modelo livre. Fazer os intercostais 3–11 a partir dos existentes e acrescentar o nervo supraescapular | Os dois lados navegáveis; sem buracos ao girar | G |
+| 2.7 Nervos que deslizam | Nos movimentos do braço, nervos e vasos deslizam ao longo do trajeto em vez de esticar | p99 de estiramento até ×1,15 em todas as poses | M |
+
+### Fase 3 — Marcos e validação contínua
+
+| Tarefa | Solução | Aceite | Esforço |
+|---|---|---|---|
+| 3.1 Conferência de marcos | Transformar `review_model.py` em `npm run check:landmarks`, com tolerâncias por linha e saída de erro | Roda no CI e falha fora da tolerância | P |
+| 3.2 Penetrações por estrutura | Incluir a pele do braço (depois de 1.1) e travar "Estruturas que atravessam a pele" | Zero fora do mamilo | P |
+| 3.3 Ficha do marco | Em cada um dos 71 marcos: referência bibliográfica, nível vertebral, palpabilidade e profundidade medida | Ficha completa nos 71 | M |
+| 3.4 Terminologia | Nome da Terminologia Anatômica 2 (latim, português, inglês), ao lado do identificador da FMA que a ficha já mostra, com fonte e licença por estrutura | 100% das estruturas | M |
+
+### Fase 4 — Interatividade
+
+| Tarefa | Solução | Esforço |
+|---|---|---|
+| 4.1 Palpação | Tocar a pele mostra o marco ósseo mais próximo embaixo, a profundidade e o nível vertebral. Inclui o exercício "palpe e confirme" na autoavaliação | M |
+| 4.2 Medida sobre a pele | Régua geodésica, ao longo da pele, entre dois pontos quaisquer, que acompanha o estado da mama e a pose do braço; acrescentar linha média–mamilo e mamilo–mamilo às medidas da Forma | M |
+| 4.3 Marcação cirúrgica | O usuário desenha na pele; o app compara com a marcação de referência e mostra o desvio em mm | G |
+| 4.4 Linha do tempo dos passos | Controle arrastável da animação, pausa com câmera livre e retorno | M |
+| 4.5 Comparação | Antes e depois, ou duas técnicas lado a lado, com a câmera sincronizada | M |
+| 4.6 Autoavaliação ampliada | Além de "encontre o marco": identificar estruturas, ordenar passos, relações; por pack, com progresso | M |
+| 4.7 Realidade aumentada | WebXR no celular, para pôr o modelo sobre a mesa | M |
+| 4.8 Acessibilidade e desempenho | Navegação por teclado e leitor de tela nos painéis; níveis de detalhe e carregamento progressivo, com orçamento de triângulos por aparelho | M |
+
+### Fase 5 — Conteúdo e governança
+
+- **Revisão por especialista:** usar o fluxo exportável que já existe, por pack, com o estado de cada achado.
+- **Versionamento:** registro de mudanças dos modelos, com a saída de `review_model.py` antes e depois de cada versão.
+- **Licenças:** BodyParts3D, HRA (CC BY 4.0) e Z-Anatomy (CC BY-SA 4.0, que exige compartilhar derivados com a mesma licença), atribuídas na ficha e numa página "Fontes". Confirmar a licença vigente do BodyParts3D.
+
+## 9. Prioridade
+
+| Ordem | O quê | Por quê |
+|---|---|---|
+| 1 | 1.1 fechar a pele; 1.4 luz e rótulos | É o que mais denuncia o modelo como amador, em qualquer vista |
+| 2 | 3.1 conferência de marcos | Trava os ganhos e mede as fases seguintes; o script já existe |
+| 3 | 1.2–1.3 textura e material de pele | Realismo de perto, sem emendas |
+| 4 | 2.1–2.2 corpo feminino coerente | Resolve P4, P5, A1 e parte de A4 de uma vez |
+| 5 | 2.5–2.6 correções e corpo completo | Relações finas e os dois lados |
+| 6 | Fase 4 | Diferencial didático |
+
+## 10. Decisões que dependem de você
+
+- **Base do corpo feminino (2.1):** deformar a base masculina (sem custo de licença, mais trabalho, menos fiel) ou licenciar um modelo feminino completo (mais fiel, com custo e restrições).
+- **Mama de referência (2.4):** manter só a mama real da doadora ou oferecer também uma mama didática.
+- **Escopo do corpo (1.1 e 2.6):** tronco com os dois braços, ou também pescoço, cabeça e coxas.
+
+## Referências
+
+- Níveis vertebrais da incisura jugular e do ângulo esternal, TC de 1.035 pacientes: https://pubmed.ncbi.nlm.nih.gov/37866208/
+- Anatomia topográfica do tórax (UAMS): https://medicine.uams.edu/neuroscience/education/medical-school-courses/human-structure-module/anatomy-tables/topographical-anatomy-tables/topographical-anatomy-of-the-thorax/
+- Níveis vertebrais (Loyola): https://www.meddean.luc.edu/lumen/meded/grossanatomy/2010/VertebralLevels.pdf
+- Moore, K. L. *Anatomia orientada para a clínica*: planos subcostal e supracristal, umbigo, escápula.
+- Artéria torácica interna e borda do esterno (cadáveres, 1997): https://doaj.org/article/2d31a501f12e42dab72bb8c8bfd96df3
+- Artéria torácica interna e borda do esterno (necropsias, 2015): https://www.pubmed.gov/26488008/
+- Mama da 2ª à 6ª costela; mamilo na 4ª costela, na linha hemiclavicular (StatPearls): https://www.statpearls.com/point-of-care/18562
+- Medidas ideais da mama (Liu et al., 2011): https://pubmed.ncbi.nlm.nih.gov/21301308/
+- BodyParts3D (DBCLS): https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/README_e.html
+- Z-Anatomy: https://github.com/Z-Anatomy/Models-of-human-anatomy
+- CCF 3D Reference Object Library (Human Reference Atlas): https://hubmapconsortium.github.io/ccf/pages/ccf-3d-reference-library.html
+- Visualização 3D no ensino de anatomia, metanálise de estudos randomizados: https://link.springer.com/article/10.1186/s12909-024-05403-4
+- Espalhamento sob a pele em three.js: https://threejs.org/docs/pages/module-SubsurfaceScatteringShader.html.md
