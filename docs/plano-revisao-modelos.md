@@ -312,7 +312,8 @@ As fixações passaram de 55 para 53 porque duas áreas da origem do peitoral ma
 - **Sombra e pele dos retalhos.** As peças de pele das cirurgias, e parte dos músculos e fáscias do Z-Anatomy, têm as faces viradas para dentro. O teste de sombra caía atrás da própria superfície e elas escureciam quando a câmera chegava perto. O teste agora vai sempre para o lado da luz. No corte, essas malhas são viradas para fora, para a face cortada aparecer cheia.
 - **Abertura da pele do tronco.** Era feita tirando triângulos inteiros e deixava uma borda serrilhada sobre o retalho; agora é cortada na linha do retalho, com 1,5 mm de sobreposição.
 - **Pele opaca e fechada.** O que está por baixo não é desenhado: músculos e ossos que seguem para o braço saíam pela face plana que fecha o tronco onde o braço não aparece.
-- **Grande dorsal.** O fuso desceu de 3,5 para 5 cm abaixo da ponta da escápula, para a ilha não encostar na linha onde começa a pele do braço.
+- **Grande dorsal.** O fuso desceu de 3,5 para 6,6 cm abaixo da ponta da escápula, para a ilha não encostar na linha onde começa a pele do braço; fica mais perto da altura da faixa do sutiã, a 3 cm da linha média.
+- **Mastectomia e retalhos.** As três sequências foram refeitas ([plano dos retalhos](plano-retalhos-miocutaneos.md), seção 7.3). As peles e os músculos rasgavam ou amassavam nos quadros do meio da animação, o implante atravessava o músculo e a bainha aberta cobria o reto. Agora nenhum triângulo estica mais de 5 vezes (antes, até 60), nada sai da pele em nenhum quadro e o reto do TRAM gira junto com o retalho do começo ao fim. `npm run check:flaps` confere tudo isso.
 
 ### 11.4 Referências acrescentadas
 

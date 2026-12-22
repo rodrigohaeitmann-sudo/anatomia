@@ -266,6 +266,9 @@ As variantes (poupadora de pele, poupadora do complexo areolopapilar, reconstru�
 - **Pedículo do grande dorsal.** A distância da origem ao hilo, em todos os quadros, é ≤ 1,01 × o comprimento livre.
 - **Malhas de pele.** Triângulos invertidos em relação ao repouso, pela direção para fora do tronco, ≤ 1% de cada malha nos quadros em que a pele está deitada no corpo (os retalhos erguidos e as peças em movimento não entram).
 - **Encaixe da ilha.** No resultado, a borda da ilha fica a ≤ 2 mm da borda do defeito (p95).
+- **Caminho.** Do túnel ao resultado, em todos os quadros, inclusive os intermediários, nenhum tecido do retalho sai da pele posta sobre ele (1,5 mm de tolerância).
+- **Malhas inteiras.** Nenhum triângulo de pele, gordura, músculo, fáscia ou vaso estica mais de 6 vezes; a pele não tem lascas (altura menor que 0,1 mm) nem mais de 13 cm de vincos acima de 45° quando está deitada no corpo.
+- **Ilha, implante, umbigo e bainha.** A ilha do dorso fica a 2 cm ou mais da linha média e sobre o músculo; o músculo cobre o implante (até 3% descoberto) e não é atravessado por ele; a abertura do umbigo é um anel em volta dele (± 0,5 mm); a bainha aberta não fica sobre o músculo.
 - **Tecido.** No resultado, nenhum vértice da gordura, do músculo ou do implante fica mais de 1,5 mm fora da pele da mama, e o implante não entra mais de 2 mm na parede.
   - O reto do TRAM, dobrado sobre o rebordo, levanta a pele: ele é conferido contra a pele como posta sobre ele (inserção, fechamento e resultado), e contra a pele do tronco onde nenhuma pele da sequência o cobre.
 - **Volumes e comprimentos.** São gravados com os dados e mostrados nos textos.
@@ -357,6 +360,23 @@ O modelo foi refeito: ossos, músculos, vasos e nervos tomaram a forma do corpo 
 - **Grande dorsal na região lombar.** O músculo não atravessa mais a pele; o recolhimento nos passos caiu de 20,7 mm para 0,3 mm.
 - **Altura do fuso.** Passou de 3,5 para 5 cm abaixo da ponta da escápula. Mais alto, a ponta lateral da ilha encostava na linha onde começa a pele do braço, que agora existe. O fuso chega à mama inclinado 79° e gira 65° sobre o músculo na inserção.
 - **Medidas da conferência** (`npm run check:flaps`): pedículo sem estiramento (×1,0); borda da ilha à borda do defeito, p95 de 1,6 mm no grande dorsal e 1,1 mm no TRAM; pele invertida de até 0,60% (dorso).
+
+### 7.3 Retalhos refeitos (dezembro de 2026)
+
+O que segue substitui o que está acima sobre a passagem pelos túneis, o reto do TRAM e o implante:
+
+- **Malhas.** As linhas do desenho (ilha, limites do descolamento, zonas) cruzavam-se a menos de 1 mm umas das outras e a triangulação deixava lascas que rasgavam quando a pele se movia. Agora são unidas numa grade de 0,4 mm antes de triangular.
+- **Peles sobre o retalho.** A pele descolada assenta sobre o tecido como um pano, e não célula a célula. O tecido, por sua vez, é comprimido para caber sob ela: no túnel, na loja e no epigástrio, em todos os quadros.
+- **Grande dorsal no túnel.** O retalho passa deitado sobre si mesmo e se desenrola na loja; antes ficava em pé no meio do caminho e saía da pele em até 11 cm por um instante da animação.
+- **Implante.** É uma cúpula lisa e redonda sob o espaço do envelope (209 mL). O músculo assenta sobre ela sem entrar no canto da borda e a cobre por inteiro. No passo do implante, o músculo e a ilha ficam transparentes para ele aparecer.
+- **Tamanho das ilhas.** O desenho é feito num plano que mede o arco da parede. A pele fica por fora dela: no dorso o fuso saía 22% mais longo que o defeito e passava 2 cm da linha média; no abdome, 36%. Agora as duas ilhas têm o tamanho do defeito medido sobre a pele de cada lugar (17,7 × 6,1 cm).
+- **Lugar do fuso.** O centro fica 6,6 cm abaixo da ponta da escápula, perto da altura do sulco inframamário, que é a da faixa do sutiã. A ponta medial fica a 3 cm da linha média e a lateral, 1,6 cm atrás da borda anterior do músculo. O fuso chega à mama inclinado 87° e gira 73° sobre o músculo na inserção.
+- **Mastectomia.** A elipse passou de 18,9 para 17,7 cm. A aréola aparece desde a marcação. O leito desce com inclinação suave a partir dos limites, sem degraus nem aro no sulco, e os retalhos assentam sobre a parede como um pano.
+- **Reto do TRAM.** O trecho entre o rebordo e o retalho não dobra mais sobre si mesmo com meia torção: ele se enrola num feixe com um terço da largura e faz a curva no plano, a mais aberta que o comprimento permite, acompanhando o giro do retalho desde o primeiro quadro. Seccionado embaixo, encurta até 25% do comprimento. Nenhuma face estica mais de 3 vezes; antes chegava a 20.
+- **Bainha anterior.** Abre em duas folhas a partir de uma fenda. Antes as folhas estavam presas uma à outra e uma camada branca cobria o leito e o músculo.
+- **Elipse do abdome.** As pontas são afiladas, como se marca, para o fechamento não fazer degrau. O retalho superior inteiro sobe no descolamento; metade dele ficava presa na linha média.
+- **Umbigo.** A abertura é cortada na posição que, depois do fechamento, forma um anel de 14 mm em volta dele.
+- **Conferência** (`npm run check:flaps`), além do que já havia: nenhum tecido do retalho fora da pele em nenhum quadro, do túnel ao resultado; nenhum triângulo esticado mais de 6 vezes; sem lascas nem vincos na pele deitada no corpo; implante coberto pelo músculo; ilha do dorso fora da linha média e sobre o músculo; anel do umbigo; bainha fora do leito. A versão anterior falha em todas elas (135 falhas).
 
 ## 8. Referências
 

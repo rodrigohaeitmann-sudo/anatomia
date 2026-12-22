@@ -60,7 +60,7 @@ LIFT = 0.15  # mm: a skin patch lies this far over the skin of the trunk it repl
 
 # ---- mastectomy ------------------------------------------------------------------------------------
 FLAP_MM = 6.0  # thickness of the skin flaps (skin and the subcutaneous layer kept on them)
-ELLIPSE = {"a": 58.0, "b": 27.0, "tilt": 14.0, "shift": 10.0}  # semi-axes in the unrolled plane (mm), tilt up towards the axilla
+ELLIPSE = {"a": 54.0, "b": 27.0, "tilt": 14.0, "shift": 10.0}  # semi-axes in the unrolled plane (mm), tilt up towards the axilla
 # (degrees) and shift of the centre from the nipple towards the axilla along the axis (mm)
 LIMITS = {"top": 112.0, "sternalU": 24.0, "belowFold": 15.0, "ldMargin": 4.0, "round": 10.0, "lateralU": 246.0}
 # lateralU: the skin patch stops at this u (84 degrees from the front): behind it the side of the breast overhangs the
@@ -69,7 +69,9 @@ SKIRT = 14.0  # mm of skin round the dissection that stays as it is (the trunk s
 SPACING = 3.0
 FLAP_RAISE = 38.0  # degrees: the flaps raised as by retractors
 SCAR_EXTENSION = 12.0  # mm the scar of the closure runs past each tip of the ellipse (the dog-ears are taken up)
-REMOVAL_FADE = 25.0  # mm inside the limits over which the skin comes down to the wall
+REMOVAL_FADE = (25.0, 62.0)  # mm inside the limits over which the skin comes down to the wall: the thicker the tissue at the
+REMOVAL_SLOPE = 0.45  # limit, the longer the way down (steepest slope), so the limits do not show as steps in the skin
+MOUND_FADE = 16.0  # mm inside the limits over which the breast itself (what stands over the trunk) is gone
 SPECIMEN_OUT = np.array([75.0, -125.0, 95.0])  # mm: where the specimen is laid (medial, down, forward)
 
 COLORS = {
@@ -121,6 +123,41 @@ def ellipse_points(centre, a: float, b: float, tilt_deg: float, n: int = 160) ->
     c, s = np.cos(np.radians(tilt_deg)), np.sin(np.radians(tilt_deg))
     x, y = a * np.cos(t), b * np.sin(t)
     return np.c_[centre[0] + c * x - s * y, centre[1] + s * x + c * y]
+
+
+def skin_length(trunk: fg.Trunk, a, b, n: int = 200) -> float:
+    """Length on the skin (mm) of the line of the plane from a to b. The plane is unrolled along the wall: where fat lies
+    over it the skin is longer than the plane."""
+    xy = np.linspace(a, b, n)
+    uv = trunk.uv(xy[:, 0], xy[:, 1])
+    p = trunk.ch.to_model(np.c_[uv, trunk.sample(trunk.skin, uv[:, 0], uv[:, 1])])
+    return float(np.linalg.norm(np.diff(p, axis=0), axis=1).sum())
+
+
+def plane_from(trunk: fg.Trunk, start, axis, length: float) -> float:
+    """Distance to go in the plane from a point along an axis to cover a length on the skin."""
+    start, axis = np.asarray(start, float), np.asarray(axis, float)
+    lo, hi = 0.0, 1.5 * length
+    for _ in range(24):
+        mid = 0.5 * (lo + hi)
+        if skin_length(trunk, start, start + mid * axis) < length:
+            lo = mid
+        else:
+            hi = mid
+    return 0.5 * (lo + hi)
+
+
+def plane_half(trunk: fg.Trunk, centre, axis, half: float) -> float:
+    """Half length in the plane of a line through a centre whose length on the skin is 2 half."""
+    centre, axis = np.asarray(centre, float), np.asarray(axis, float)
+    lo, hi = 0.3 * half, 1.5 * half
+    for _ in range(24):
+        mid = 0.5 * (lo + hi)
+        if skin_length(trunk, centre - mid * axis, centre + mid * axis) < 2 * half:
+            lo = mid
+        else:
+            hi = mid
+    return 0.5 * (lo + hi)
 
 
 def tube_frames(lines: list[list[np.ndarray]], radius: float, sides: int = 6) -> tuple[list[np.ndarray], np.ndarray]:
@@ -278,16 +315,32 @@ class Mastectomy:
         outside the limits, a smooth way between (REMOVAL_FADE)."""
         tr = self.trunk
         sig, tau = tr.sigma, np.broadcast_to(tr.vs[None, :], tr.sigma.shape)
-        inside = shapely.contains_xy(self.limits, sig.ravel(), tau.ravel()).reshape(sig.shape)
-        dist = shapely.distance(self.limits.exterior, shapely.points(sig.ravel(), tau.ravel())).reshape(sig.shape)
-        self.removal = np.where(inside, smooth01(dist / REMOVAL_FADE), 0.0)
+        plane = np.c_[sig.ravel(), tau.ravel()]
+        inside = shapely.contains_xy(self.limits, plane[:, 0], plane[:, 1])
+        at = plane[inside]
+        dist = shapely.distance(self.limits.exterior, shapely.points(at))
+        # tissue that would go at the limit itself, and the way down from there (smootherstep: steepest at 1.875 / width)
+        ring = np.array(shapely.segmentize(self.limits.exterior, 4.0).coords)[:-1]
+        uv = tr.uv(ring[:, 0], ring[:, 1])
+        skin = np.minimum(tr.sample(tr.skin, uv[:, 0], uv[:, 1]), self.s.breast.base(uv[:, 0], uv[:, 1]))
+        thick = np.maximum(skin - tr.sample(tr.wall, uv[:, 0], uv[:, 1]) - FLAP_MM, 0.0)
+        w = 1.0 / np.maximum(np.hypot(at[:, :1] - ring[:, 0], at[:, 1:] - ring[:, 1]), 4.0) ** 3
+        width = np.clip(1.875 * (w @ thick) / w.sum(1) / REMOVAL_SLOPE, *REMOVAL_FADE)
+        removal, mound = np.zeros(len(plane)), np.zeros(len(plane))
+        removal[inside], mound[inside] = smooth01(dist / width), smooth01(dist / MOUND_FADE)
+        self.removal, self.mound_gone = removal.reshape(sig.shape), mound.reshape(sig.shape)
+        # the flaps lie over the wall as a cloth: they bridge the grooves between the ribs and beside the pectoral
+        self.floor = smooth_over(tr.wall, 9, 5.0)
 
     def bed_radius(self, uv: np.ndarray, rest_r: np.ndarray) -> np.ndarray:
         """Radius of skin points (given at rest) on the bed of the mastectomy."""
         tr = self.trunk
-        wall = tr.sample(tr.wall, uv[:, 0], uv[:, 1])
-        m = tr.sample(self.removal, uv[:, 0], uv[:, 1])
-        return rest_r - m * np.maximum(rest_r - (wall + FLAP_MM), 0.0)
+        floor = tr.sample(self.floor, uv[:, 0], uv[:, 1])
+        # first the trunk without the mound (its base surface): the way down is not measured from the breast itself, whose
+        # overhang over the fold would be left as a rim round the bed
+        trunk_r = np.minimum(rest_r, self.s.breast.base(uv[:, 0], uv[:, 1]))
+        r = rest_r - tr.sample(self.mound_gone, uv[:, 0], uv[:, 1]) * (rest_r - trunk_r)
+        return r - tr.sample(self.removal, uv[:, 0], uv[:, 1]) * np.maximum(r - (floor + FLAP_MM), 0.0)
 
     # ---- poses of the skin ------------------------------------------------------------------------
     def hinge(self, sigma: np.ndarray, upper: bool) -> np.ndarray:
@@ -332,8 +385,8 @@ class Mastectomy:
         tri = self.tri[keep]
         used = np.unique(tri)
         pts = self.pts
-        on_ellipse = np.array([self.ellipse.exterior.distance(Point(p)) < 0.01 for p in pts])
-        on_outline = np.array([self.domain.exterior.distance(Point(p)) < 0.01 for p in pts])
+        on_ellipse = shapely.distance(self.ellipse.exterior, shapely.points(pts)) < fg.NODE
+        on_outline = shapely.distance(self.domain.exterior, shapely.points(pts)) < fg.NODE
         target = pts.copy()
         # an edge point at x = a cos t along the axis goes to (a + SCAR_EXTENSION) cos t: the upper and lower edges meet
         # and the tips move out along the axis, so the skin beyond them stretches instead of folding (no dog-ears)
@@ -354,11 +407,16 @@ class Mastectomy:
         return out
 
 
+    def free_skin(self) -> np.ndarray:
+        """How far every vertex of the skin may rise over the tissue under it: not at all at the outline of the patch."""
+        return smooth01(shapely.distance(self.domain.exterior, shapely.points(self.pts)) / DRAPE_EDGE)
+
     # ---- the sequence -------------------------------------------------------------------------------
     def vertex_regions(self) -> np.ndarray:
         """Region of every vertex of the skin mesh: that of most of its faces."""
         out = np.full(len(self.pts), "skirt", dtype=object)
-        for name in ("upper", "lower", "specimen"):
+        # the edge of the wound belongs to the flaps: it goes up with them (the skin of the specimen moves on its own)
+        for name in ("specimen", "upper", "lower"):
             v = np.unique(self.tri[self.labels == name])
             out[v] = name
         return out
@@ -420,7 +478,9 @@ class Mastectomy:
         for name, label, color, tissue, triangles in SPECIMEN_MESHES:
             pos, idx = bb.mesh(name)
             pos, idx = fg.decimate(pos, idx, triangles)
-            writer.add(f"recon_mast_{name}", sid("specimen"), label, color, 1.0, tissue, idx, [motion[k](pos) for k in range(n)])
+            # the areola and the nipple are skin: they are seen from the marking on, before the breast itself is
+            part = "specimen-skin" if tissue in ("areola", "nipple") else "specimen"
+            writer.add(f"recon_mast_{name}", sid(part), label, color, 1.0, tissue, idx, [motion[k](pos) for k in range(n)])
         fascia, fidx = bb.mesh("za_Pectoral_fascial")
         centre = tr.flat(fascia[fidx].mean(1))
         inside = shapely.contains_xy(self.limits.buffer(-2.0), centre[:, 0], centre[:, 1])
@@ -495,37 +555,22 @@ class Mastectomy:
 
     def skin_axes(self) -> tuple[float, float]:
         """Half length and half height of the ellipse measured on the skin (mm)."""
-        tr = self.trunk
-
-        def skin_length(a, b):
-            xy = np.linspace(a, b, 200)
-            uv = tr.uv(xy[:, 0], xy[:, 1])
-            p = tr.ch.to_model(np.c_[uv, tr.sample(tr.skin, uv[:, 0], uv[:, 1])])
-            return float(np.linalg.norm(np.diff(p, axis=0), axis=1).sum())
-
+        tr, e = self.trunk, ELLIPSE
         nrm = np.array([-self.axis[1], self.axis[0]])
-        e = ELLIPSE
-        return skin_length(self.centre - e["a"] * self.axis, self.centre + e["a"] * self.axis) / 2, skin_length(self.centre - e["b"] * nrm, self.centre + e["b"] * nrm) / 2
+        return (skin_length(tr, self.centre - e["a"] * self.axis, self.centre + e["a"] * self.axis) / 2,
+                skin_length(tr, self.centre - e["b"] * nrm, self.centre + e["b"] * nrm) / 2)
 
     def measures(self, model: dict) -> dict:
         """Ellipse on the skin, area of skin taken, specimen volume, thickness of the flaps."""
-        tr = self.trunk
-        def skin_length(a, b):
-            xy = np.linspace(a, b, 200)
-            uv = tr.uv(xy[:, 0], xy[:, 1])
-            p = tr.ch.to_model(np.c_[uv, tr.sample(tr.skin, uv[:, 0], uv[:, 1])])
-            return float(np.linalg.norm(np.diff(p, axis=0), axis=1).sum())
-        nrm = np.array([-self.axis[1], self.axis[0]])
-        e = ELLIPSE
+        half_length, half_height = self.skin_axes()
         spec = self.labels == "specimen"
         tri = self.tri[spec]
         p = model["rest"]
         area = 0.5 * np.linalg.norm(np.cross(p[tri[:, 1]] - p[tri[:, 0]], p[tri[:, 2]] - p[tri[:, 0]]), axis=1).sum()
         volume = bb.mound_volumes(self.s.breast)[0]
         return {
-            "ellipseLengthMm": round(skin_length(self.centre - e["a"] * self.axis, self.centre + e["a"] * self.axis)),
-            "ellipseHeightMm": round(skin_length(self.centre - e["b"] * nrm, self.centre + e["b"] * nrm)),
-            "ellipseTiltDeg": e["tilt"], "skinAreaCm2": round(area / 100), "flapMm": FLAP_MM,
+            "ellipseLengthMm": round(2 * half_length), "ellipseHeightMm": round(2 * half_height),
+            "ellipseTiltDeg": ELLIPSE["tilt"], "skinAreaCm2": round(area / 100), "flapMm": FLAP_MM,
             "breastMl": round(volume),
         }
 
@@ -621,12 +666,110 @@ def raster_top(trunk: fg.Trunk, points: np.ndarray, dilate: int = 2) -> np.ndarr
     return maximum_filter(grid, size=2 * dilate + 1)
 
 
-def drape(trunk: fg.Trunk, model: np.ndarray, top: np.ndarray, gap: float, movable: np.ndarray) -> np.ndarray:
-    """Skin points (model, mm) raised radially over the tissue under them (`top`: raster_top) by `gap`."""
+def disk(radius: int) -> np.ndarray:
+    x = np.arange(-radius, radius + 1)
+    return x[:, None] ** 2 + x[None, :] ** 2 <= radius**2 + 0.5
+
+
+def smooth_over(field: np.ndarray, spread: int = 4, sigma: float = 3.0, rounds: int = 4) -> np.ndarray:
+    """A smooth field over another (>= 0) on the grid, like a cloth over it: the field is spread (cells) and smoothed, and
+    what still comes out through it is added again."""
+    from scipy.ndimage import maximum_filter
+
+    cloth = np.zeros_like(field)
+    for _ in range(rounds):
+        cloth += gaussian_filter(maximum_filter(np.maximum(field - cloth, 0.0), footprint=disk(spread)), sigma)
+    return cloth
+
+
+def smooth_under(field: np.ndarray, spread: int = 3, sigma: float = 2.0, rounds: int = 6) -> np.ndarray:
+    """A smooth field under another (>= 0) on the grid, as near to it as its dips let."""
+    from scipy.ndimage import maximum_filter, minimum_filter
+
+    dome = np.zeros_like(field)
+    for _ in range(rounds):
+        dome += gaussian_filter(minimum_filter(np.maximum(field - dome, 0.0), footprint=disk(spread)), sigma)
+        dome -= gaussian_filter(maximum_filter(np.maximum(dome - field, 0.0), footprint=disk(spread)), sigma)
+    return np.minimum(dome, field)
+
+
+def drape(trunk: fg.Trunk, model: np.ndarray, top: np.ndarray, gap: float, weight: np.ndarray) -> np.ndarray:
+    """Skin points (model, mm) raised radially over the tissue under them (`top`: raster_top) by `gap`, as a smooth
+    tent and not cell by cell (smooth_over). `weight` (0 to 1) holds the skin where it goes on into the skin of the
+    trunk."""
+    from scipy.interpolate import LinearNDInterpolator
+
     q = trunk.chart(model)
-    under = trunk.sample(np.where(np.isfinite(top), top, -1e6), q[:, 0], q[:, 1], order=0)
-    q[:, 2] = np.where(movable, np.maximum(q[:, 2], under + gap), q[:, 2])
+    margin = 8 * fg.CELL
+    iu = np.nonzero((trunk.us > q[:, 0].min() - margin) & (trunk.us < q[:, 0].max() + margin))[0]
+    iv = np.nonzero((trunk.vs > q[:, 1].min() - margin) & (trunk.vs < q[:, 1].max() + margin))[0]
+    U, V = np.meshgrid(trunk.us[iu], trunk.vs[iv], indexing="ij")
+    skin = LinearNDInterpolator(q[:, :2], q[:, 2])(U, V)
+    under = top[np.ix_(iu, iv)]
+    grid = np.zeros(trunk.skin.shape)
+    grid[np.ix_(iu, iv)] = smooth_over(np.where(np.isfinite(under) & np.isfinite(skin), under + gap - skin, 0.0).clip(0.0))
+    q[:, 2] += weight * trunk.sample(grid, q[:, 0], q[:, 1])
     return trunk.ch.to_model(q)
+
+
+SKIN_OVER_MUSCLE = 4.0  # mm: skin and fat over the muscle where it comes up under them
+DRAPE_EDGE = 24.0  # mm: the skin of a patch is free to rise this far inside its border
+OVER_ENVELOPE = 8.0  # mm: how far the skin of the breast may go out past its final shape while the flap comes in
+
+
+def fill_smooth(field: np.ndarray, valid: np.ndarray) -> np.ndarray:
+    """A field known only on part of the grid, carried on smoothly over the rest (its mean at growing distances)."""
+    out, known = np.where(valid, field, 0.0), valid.astype(float)
+    result, done = out.copy(), valid.copy()
+    for sigma in (2.0, 4.0, 8.0, 16.0, 32.0, 64.0):
+        weight = gaussian_filter(known, sigma)
+        take = ~done & (weight > 0.05)
+        result[take] = (gaussian_filter(out, sigma)[take] / weight[take])
+        done |= take
+    blur = gaussian_filter(np.where(done, result, field[valid].mean()), 3.0)
+    return np.where(valid, field, blur)
+
+
+def patch_height(trunk: fg.Trunk, flat: np.ndarray) -> np.ndarray:
+    """Height over the wall, on the grid of the trunk, of a patch of skin given by its points (nan outside it)."""
+    from scipy.interpolate import LinearNDInterpolator
+
+    U, V = np.meshgrid(trunk.us, trunk.vs, indexing="ij")
+    q = trunk.chart(trunk.model(flat))
+    near = (U > q[:, 0].min()) & (U < q[:, 0].max()) & (V > q[:, 1].min()) & (V < q[:, 1].max())
+    out = np.full(U.shape, np.nan)
+    out[near] = LinearNDInterpolator(q[:, :2], q[:, 2])(U[near], V[near]) - trunk.wall[near]
+    return out
+
+
+def patch_freedom(trunk: fg.Trunk, domain: Polygon) -> np.ndarray:
+    """How free a patch of skin is to rise, on the grid of the trunk: 0 at its outline, where it goes on into the skin of
+    the trunk, 1 from DRAPE_EDGE inside it."""
+    V = np.broadcast_to(trunk.vs[None, :], trunk.sigma.shape)
+    plane = shapely.points(trunk.sigma.ravel(), V.ravel())
+    inside = shapely.contains(domain, plane)
+    return np.where(inside, smooth01(shapely.distance(domain.exterior, plane) / DRAPE_EDGE), 0.0).reshape(V.shape)
+
+
+def room_under(surface: np.ndarray, free: np.ndarray, gap: float) -> np.ndarray:
+    """Height the tissue may have under a patch of skin that is draped over it (drape): the skin rises over it by a share
+    `free` of what it lacks."""
+    return surface + free * gap / np.maximum(1 - free, 0.02) - (1 - free) * SKIN_OVER_MUSCLE
+
+
+def press_field(trunk: fg.Trunk, tissue: np.ndarray, room: np.ndarray, floor: np.ndarray | float = 0.0, least: float = 0.2) -> np.ndarray:
+    """How much the tissue (plane points) is pressed towards the `floor` over the grid of the trunk so that it stays under
+    the `room` left by the skin: one smooth factor for all the tissue over a point, which keeps its layers in order."""
+    from scipy.ndimage import maximum_filter, minimum_filter
+
+    u = trunk.u_of(tissue[:, 0], tissue[:, 1])
+    iu = np.clip(np.round((u - trunk.us[0]) / fg.CELL).astype(int), 0, len(trunk.us) - 1)
+    iv = np.clip(np.round((tissue[:, 1] - trunk.vs[0]) / fg.CELL).astype(int), 0, len(trunk.vs) - 1)
+    top = np.zeros(trunk.skin.shape)
+    np.maximum.at(top, (iu, iv), tissue[:, 2])
+    top = gaussian_filter(maximum_filter(top, footprint=disk(4)), 2.0)
+    factor = np.clip((room - floor) / np.maximum(top - floor, 1.0), least, 1.0)
+    return gaussian_filter(minimum_filter(factor, footprint=disk(2)), 1.5)
 
 
 def plane_line_model(trunk: fg.Trunk, xy: np.ndarray, h: np.ndarray | float) -> np.ndarray:
@@ -655,16 +798,17 @@ def slab_volume(points: np.ndarray, faces: np.ndarray) -> float:
 # --------------------------------------------------------------------------------------------------
 LD = {
     "triangles": 7000,
-    # the island: a spindle across the back in the bra line, this far below the tip of the scapula, its lateral end
-    # this far past the anterior border of the muscle; it is the defect at its true size on the skin
-    "paddleBelowScapula": 50.0, "paddlePastBorder": -10.0, "paddleAngle": 0.0,
+    # the island: a spindle across the back in the bra line, this far below the tip of the scapula, its medial tip this
+    # far from the midline of the back (on the skin); it is the defect at its true size on the skin
+    "paddleBelowScapula": 62.0, "paddleOffMidline": 30.0, "paddleAngle": 0.0,
+    "scarPast": 6.0,  # mm the scar of the back runs past each tip of the island (it stays off the midline)
     "tipUndermined": 1 / 3,  # the share of each end of the island lifted off the muscle so that it can be turned
     "flapMargin": 18.0, "pivotKeep": 95.0,  # the muscle taken: what the placement brings into the pocket, or near the pivot
-    "curl": {"alpha": 150.0, "rho": 22.0, "beyondHilum": 28.0},
+    "curl": {"alpha": 150.0, "rho": 22.0, "rhoTunnel": 18.0, "beyondHilum": 28.0},
     "gather": 0.5, "transitLift": 6.0, "liftFree": 5.0,
-    "implantMargin": 10.0, "implantSigma": 6.0, "implantOut": 130.0,
+    "implantMargin": 10.0, "implantTall": 1.12, "implantGap": 0.8, "implantOut": 130.0,
     "backLift": 16.0, "spacing": 4.0, "muscleThin": 0.9,
-    "tendon": (35.0, 60.0),  # mm from the insertion: the flap does not move nearer, turns fully this much farther
+    "tendon": (30.0, 80.0),  # mm from the insertion: the flap does not move nearer, turns fully this much farther
     "underSkin": 4.0,  # mm: the muscle is kept at least this far under the skin
 }
 
@@ -720,11 +864,20 @@ class Latissimus:
         E, ax = mast.centre, mast.axis
         tip = tr.flat(bb.layer_landmark("escapula.angulo-inferior")[None])[0]
         tau_c = float(tip[1] - LD["paddleBelowScapula"])
-        border = float(self.mast_border_at([tau_c])[0])
-        a_s, b_s = mast.skin_axes()
-        self.island_axes = (a_s, b_s)
-        self.Ic = np.array([border + a_s - LD["paddlePastBorder"], tau_c])
+        half_length, half_height = mast.skin_axes()
         self.island_angle = float(np.radians(LD["paddleAngle"]))
+        along = np.array([np.cos(self.island_angle), np.sin(self.island_angle)])
+        # the midline of the back at this height, and from there out along the skin
+        sig = np.arange(300.0, 460.0, 0.5)
+        spine = bb.layer_landmark("vertebra.t7-espinhoso")[0]
+        x = tr.model(np.c_[sig, np.full(len(sig), tau_c), tr.skin_height(sig, np.full(len(sig), tau_c))])[:, 0]
+        self.midline = np.array([float(sig[np.argmax(x > spine)]), tau_c])
+        medial = self.midline - plane_from(tr, self.midline, -along, LD["paddleOffMidline"]) * along
+        a_s = plane_from(tr, medial, -along, 2 * half_length) / 2
+        self.Ic = medial - a_s * along
+        b_s = plane_half(tr, self.Ic, [-along[1], along[0]], half_height)
+        self.island_axes = (a_s, b_s)
+        self.inside_border = skin_length(tr, [float(self.mast_border_at([tau_c])[0]), tau_c], medial - 2 * a_s * along)
         self.island = Polygon(ellipse_points(self.Ic, a_s, b_s, np.degrees(self.island_angle)))
         # placement: the island centre goes to the centre of the defect, turned so that the hilum lands as near the pivot
         # as it can (towards it, on the line from the defect)
@@ -754,9 +907,9 @@ class Latissimus:
 
     # ---- fields --------------------------------------------------------------------------------------
     def deep_at(self, xy: np.ndarray) -> np.ndarray:
-        """Height of the deep surface of the muscle (in the bed, before it moves) at points of the plane."""
-        d, i = self.deep_tree.query(np.atleast_2d(xy), k=6)
-        w = 1.0 / np.maximum(d, 0.5) ** 2
+        """Height of the deep surface of the muscle (in the bed, before it moves) at points of the plane, smoothed."""
+        d, i = self.deep_tree.query(np.atleast_2d(xy), k=40)
+        w = np.exp(-0.5 * (d / 7.0) ** 2) + 1e-6
         return (self.h_deep[i] * w).sum(1) / w.sum(1)
 
     def top_field(self, flat: np.ndarray):
@@ -776,7 +929,10 @@ class Latissimus:
         skin_region = tr.skin_region(SKIRT + 4.0)
         # the skin is undermined over the muscle and 25 mm round the island, so that its edges come together without tension
         undermined = largest(self.footprint.buffer(6.0).union(self.island.buffer(25.0)).intersection(skin_region))
-        self.undermined = undermined.buffer(-4).buffer(4).simplify(0.3)
+        # one rounded area: it does not follow every tooth of the origins of the muscle
+        rounded = largest(undermined.convex_hull.intersection(skin_region)).buffer(-20).buffer(20)
+        round_island = self.island.buffer(14.0).intersection(tr.skin_region(5.0))
+        self.undermined = largest(unary_union([rounded, round_island]).buffer(8).buffer(-8)).simplify(0.3)
         self.back_domain = largest(self.undermined.buffer(SKIRT).intersection(tr.skin_region(2.0))).simplify(0.3)
         pts, tri = fg.chart_mesh(self.back_domain, [self.island.exterior, self.undermined.exterior], LD["spacing"])
         labels = fg.label_faces(pts, tri, [("island", self.island), ("back", self.undermined), ("skirt", None)])
@@ -809,58 +965,117 @@ class Latissimus:
         ok_u, ok_v = (iu >= 0) & (iu < mask.shape[0]), (iv >= 0) & (iv < mask.shape[1])
         sub = br.footprint[np.ix_(ok_u, ok_v)]
         mask[np.ix_(iu[ok_u], iv[ok_v])] = sub
-        base = chart_polygon(tr, mask).buffer(-LD["implantMargin"]).simplify(0.5)
+        base = chart_polygon(tr, mask).buffer(-LD["implantMargin"])
+        # a round implant under the muscle, not the whole footprint, which runs up into the axillary tail
+        at = shapely.intersection(base, box(-500.0, -LD["implantMargin"], 500.0, 40.0)).bounds
+        half = (at[2] - at[0]) / 2
+        bottom = base.bounds[1]
+        base = base.intersection(Polygon(ellipse_points([at[0] + half, bottom + LD["implantTall"] * half], half, LD["implantTall"] * half, 0.0)))
+        base = largest(base).buffer(-8).buffer(8).simplify(0.3)
         self.implant_base = base
         sup = self.flat[self.flap_used][self.superficial[self.flap_used]]
         thick = float(np.median(np.clip(sup[:, 2] - self.deep_at(sup[:, :2]), 0.0, 20.0)))
         self.muscle_mm = float(np.clip(thick, 4.0, 12.0))
         island_mm = float(np.median(self.island_fat["h"][self.island_fat["frac"] > 0] - self.island_fat["h"][self.island_fat["frac"] == 0]))
         self.island_mm = island_mm
+        # the room for it on the grid of the trunk, down to nothing at the edge of its base; the implant is a smooth dome
+        # under that room (smoothed alone, it came out through the muscle where the room dips)
+        V = np.broadcast_to(tr.vs[None, :], tr.sigma.shape)
+        plane = shapely.points(tr.sigma.ravel(), V.ravel())
+        cover = self.muscle_mm * LD["muscleThin"] + np.where(shapely.contains(mast.ellipse, plane), island_mm, FLAP_MM) + LD["implantGap"] + 1.0
+        edge = np.where(shapely.contains(base, plane), shapely.distance(base.exterior, plane), 0.0)
+        room = np.maximum((tr.skin - tr.wall) - cover.reshape(V.shape), 0.0) * smooth01(edge / 18.0).reshape(V.shape)
+        dome = smooth_under(room)
         pts, tri = fg.chart_mesh(base, [], 4.0)
         uv = tr.uv(pts[:, 0], pts[:, 1])
-        room = tr.sample(tr.skin, uv[:, 0], uv[:, 1]) - tr.sample(tr.wall, uv[:, 0], uv[:, 1])
-        in_defect = shapely.contains_xy(mast.ellipse, pts[:, 0], pts[:, 1])
-        cover = self.muscle_mm + np.where(in_defect, island_mm, FLAP_MM)
-        edge = shapely.distance(base.exterior, shapely.points(pts[:, 0], pts[:, 1]))
-        top = np.maximum(room - cover, 0.0) * smooth01(edge / 18.0)
-        # a smooth dome: the thickness smoothed over the triangulation (a few rounds of neighbour averaging)
-        nb = [[] for _ in range(len(pts))]
-        for a_, b_, c_ in tri:
-            nb[a_] += [b_, c_]
-            nb[b_] += [a_, c_]
-            nb[c_] += [a_, b_]
-        for _ in range(int(LD["implantSigma"])):
-            top = np.array([0.5 * top[i] + 0.5 * np.mean(top[n]) for i, n in enumerate(nb)]) * (edge > 0.5)
+        on_edge = shapely.distance(base.exterior, shapely.points(pts)) < fg.NODE
+        top = np.where(on_edge, 0.0, np.maximum(tr.sample(dome, uv[:, 0], uv[:, 1]), 0.0))
         spts, frac, sfaces = fg.slab(pts, tri)
         h = np.where(frac > 0, 0.6 + np.r_[top, top], 0.6)
         self.implant = {"pts": spts, "tri": sfaces, "h": h, "top": top, "basePts": pts}
+        self.implant_fields()
 
-    def implant_height(self, xy: np.ndarray) -> np.ndarray:
-        """Thickness of the implant under points of the plane (0 outside its base)."""
-        imp = self.implant
-        tree = cKDTree(imp["basePts"])
-        d, i = tree.query(np.atleast_2d(xy), k=4)
-        w = 1.0 / np.maximum(d, 0.5)
-        t = (imp["top"][i] * w).sum(1) / w.sum(1)
-        inside = shapely.contains_xy(self.implant_base, xy[:, 0], xy[:, 1])
-        return np.where(inside, t, 0.0)
+    def implant_fields(self) -> None:
+        """On the grid of the trunk: the outer surface of the implant (0 outside its base), and a smooth tent over it,
+        where the muscle laid on it goes (it does not sink into the corner at the edge of the implant)."""
+        from scipy.interpolate import LinearNDInterpolator
+
+        tr = self.trunk
+        V = np.broadcast_to(tr.vs[None, :], tr.sigma.shape)
+        top = LinearNDInterpolator(self.implant["basePts"], self.implant["top"] + 0.6, fill_value=0.0)(tr.sigma, V)
+        inside = shapely.contains_xy(self.implant_base, tr.sigma.ravel(), V.ravel()).reshape(V.shape)
+        self.implant_top = np.where(inside, top, 0.0)
+        self.implant_tent = smooth_over(np.where(inside, top + LD["implantGap"], 0.0), 5, 4.0)
+
+    def over_implant(self, xy: np.ndarray, field: str = "implant_tent") -> np.ndarray:
+        tr = self.trunk
+        xy = np.atleast_2d(xy)
+        return tr.sample(getattr(self, field), tr.u_of(xy[:, 0], xy[:, 1]), xy[:, 1])
 
     # ---- poses of the flap (muscle, island, vessels on it) --------------------------------------------------
     def curl_frame(self):
         a = np.asarray(self.flat[self.flap_used][:, :2].mean(0) - self.P, float)
         a /= np.linalg.norm(a)
         hinge = self.H + LD["curl"]["beyondHilum"] * a
+        self.beyond_hinge = float(((self.flat[self.flap_used][:, :2] - hinge) @ a).max())  # length of the flap past the fold
         return hinge, a, np.array([-a[1], a[0]])
 
     def pose(self, flat: np.ndarray, frame: str, kind: str = "muscle", frac: np.ndarray | None = None) -> np.ndarray:
-        """Plane coordinates (sigma, tau, h) of flap points at a frame (see _pose). The tendon stays at the humerus: near
-        the insertion the flap keeps its place, and the muscle turns about it farther away (LD.tendon)."""
+        """Plane coordinates (sigma, tau, h) of flap points at a frame: laid (lay) and, from the tunnel until its inset,
+        pressed under the skin it goes under."""
+        out = self.lay(flat, frame, kind, frac)
+        if not self.k_of["tunel:1"] <= self.k_of[frame] <= self.k_of["insercao:1"]:
+            return out
+        tr = self.trunk
+        u = tr.u_of(out[:, 0], out[:, 1])
+        factor = 1 - self.moves(flat) * (1 - tr.sample(self.press(frame), u, out[:, 1]))
+        floor = tr.sample(self.implant_tent, u, out[:, 1]) if self.k_of[frame] >= self.k_of["implante"] else np.zeros(len(out))
+        return np.c_[out[:, :2], np.where(out[:, 2] > floor, floor + (out[:, 2] - floor) * factor, out[:, 2])]
+
+    def moves(self, flat: np.ndarray) -> np.ndarray:
+        """Share of the movement of the flap that its points take: the tendon stays at the humerus (LD.tendon)."""
+        a, b = LD["tendon"]
+        return smooth01((np.linalg.norm(flat[:, :2] - self.insertion, axis=1) - a) / b)
+
+    def lay(self, flat: np.ndarray, frame: str, kind: str = "muscle", frac: np.ndarray | None = None) -> np.ndarray:
+        """Flap points at a frame (_pose); near the insertion the flap keeps its place, and the muscle turns about it
+        farther away."""
         out = self._pose(flat, frame, kind, frac)
         if self.k_of[frame] <= self.k_of["incisao"]:
             return out
-        a, b = LD["tendon"]
-        w = smooth01((np.linalg.norm(flat[:, :2] - self.insertion, axis=1) - a) / b)[:, None]
-        return flat + w * (out - flat)
+        return flat + self.moves(flat)[:, None] * (out - flat)
+
+    def skin_room(self) -> np.ndarray:
+        """Height left for the flap under the skin, on the grid of the trunk, until its inset: under the raised skin of the
+        back, through the tunnel, and in the pocket, whose skin rises over it but not far past the shape it will have."""
+        if not hasattr(self, "_room"):
+            tr, mast = self.trunk, self.mast
+            rest = fill_smooth(tr.skin - tr.wall, tr.covered)
+            V = np.broadcast_to(tr.vs[None, :], tr.sigma.shape)
+            plane = shapely.points(tr.sigma.ravel(), V.ravel())
+            surface = rest + np.where(shapely.contains(self.undermined, plane), self.back_lift(plane), 0.0).reshape(V.shape)
+            free = patch_freedom(tr, mast.domain)
+            bed = patch_height(tr, mast.skin_frames()["bed"])
+            surface = np.where((free > 0) & np.isfinite(bed), bed, surface)
+            room = np.minimum(room_under(surface, free, FLAP_MM), np.maximum(rest, surface) + OVER_ENVELOPE * free - SKIN_OVER_MUSCLE)
+            self._room = np.maximum(room, 3.0)
+        return self._room
+
+    def back_lift(self, plane: np.ndarray) -> np.ndarray:
+        """How high the undermined skin of the back is held off the muscle: most near the island."""
+        edge = shapely.distance(self.undermined.exterior, plane)
+        to_island = shapely.distance(self.island, plane)
+        return LD["backLift"] * smooth01(edge / 40.0) * (0.35 + 0.65 * smooth01(1 - to_island / 110.0))
+
+    def press(self, frame: str) -> np.ndarray:
+        cache = self.__dict__.setdefault("pressed", {})
+        if frame not in cache:
+            isk, ifat = self.island_skin, self.island_fat
+            tissue = [self.lay(self.flat[self.flap_used], frame), self.lay(np.c_[isk["pts"], isk["h"]], frame, "island"),
+                      self.lay(np.c_[ifat["pts"], ifat["h"]], frame, "island", ifat["frac"])]
+            floor = self.implant_tent if self.k_of[frame] >= self.k_of["implante"] else 0.0
+            cache[frame] = press_field(self.trunk, np.vstack(tissue), self.skin_room(), floor)
+        return cache[frame]
 
     def _pose(self, flat: np.ndarray, frame: str, kind: str = "muscle", frac: np.ndarray | None = None) -> np.ndarray:
         """Plane coordinates (sigma, tau, h) of flap points at a frame. kind: "muscle" (with the vessels on it: they
@@ -885,61 +1100,73 @@ class Latissimus:
         if k <= self.k_of["incisao"]:
             return flat.copy()
         if frame == "liberacao":
-            return np.c_[xy, base + rel + LD["liftFree"] * free]
-        # the roll (pedicle): about a line across the muscle beyond the hilum, the far part turned over towards the pivot
+            return np.c_[xy, h + LD["liftFree"] * free]
+        # the roll (pedicle): about a line across the muscle beyond the hilum, the far part turned over towards the pivot;
+        # through the tunnel the flap goes lying on itself, the fold running along it to its end as it is spread out
         hinge, a, t = self.curl_frame()
-        delta = (xy - hinge) @ a
         along = (xy - hinge) @ t
         transit = {"pediculo": 0.0, "tunel:1": 1 / 3, "tunel:2": 2 / 3}
         if frame in transit or frame == "tunel":
             kk = transit.get(frame, 1.0)
-            alpha = np.radians(LD["curl"]["alpha"]) * (1 - kk) ** 1.5
-            base_h = self.deep_at(hinge[None] + along[:, None] * t[None])
-            d2, r2 = fg.curl(delta, rel + LD["liftFree"] * free, alpha, LD["curl"]["rho"])
+            curl, passed = LD["curl"], kk * self.beyond_hinge
+            alpha = np.radians(curl["alpha"] + (180.0 - curl["alpha"]) * smooth01(3 * kk))
+            rho = curl["rho"] + (curl["rhoTunnel"] - curl["rho"]) * smooth01(3 * kk)
+            delta = (xy - hinge) @ a - passed
+            line = hinge + passed * a  # the line of the fold
+            base_h = self.deep_at(line[None] + along[:, None] * t[None])
+            d2, r2 = fg.curl(delta, rel + LD["liftFree"] * free, alpha, rho)
             rolled = delta > 0
-            xc = np.where(rolled[:, None], hinge + d2[:, None] * a + along[:, None] * t, xy)
+            xc = np.where(rolled[:, None], line + d2[:, None] * a + along[:, None] * t, xy)
             hc = np.where(rolled, base_h + r2, base + rel + LD["liftFree"] * free)
             if frame == "pediculo":
                 return np.c_[xc, hc]
             gather = 1 - (1 - LD["gather"]) * np.sin(np.pi * kk)
             xk = self.place.at(xc, kk, gather)
             hk = hc - kk * self.deep_at(xc) + LD["transitLift"] * np.sin(np.pi * kk)
-            # under the skin outside the pocket (the tunnel); in the pocket the skin flaps go over it
-            outside = ~shapely.contains_xy(self.mast.limits.buffer(6.0), xk[:, 0], xk[:, 1])
-            if kk < 1:
-                limit = tr.skin_height(xk[:, 0], xk[:, 1]) - 2.0
-                hk = np.where(outside, np.minimum(hk, limit), hk)
             return np.c_[xk, np.maximum(hk, 0.3)]
         front = self.place(xy)
         if frame == "doadora":
             return np.c_[front, np.maximum(rel, 0.3)]
         if frame == "implante":
-            return np.c_[front, self.implant_height(front) + np.maximum(rel, 0.3)]
+            return np.c_[front, self.over_implant(front) + np.maximum(rel, 0.3)]
         if frame == "insercao:1":
             if kind == "island":
                 # the island half turned on the muscle about its centre, its undermined ends lifted off it
                 ixy = self.island_inset(front, 0.5)
                 ends = self.island_ends(front)
-                return np.c_[ixy, self.implant_height(ixy) + np.maximum(rel, 0.3) + 5.0 * ends]
+                return np.c_[ixy, self.over_implant(ixy) + np.maximum(rel, 0.3) + 5.0 * ends]
             # the muscle half way to its inset (its frames meet there)
             return 0.5 * (self._pose(flat, "implante", kind, frac) + self._pose(flat, "insercao", kind, frac))
         # inset and result: the flap shaped into the pocket over the implant (molding), the island turned into the defect
         if kind == "island":
             # the island: its skin on the envelope of the breast, its fat between that and the muscle
             mxy = self.island_inset(front)
-            muscle_top = self.implant_height(mxy) + self.muscle_mm * LD["muscleThin"]
+            muscle_top = self.inset_floor(mxy) + self.muscle_mm * LD["muscleThin"]
             u = tr.u_of(mxy[:, 0], mxy[:, 1])
             envelope = tr.sample(tr.skin, u, mxy[:, 1]) + LIFT - tr.sample(tr.wall, u, mxy[:, 1])
             f = np.ones(len(xy)) if frac is None else frac
             top = envelope - (0.0 if frac is None else 0.4)
             return np.c_[mxy, muscle_top + 0.3 + f * np.maximum(top - muscle_top - 0.3, 0.0)]
         mxy = self.mold(front)
-        lift = self.implant_height(mxy)
-        # under the skin flaps of the mastectomy wherever the envelope leaves little room (the edges of the pocket)
-        u = tr.u_of(mxy[:, 0], mxy[:, 1])
-        room = tr.sample(tr.skin, u, mxy[:, 1]) - tr.sample(tr.wall, u, mxy[:, 1]) - FLAP_MM - 0.5
-        hh = lift + np.maximum(rel, 0.3) * LD["muscleThin"]
-        return np.c_[mxy, np.where(hh > room, np.maximum(room, 0.3) * np.clip(hh / np.maximum(lift + 16.0, 1.0), 0.0, 1.0), hh)]
+        floor = self.inset_floor(mxy)
+        # under the skin flaps of the mastectomy: where the envelope leaves little room (the edges of the pocket) the
+        # muscle is pressed between it and the implant, in proportion to its thickness there
+        thick = np.maximum(self.muscle_top_at(xy) - base, np.maximum(rel, 1.0)) * LD["muscleThin"]
+        fit = np.clip((self.pocket_room(mxy) - floor) / thick, 0.12, 1.0)
+        return np.c_[mxy, floor + np.maximum(rel, 0.3) * LD["muscleThin"] * fit]
+
+    def pocket_room(self, xy: np.ndarray) -> np.ndarray:
+        """Height under the skin flaps of the mastectomy, the breast in its final shape."""
+        tr = self.trunk
+        u = tr.u_of(xy[:, 0], xy[:, 1])
+        return tr.sample(tr.skin, u, xy[:, 1]) - tr.sample(tr.wall, u, xy[:, 1]) - FLAP_MM - 0.5
+
+    def inset_floor(self, xy: np.ndarray) -> np.ndarray:
+        """Where the deep surface of the inset muscle lies: the tent over the implant, lower where the pocket leaves no
+        room for the muscle on it, down to the implant itself."""
+        implant = self.over_implant(xy, "implant_top")
+        implant = implant + LD["implantGap"] * smooth01(implant / 2.0)
+        return np.maximum(np.minimum(self.over_implant(xy), self.pocket_room(xy) - self.muscle_mm * LD["muscleThin"]), implant)
 
     def island_inset(self, front: np.ndarray, share: float = 1.0) -> np.ndarray:
         """The placed island turned on the muscle about the centre of the defect by a share of its turn; whole, it is
@@ -965,11 +1192,7 @@ class Latissimus:
         border = np.array(shapely.segmentize(outline.exterior, 8.0).coords)[:-1]
         pocket = mast.limits.buffer(-4.0)
         keep_p = np.linalg.norm(border - self.place(self.P)[0], axis=1) < LD["pivotKeep"]
-        inside = shapely.contains_xy(pocket, border[:, 0], border[:, 1])
-        target_border = border.copy()
-        for i in np.nonzero(~inside & ~keep_p)[0]:
-            q = pocket.exterior.interpolate(pocket.exterior.project(Point(border[i])))
-            target_border[i] = [q.x, q.y]
+        target_border = np.where(keep_p[:, None], border, into_pocket(border, pocket, mast.centre))
         self.mold_fixed, self.mold_offsets = border, target_border - border
 
     def mold(self, xy: np.ndarray) -> np.ndarray:
@@ -981,27 +1204,24 @@ class Latissimus:
     def back_frames(self) -> dict:
         tr, b = self.trunk, self.back
         pts, region = b["pts"], np.full(len(b["pts"]), "skirt", dtype=object)
-        for name in ("back", "island"):
+        for name in ("island", "back"):  # the edge of the wound goes with the skin round it
             region[np.unique(b["tri"][b["labels"] == name])] = name
         rest = np.c_[pts, b["h"]]
         # raised: the undermined skin held off the muscle, most near the island
-        edge = shapely.distance(self.undermined.exterior, shapely.points(pts[:, 0], pts[:, 1]))
-        to_island = shapely.distance(self.island.exterior, shapely.points(pts[:, 0], pts[:, 1]))
-        bump = smooth01(edge / 40.0) * (0.35 + 0.65 * smooth01(1 - to_island / 110.0))
         raised = rest.copy()
-        raised[:, 2] += np.where(region == "back", LD["backLift"] * bump, 0.0)
+        raised[:, 2] += np.where(region == "back", self.back_lift(shapely.points(pts)), 0.0)
         # closed: the edges of the island meet on its axis; the skin comes down where the muscle was taken
         keep = b["labels"] != "island"
         tri = b["tri"][keep]
         used = np.unique(tri)
-        on_island = np.array([self.island.exterior.distance(Point(q)) < 0.01 for q in pts])
-        on_outline = np.array([self.back_domain.exterior.distance(Point(q)) < 0.01 for q in pts])
+        on_island = shapely.distance(self.island.exterior, shapely.points(pts)) < fg.NODE
+        on_outline = shapely.distance(self.back_domain.exterior, shapely.points(pts)) < fg.NODE
         ax = np.array([np.cos(self.island_angle), np.sin(self.island_angle)])
         a_s = self.island_axes[0]
         target = pts.copy()
         x = np.clip(((pts[on_island] - self.Ic) @ ax) / a_s, -1, 1)
-        target[on_island] = self.Ic + ((a_s + SCAR_EXTENSION) * x)[:, None] * ax
-        fixed = on_island | on_outline
+        target[on_island] = self.Ic + ((a_s + LD["scarPast"]) * x)[:, None] * ax
+        fixed = on_island | on_outline | (region == "skirt")
         index = -np.ones(len(pts), int)
         index[used] = np.arange(len(used))
         geom = np.c_[pts, np.zeros(len(pts))]
@@ -1178,7 +1398,7 @@ class Latissimus:
         mkeep = mast.labels != "specimen"
         bed = tr.model(sk["bed"])
         envelope = tr.model(sk["rest"])
-        movable = sk["region"] != "skirt"
+        free = mast.free_skin()
         breast = []
         for k, f in enumerate(frames):
             if k <= k_of["pediculo"]:
@@ -1186,7 +1406,7 @@ class Latissimus:
             elif k < k_of["insercao"]:
                 tissue = [muscle[k], island_fat[k]] + ([imp_frames[k]] if k >= k_of["implante"] else [])
                 top = raster_top(tr, np.vstack(tissue))
-                breast.append(drape(tr, bed, top, FLAP_MM, movable))
+                breast.append(drape(tr, bed, top, FLAP_MM, free))
             else:
                 breast.append(envelope)
         writer.add("recon_ld_breast_skin", sid("skin"), "Pele da mama (retalhos da mastectomia)", COLORS["skin"], 1.0, "skin", mast.tri[mkeep], breast)
@@ -1233,7 +1453,7 @@ class Latissimus:
         # scars: the back (closed along the axis of the island) and round the island on the breast
         ax = np.array([np.cos(self.island_angle), np.sin(self.island_angle)])
         a_s = self.island_axes[0]
-        scar_xy = np.linspace(self.Ic - (a_s + SCAR_EXTENSION) * ax, self.Ic + (a_s + SCAR_EXTENSION) * ax, 120)
+        scar_xy = np.linspace(self.Ic - (a_s + LD["scarPast"]) * ax, self.Ic + (a_s + LD["scarPast"]) * ax, 120)
         closed_r = lambda u, v: tr.sample(tr.skin, u, v) + LIFT  # noqa: E731
         back_scar = surface_line(tr, scar_xy, closed_r, step=1.5, lift=0.4)
         tf, faces = tube_frames([[back_scar]] * n, 0.9)
@@ -1290,14 +1510,18 @@ class Latissimus:
         area = trimesh.Trimesh(self.flap_pos, self.flap_idx, process=False).area / 2 / 100
         imp = self.implant
         vol = slab_volume(tr.model(np.c_[imp["pts"], imp["h"]]), imp["tri"])
-        a_s, b_s = self.island_axes
+        a_s = self.island_axes[0]
+        along = np.array([np.cos(self.island_angle), np.sin(self.island_angle)])
+        half_length, half_height = self.mast.skin_axes()
+        below = np.array([self.Ic[0], self.Ic[1] + LD["paddleBelowScapula"]])
         return {
-            "islandLengthMm": round(2 * a_s), "islandWidthMm": round(2 * b_s), "rotationDeg": round(abs(np.degrees(self.psi))),
-            "islandTurnDeg": round(abs(np.degrees(self.island_turn))), "paddleBelowScapulaMm": round(LD["paddleBelowScapula"]),
+            "islandLengthMm": round(2 * half_length), "islandWidthMm": round(2 * half_height), "rotationDeg": round(abs(np.degrees(self.psi))),
+            "islandTurnDeg": round(abs(np.degrees(self.island_turn))), "paddleBelowScapulaMm": round(skin_length(tr, below, self.Ic)),
+            "islandOffMidlineMm": round(LD["paddleOffMidline"]), "islandInsideBorderMm": round(self.inside_border),
             "islandTiltDeg": round(abs(np.degrees(((self.island_angle + self.psi) + np.pi / 2) % np.pi - np.pi / 2))),
             "pedicleMm": round(self.pedicle_mm), "maxStretch": round(float(max(self.stretch)), 3),
             "muscleAreaCm2": round(area), "muscleMl": round(area * self.muscle_mm / 10), "muscleMm": round(self.muscle_mm, 1),
-            "implantMl": round(vol), "islandFatMm": round(self.island_mm), "backScarMm": round(2 * (a_s + SCAR_EXTENSION)),
+            "implantMl": round(vol), "islandFatMm": round(self.island_mm), "backScarMm": round(skin_length(tr, self.Ic - (a_s + LD["scarPast"]) * along, self.Ic + (a_s + LD["scarPast"]) * along)),
             "takenPct": round(100 * float(self.flap_face.mean())), "pulledInMm": round(self.pulled_in, 1),
         }
 
@@ -1322,26 +1546,39 @@ TRAM = {
 ZONE_COLORS = {"zone-1": COLORS["zone-1"], "zone-2": COLORS["zone-2"], "zone-3": COLORS["zone-3"], "zone-4": COLORS["zone-4"], "zone-3-tip": "#b45309"}
 
 
-def hermite2(p0, d0, p1, d1, length: float, n: int = 60) -> np.ndarray:
-    """Plane Hermite curve from p0 (heading d0) to p1 (heading d1) of the given length (tangents scaled; taut if the
-    chord is longer)."""
-    t = np.linspace(0, 1, n)[:, None]
-    h00, h10, h01, h11 = 2 * t**3 - 3 * t**2 + 1, t**3 - 2 * t**2 + t, -2 * t**3 + 3 * t**2, t**3 - t**2
-    p0, p1, d0, d1 = (np.asarray(x, float) for x in (p0, p1, d0, d1))
+def elastic_curve(p0, a0: float, p1, a1: float, length: float, n: int = 120, terms: int = 8) -> np.ndarray:
+    """Plane curve of a given length from p0 (heading a0, radians) to p1 (heading a1), the one that bends least (an elastic
+    strip clamped at both ends): it takes the turn a1 - a0 in the widest loop its length allows."""
+    from scipy.optimize import minimize
 
-    def curve(k):
-        return h00 * p0 + h10 * k * d0 + h01 * p1 + h11 * k * d1
+    p0, p1 = np.asarray(p0, float), np.asarray(p1, float)
+    t = np.linspace(0, 1, n)
+    waves = np.sin(np.pi * np.arange(1, terms + 1)[None] * t[:, None])
+    rates = np.pi * np.arange(1, terms + 1)
 
-    lo, hi = 0.0, 6.0 * max(length, 1.0)
-    if fg.polyline_length(curve(lo)) >= length:
-        return curve(lo)
-    for _ in range(50):
-        mid = (lo + hi) / 2
-        if fg.polyline_length(curve(mid)) < length:
-            lo = mid
-        else:
-            hi = mid
-    return curve(lo)
+    def run(c: np.ndarray) -> np.ndarray:
+        angle = a0 + (a1 - a0) * t + waves @ c
+        d = np.c_[np.cos(angle), np.sin(angle)]
+        return p0 + length * np.vstack([np.zeros((1, 2)), np.cumsum(0.5 * (d[1:] + d[:-1]), axis=0) / (n - 1)])
+
+    # the bending energy of these waves is a sum of squares; the ends are the only constraint
+    fit = minimize(lambda c: 0.5 * np.sum((rates * c) ** 2), np.zeros(terms), jac=lambda c: rates**2 * c, method="SLSQP",
+                   constraints={"type": "eq", "fun": lambda c: (run(c)[-1] - p1) / length}, options={"maxiter": 300, "ftol": 1e-9})
+    return run(fit.x)
+
+
+def into_pocket(points: np.ndarray, pocket: Polygon, centre: np.ndarray) -> np.ndarray:
+    """Points outside a pocket drawn towards its centre as far as its border: neighbours stay neighbours (the nearest
+    point of the border would jump from one side of a corner to the other)."""
+    angles = np.linspace(-np.pi, np.pi, 361)
+    rays = [LineString([centre, centre + 400.0 * np.array([np.cos(a), np.sin(a)])]).intersection(pocket.exterior) for a in angles[:-1]]
+    centre_point = Point(centre)
+    reach = np.array([max((centre_point.distance(Point(c)) for g in getattr(ray, "geoms", [ray]) for c in g.coords), default=0.0) for ray in rays])
+    reach = gaussian_filter(reach, 4.0, mode="wrap")
+    d = np.atleast_2d(points) - centre
+    r = np.linalg.norm(d, axis=1)
+    limit = np.interp(np.arctan2(d[:, 1], d[:, 0]), angles, np.r_[reach, reach[0]])
+    return centre + d * np.minimum(1.0, limit / np.maximum(r, 1e-6))[:, None]
 
 
 def centre_inside(shape, centre: np.ndarray, region, reach: float = 60.0, step: float = 2.0) -> np.ndarray:
@@ -1389,7 +1626,7 @@ class Tram:
         tip = asis[1] + T["tipAboveAsis"]
         sa = abs(asis[0])
         sig = np.linspace(-sa, sa, 121)
-        shape = (1 - (sig / sa) ** 2) ** 0.55
+        shape = self.lens_shape(np.abs(sig) / sa)
         upper = np.c_[sig, tip + (top - tip) * shape]
         lower = np.c_[sig[::-1], (tip - (tip - bottom) * shape)[::-1]]
         self.lens = Polygon(np.r_[upper, lower]).buffer(0).simplify(0.2)
@@ -1430,11 +1667,16 @@ class Tram:
         # the inset island: the defect at its true size, in zone I, turned by the 180 degree transposition; whole inside
         # the piece taken from the abdomen, over the rectus or as near it as the outline of the piece allows
         E, ax = mast.centre, mast.axis
-        a_s, b_s = mast.skin_axes()
-        self.island_axes = (a_s, b_s)
+        half_length, half_height = mast.skin_axes()
         self.island_angle = np.arctan2(ax[1], ax[0]) + np.pi
-        ellipse = lambda c: Polygon(ellipse_points(c, a_s, b_s, np.degrees(self.island_angle)))  # noqa: E731
-        self.Ic = centre_inside(ellipse, np.array([self.rect_mid - 10.0, (top + bottom) / 2 - 4.0]), self.lens.buffer(-3.0))
+        along = np.array([np.cos(self.island_angle), np.sin(self.island_angle)])
+        self.Ic = np.array([self.rect_mid - 10.0, (top + bottom) / 2 - 4.0])
+        for _ in range(2):  # its size on the skin where it lies, and its place inside the piece
+            a_s = plane_half(tr, self.Ic, along, half_length)
+            b_s = plane_half(tr, self.Ic, [-along[1], along[0]], half_height)
+            ellipse = lambda c: Polygon(ellipse_points(c, a_s, b_s, np.degrees(self.island_angle)))  # noqa: E731, B023
+            self.Ic = centre_inside(ellipse, self.Ic, self.lens.buffer(-3.0))
+        self.island_axes = (a_s, b_s)
         self.place = Placement(-np.pi, self.Ic, E)
         self.island = ellipse(self.Ic).intersection(self.lens.buffer(-3.0))
         self.carrier_len = self.pivot[1] - (top - 2.0)
@@ -1442,13 +1684,28 @@ class Tram:
         self.mesh_flap()
 
     # ---- fields --------------------------------------------------------------------------------------------
+    @staticmethod
+    def lens_shape(s: np.ndarray, steep: float = 2.5, round_: float = 0.12) -> np.ndarray:
+        """Height of the outline of the island of the abdomen from its tips (s = 1: 0) to the midline (s = 0: 1): straight
+        up from pointed ends, rounded into a flat middle."""
+        x = steep * (1 - np.asarray(s, float))
+        g = lambda v: 0.5 * (1 + v - np.sqrt((1 - v) ** 2 + round_))  # noqa: E731
+        return (g(x) - g(0.0)) / (g(steep) - g(0.0))
+
     def rect_deep(self, xy: np.ndarray) -> np.ndarray:
-        """Height of the deep surface of the rectus of the pedicle at points of the plane (0 out of the muscle)."""
-        d, i = self.deep_tree.query(np.atleast_2d(xy), k=6)
-        w = 1.0 / np.maximum(d, 0.5) ** 2
-        h = (self.h_deep[i] * w).sum(1) / w.sum(1)
-        inside = shapely.contains_xy(self.rect_region, xy[:, 0], xy[:, 1])
-        return np.where(inside, np.minimum(h, 0.0), 0.0)
+        """Height of the deep surface of the rectus of the pedicle at points of the plane; beside the muscle it comes up
+        to the wall (0) over BESIDE mm, so that what lies on it has no step at its borders."""
+        xy = np.atleast_2d(xy)
+        away = shapely.distance(self.rect_region, shapely.points(xy))
+        return self.bed_at(xy) * (1 - smooth01((away - 2.0) / self.BESIDE))
+
+    BESIDE = 24.0
+
+    def bed_at(self, xy: np.ndarray) -> np.ndarray:
+        """Height of the bed of the rectus: its deep surface, smoothed, and going on past its borders."""
+        d, i = self.deep_tree.query(np.atleast_2d(xy), k=40)
+        w = np.exp(-0.5 * (d / 7.0) ** 2) + 1e-6
+        return np.minimum((self.h_deep[i] * w).sum(1) / w.sum(1), 0.0)
 
     # ---- skin of the abdomen ------------------------------------------------------------------------------------
     def mesh_abdomen(self) -> None:
@@ -1459,19 +1716,31 @@ class Tram:
         region = Polygon(outline).buffer(0).intersection(tr.skin_region(4.0))
         self.abd_domain = largest(region).buffer(-6).buffer(6).simplify(0.3)
         # the upper flap: from the island up to the top of the patch (the costal margin)
-        self.upper = Polygon(np.r_[[[-sa - 20, T["upperTop"] - 2]], np.array(self.lens.exterior.coords)[np.array(self.lens.exterior.coords)[:, 1] >= self.tip - 1], [[sa + 20, T["upperTop"] - 2]]]).buffer(0)
-        self.upper = largest(self.upper.difference(self.lens).intersection(self.abd_domain.buffer(-SKIRT)))
-        self.navel_disc = Point(self.navel).buffer(T["umbilicusR"])
-        lines = [self.lens.exterior, self.navel_disc.exterior, self.island.exterior, self.upper.exterior]
+        above = box(-sa - 20, self.tip - 1.0, sa + 20, T["upperTop"] - 2.0).difference(self.lens)
+        self.upper = largest(above.intersection(self.abd_domain.buffer(-SKIRT)))
+        self.navel_disc = Point(self.navel).buffer(T["umbilicusR"], quad_segs=8)
+        # the opening for the umbilicus in the upper flap: where the closure brings it over the umbilicus
+        ring = np.array(Point(self.navel).buffer(T["umbilicusR"] + 1.0, quad_segs=8).exterior.coords)
+        self.opening = Polygon(np.c_[ring[:, 0], T["upperTop"] - (T["upperTop"] - ring[:, 1]) / self.closure_stretch(ring[:, 0])[1]])
+        lines = [self.lens.exterior, self.navel_disc.exterior, self.island.exterior, self.upper.exterior, self.opening.exterior]
         for z in ("zone-1", "zone-2", "zone-3"):
             lines.append(self.zones[z].exterior)
         pts, tri = fg.chart_mesh(self.abd_domain, lines, T["spacing"])
-        regions = [("navel", self.navel_disc), ("island", self.island)] + [(z, self.zones[z]) for z in ("zone-1", "zone-2", "zone-3", "zone-3-tip", "zone-4")] + [("upper", self.upper), ("skin", None)]
+        regions = [("navel", self.navel_disc), ("island", self.island)] + [(z, self.zones[z]) for z in ("zone-1", "zone-2", "zone-3", "zone-3-tip", "zone-4")] + [("opening", self.opening), ("upper", self.upper), ("skin", None)]
         labels = fg.label_faces(pts, tri, regions)
         uv = tr.uv(pts[:, 0], pts[:, 1])
         guess = tr.sample(tr.skin, uv[:, 0], uv[:, 1])
         r = fg.ray_skin(tr, *self.s.skin_mesh, uv, guess=guess) + LIFT
         self.abd = {"pts": pts, "tri": tri, "labels": labels, "uv": uv, "r": r, "h": r - tr.sample(tr.wall, uv[:, 0], uv[:, 1])}
+
+    def closure_stretch(self, x: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """The closure (abdominoplasty) column by column: the upper edge of the island at x and how much the upper flap
+        is stretched down from its top for that edge to meet the lower one."""
+        shape = self.lens_shape(np.clip(np.abs(x) / self.half_width, 0, 1))
+        upper_edge = self.tip + (self.top - self.tip) * shape
+        lower_edge = self.tip - (self.tip - self.bottom) * shape
+        hinge = TRAM["upperTop"]
+        return upper_edge, (hinge - lower_edge) / np.maximum(hinge - upper_edge, 1.0)
 
     def mesh_flap(self) -> None:
         """Fat of the flap by zones (closed slabs from the fascia to under the skin) and the base of every point."""
@@ -1513,7 +1782,63 @@ class Tram:
         gather = 1 - (1 - TRAM["gather"]) * np.sin(np.pi * kk)
         return centre + gather * (np.atleast_2d(xy) - S) @ rot2(angle).T, angle
 
+    # ---- room under the skin -----------------------------------------------------------------------------------
+    BULGE = 5.0  # mm: how far the folded muscle may lift the closed skin of the epigastrium
+
+    def skin_poses(self) -> None:
+        """Height of the skin over the wall on the grid of the trunk at the poses of its two patches (abdomen and breast),
+        and how free each is to rise (0 at its outline, where it goes on into the skin of the trunk)."""
+        tr, mast = self.trunk, self.mast
+        self.ab, self.breast_pose = self.abdomen_frames(), mast.skin_frames()
+        rest = fill_smooth(tr.skin - tr.wall, tr.covered)
+        w_ab, w_br = patch_freedom(tr, self.abd_domain), patch_freedom(tr, mast.domain)
+        self.skin_room = {}
+        for name, abdomen, breast in (("transit", "raised", "bed"), ("closed", "closed", "rest")):
+            surface, w = rest.copy(), np.maximum(w_ab, w_br)
+            for flat, part in ((self.ab[abdomen], w_ab), (self.breast_pose[breast], w_br)):
+                h = patch_height(tr, flat)
+                surface = np.where((part > 0) & np.isfinite(h), h, surface)
+            if name == "transit":
+                room = room_under(surface, w, FLAP_MM)
+                # the skin of the breast does not go far past the shape it will have
+                room = np.where(w_br > w_ab, np.minimum(room, rest + OVER_ENVELOPE * w_br - SKIN_OVER_MUSCLE), room)
+            else:
+                room = room_under(surface, w, SKIN_OVER_MUSCLE)
+                room = np.where(w_ab > 0, np.minimum(room, surface - SKIN_OVER_MUSCLE + self.BULGE * w_ab), room)
+            self.skin_room[name] = np.maximum(room, 3.0)
+
+    def press(self, frame: str) -> np.ndarray:
+        """How much the tissue of the flap is pressed so that it stays under the skin: in the tunnel, and where the rectus
+        folds on itself under the epigastrium."""
+        cache = self.__dict__.setdefault("pressed", {})
+        if frame not in cache:
+            moving = np.unique(self.r_idx[self.r_flat[self.r_idx].mean(1)[:, 1] > self.tau_cut])
+            tissue = [self.lay_rectus(self.r_flat[moving], frame)]
+            for z in ("zone-1", "zone-2", "zone-3"):
+                flat = np.c_[self.slabs[z]["pts"], self.slabs[z]["h"]]
+                tissue.append(self.lay_flap(flat, frame, base=self.rect_deep(flat[:, :2]), thick=self.thickness_at(flat[:, :2])))
+            room = self.skin_room["transit" if self.k_of[frame] <= self.k_of["tunel"] else "closed"]
+            cache[frame] = press_field(self.trunk, np.vstack(tissue), room)
+        return cache[frame]
+
+    def settle(self, out: np.ndarray, frame: str) -> np.ndarray:
+        if self.k_of[frame] < self.k_of["tunel:1"]:
+            return out
+        tr = self.trunk
+        factor = tr.sample(self.press(frame), tr.u_of(out[:, 0], out[:, 1]), out[:, 1])
+        return np.c_[out[:, :2], np.where(out[:, 2] > 0, out[:, 2] * factor, out[:, 2])]
+
     def pose_flap(self, flat: np.ndarray, frame: str, base: np.ndarray | None = None, thick: np.ndarray | None = None, skin: bool = False) -> np.ndarray:
+        """Flap points at a frame (lay_flap), under the skin where it goes under it."""
+        out = self.lay_flap(flat, frame, base, thick, skin)
+        # once inset, the flap is shaped by the envelope of the breast itself
+        return self.settle(out, frame) if frame in self.TRANSIT or frame == "tunel" else out
+
+    def pose_rectus(self, flat: np.ndarray, frame: str) -> np.ndarray:
+        """Points of the rectus of the pedicle at a frame (lay_rectus), under the skin where it goes under it."""
+        return self.settle(self.lay_rectus(flat, frame), frame)
+
+    def lay_flap(self, flat: np.ndarray, frame: str, base: np.ndarray | None = None, thick: np.ndarray | None = None, skin: bool = False) -> np.ndarray:
         """Flap points (fat, skin, the rectus under the island, the vessels in it): lifted off the wall as they are
         raised, turned through the tunnel, shaped into the breast."""
         tr = self.trunk
@@ -1556,11 +1881,8 @@ class Tram:
         kept = largest(self.kept)
         border = np.array(shapely.segmentize(LineString(self.place(np.array(kept.exterior.coords))), 8.0).coords)[:-1]
         pocket = largest(mast.limits.buffer(-6.0).intersection(self.s.trunk.skin_region(0.0)))
-        inside = shapely.contains_xy(pocket, border[:, 0], border[:, 1])
-        target_border = border.copy()
-        for i in np.nonzero(~inside)[0]:
-            q = pocket.exterior.interpolate(pocket.exterior.project(Point(border[i])))
-            target_border[i] = [q.x, q.y]
+        border = border[shapely.distance(Polygon(self.place(ring)), shapely.points(border)) > 15.0]
+        target_border = into_pocket(island_affine(border, mast, self.island_axes), pocket, mast.centre)
         self.mold_fixed = np.r_[placed, border]
         self.mold_offsets = np.r_[target_island - placed, target_border - border]
 
@@ -1573,7 +1895,7 @@ class Tram:
         out[inside] = island_affine(xy[inside], self.mast, self.island_axes)
         return out
 
-    def pose_rectus(self, flat: np.ndarray, frame: str) -> np.ndarray:
+    def lay_rectus(self, flat: np.ndarray, frame: str) -> np.ndarray:
         """The rectus of the pedicle and the vessels on it: fixed above the pivot (the costal margin), a band of its own
         length from the pivot to the flap (the carrier, which folds on itself when the flap turns), with the flap below."""
         xy = flat[:, :2]
@@ -1588,68 +1910,59 @@ class Tram:
         deep = self.rect_deep(xy)
         if below.any():
             fb = flat[below]
-            out[below] = self.pose_flap(fb, frame, base=deep[below], thick=self.thickness_at(fb[:, :2]))
+            out[below] = self.lay_flap(fb, frame, base=deep[below], thick=self.thickness_at(fb[:, :2]))
         if carrier.any():
-            out[carrier] = self.pose_carrier(flat[carrier], frame, deep[carrier])
+            out[carrier] = self.lay_carrier(flat[carrier], frame, deep[carrier])
         return out
 
-    def pose_carrier(self, flat: np.ndarray, frame: str, deep: np.ndarray) -> np.ndarray:
-        """The rectus between the costal margin and the flap. It is longer than the way from the margin to the pocket, so
-        it does not turn in the plane (a band 10 cm wide cannot): its upper part stays in its bed, it folds on itself
-        and its lower part comes back up over the upper part with a half twist about its own axis, which turns its
-        width and keeps its outer face out, as the flap is turned 180 degrees. Near the flap it follows the flap."""
+    BEND_FROM = 0.15  # share of the band, from the costal margin, that stays in its bed
+    SHORTENS = 0.75  # divided below, the muscle shortens down to this share of its length
+
+    def loop(self, frame: str) -> np.ndarray:
+        """Axis of the rectus from where it leaves its bed to the entry of the flap at a frame: an elastic band clamped to
+        the heading of both. As the flap turns, the band turns with it, in the plane, in the widest loop it can make."""
+        cache = self.__dict__.setdefault("loops", {})
+        if frame not in cache:
+            end, turn = self.flap_xy(np.array([[self.rect_mid, self.top - 2.0]]), frame)
+            start = np.array([self.rect_mid, self.pivot[1] - self.BEND_FROM * self.carrier_len])
+            muscle = (1 - self.BEND_FROM) * self.carrier_len
+            length = max(self.SHORTENS * muscle, min(1.04 * float(np.linalg.norm(end[0] - start)), muscle))
+            cache[frame] = elastic_curve(start, -0.5 * np.pi, end[0], -0.5 * np.pi + turn, length)
+        return cache[frame]
+
+    def lay_carrier(self, flat: np.ndarray, frame: str, deep: np.ndarray) -> np.ndarray:
+        """The rectus between the costal margin and the flap. Its first part stays in its bed; from there it follows the
+        turn of the flap, rolled into a narrower and thicker bundle where it bends (a band 10 cm wide cannot turn 180
+        degrees in the plane), and widens again as it goes into the flap."""
         xy, h = flat[:, :2], flat[:, 2]
         p0, top = self.pivot[1], self.top - 2.0
-        L = self.carrier_len
         t = np.clip((p0 - xy[:, 1]) / (p0 - top), 0.0, 1.0)
-        s_ = t * L
-        across = xy[:, 0] - self.rect_mid
         rel = h - deep
         if frame == "musculo":
             return np.c_[xy, h + 14.0 * smooth01(t / 0.3)]
-        entry_rest = np.array([[self.rect_mid, top]])
-        end, turn = self.flap_xy(entry_rest, frame)
-        end = end[0]
-        heading = rot2(turn) @ np.array([0.0, -1.0])
-        progress = min(abs(turn) / np.pi, 1.0)  # how far the flap has turned: the fold forms as it turns
-        # where it folds: the upper leg down from the margin, the lower leg back up to the entry of the flap
-        rise = max(p0 - end[1], -40.0)  # how far the entry is below the margin
-        l1 = float(np.clip((L + rise) / 2.0, 25.0, L - 25.0))
-        fold = np.array([self.rect_mid, p0 - l1])
-        leg2 = L - l1
-        curve = hermite2(fold, [0.0, 1.0], end, heading, leg2, 80)
-        seg = np.r_[0, np.cumsum(np.linalg.norm(np.diff(curve, axis=0), axis=1))]
-        thick = float(np.quantile(np.maximum(rel, 0.0), 0.9)) + 3.0
-        out = np.empty((len(flat), 3))
-        upper = s_ <= l1
-        # upper leg: in its bed, raised off the posterior sheath by a few mm
-        out[upper] = np.c_[xy[upper], h[upper] + 3.0 * smooth01(t[upper] / 0.1)]
-        lo = ~upper
-        if lo.any():
-            u = (s_[lo] - l1) / max(leg2, 1e-6)
-            sarc = u * seg[-1]
-            cpt = np.stack([np.interp(sarc, seg, curve[:, c]) for c in range(2)], 1)
-            tang = np.stack([np.interp(sarc, seg, np.gradient(curve[:, c])) for c in range(2)], 1)
-            tang /= np.maximum(np.linalg.norm(tang, axis=1, keepdims=True), 1e-9)
-            left = np.c_[-tang[:, 1], tang[:, 0]]
-            psi = np.pi * smooth01(u) * progress
-            # a twisted muscle rolls into a narrower bundle: its width shrinks to a third half way through the twist
-            narrow = 1.0 - 0.65 * np.sin(psi)
-            a_ = across[lo] * narrow
-            width = float(np.abs(across).max()) * narrow
-            base = deep[lo] + thick + 3.0 + width * np.abs(np.sin(psi))
-            # after the fold the width lies along -left and the outer face looks in; the twist turns both over
-            pos = cpt + (a_ * np.cos(psi) + rel[lo] * np.sin(psi))[:, None] * (-left)
-            hh = base + a_ * np.sin(psi) - rel[lo] * np.cos(psi)
-            out[lo] = np.c_[pos, hh]
-            # a short round fold where the legs meet
-            near = u < 0.08
-            if near.any():
-                w = smooth01(u[near] / 0.08)
-                out[np.nonzero(lo)[0][near], 2] = (1 - w) * (h[lo][near] + 3.0 + (thick + 3.0) * smooth01(u[near] / 0.04)) + w * out[np.nonzero(lo)[0][near], 2]
+        kk = self.TRANSIT.get(frame, 1.0)
+        _, turn = self.flap_xy(np.array([[self.rect_mid, top]]), frame)
+        out = np.c_[xy, h + 3.0 * smooth01(t / 0.1)]
+        lo = t > self.BEND_FROM
+        u = (t[lo] - self.BEND_FROM) / (1 - self.BEND_FROM)
+        curve = self.loop(frame)
+        grid = np.linspace(0, 1, len(curve))
+        at = lambda f: np.stack([np.interp(u, grid, f[:, c]) for c in range(2)], 1)  # noqa: E731
+        tang = at(np.gradient(curve, axis=0))
+        tang /= np.maximum(np.linalg.norm(tang, axis=1, keepdims=True), 1e-9)
+        gather = 1 - (1 - TRAM["gather"]) * np.sin(np.pi * kk)
+        narrow = (1 - (1 - gather) * smooth01(u)) * (1 - 0.62 * np.sin(np.pi * u) ** 2 * np.sin(min(abs(turn), 0.5 * np.pi)))
+        across = (xy[lo, 0] - self.rect_mid) * narrow
+        place = at(curve) + across[:, None] * np.c_[-tang[:, 1], tang[:, 0]]
+        rise = smooth01((u - 0.1) / 0.7)
+        base = (self.rect_deep(place) + 3.0) * (1 - rise) + (TRAM["transitLift"] * np.sin(np.pi * kk) + 1.0) * rise
+        thicker = 1 + 0.6 * (1 / narrow - 1)
+        settled = smooth01(u / 0.1)  # it leaves its bed without a step
+        above = base + np.where(rel[lo] > 0, rel[lo] * thicker, rel[lo])
+        out[lo] = np.c_[place, (1 - settled) * out[lo, 2] + settled * above]
         # the last part goes over into the flap: there it follows the map of the flap itself
-        as_flap = self.pose_flap(flat, frame, base=deep, thick=self.thickness_at(xy))
-        b = smooth01((t - 0.7) / 0.3)[:, None]
+        as_flap = self.lay_flap(flat, frame, base=deep, thick=self.thickness_at(xy))
+        b = smooth01((t - 0.75) / 0.25)[:, None]
         return (1 - b) * out + b * as_flap
 
     # ---- skin of the abdomen: raised upper flap and the closure ---------------------------------------------------
@@ -1657,8 +1970,8 @@ class Tram:
         tr, a = self.trunk, self.abd
         pts = a["pts"]
         region = np.full(len(pts), "skin", dtype=object)
-        for name in ("upper", "navel"):
-            region[np.unique(a["tri"][a["labels"] == name])] = name
+        for names, name in ((("upper", "opening"), "upper"), (("navel",), "navel")):
+            region[np.unique(a["tri"][np.isin(a["labels"], names)])] = name
         rest = np.c_[pts, a["h"]]
         # the upper flap held up as it is undermined: each column turns about the top of the patch
         raised = rest.copy()
@@ -1675,17 +1988,13 @@ class Tram:
         # the closure (abdominoplasty): every column of the upper flap is stretched down so that the upper edge of the
         # island meets its lower edge, the top of the flap staying (monotonic: no triangle turns over); beside the tips
         # nothing moves
-        sa = self.half_width
         x = pts[:, 0]
-        shape = (1 - np.clip(x / sa, -1, 1) ** 2) ** 0.55
-        upper_edge = self.tip + (self.top - self.tip) * shape
-        lower_edge = self.tip - (self.tip - self.bottom) * shape
         hinge = TRAM["upperTop"]
-        ratio = (hinge - lower_edge) / np.maximum(hinge - upper_edge, 1.0)
+        upper_edge, ratio = self.closure_stretch(x)
         closed_xy = pts.copy()
-        sel = (region == "upper") | ((region == "skin") & (pts[:, 1] > upper_edge - 0.5) & (np.abs(x) < sa))
+        sel = (region == "upper") | ((region == "skin") & (pts[:, 1] > upper_edge - 0.5) & (np.abs(x) < self.half_width))
         closed_xy[sel, 1] = hinge - (hinge - pts[sel, 1]) * ratio[sel]
-        keep = np.isin(a["labels"], ["skin", "upper", "navel"])
+        keep = np.isin(a["labels"], ["skin", "upper", "opening", "navel"])
         self.closure_flips = signed_area_flips(closed_xy, a["tri"][keep], pts)
         uv2 = tr.uv(closed_xy[:, 0], closed_xy[:, 1])
         r2 = tr.sample(tr.skin, uv2[:, 0], uv2[:, 1]) + LIFT
@@ -1703,6 +2012,7 @@ class Tram:
         key = self.KEY
         sid = lambda part: f"recon-{part}-{key}"  # noqa: E731
         self.prepare_mold()
+        self.skin_poses()
         writer = bms.Writer(n)
         a = self.abd
         discard = lambda flat: np.c_[flat[:, :2] + T["discard"], flat[:, 2] + 70.0]  # noqa: E731
@@ -1726,11 +2036,12 @@ class Tram:
         rectus_frames = [tr.model(self.pose_rectus(mflat, f)) for f in frames]
         # skin of the abdomen round the island (the upper flap moves); the part of it that comes over the umbilicus. Once
         # closed it goes over the folded muscle: the bulge of the epigastrium of the pedicled TRAM
-        ab = self.abdomen_frames()
-        keep = np.isin(a["labels"], ["skin", "upper", "navel"])
+        ab = self.ab
+        keep = np.isin(a["labels"], ["skin", "upper", "opening", "navel"])
         ab_model = {p: tr.model(ab[p]) for p in ("rest", "raised", "closed")}
         pose_ab = ["rest" if k == 0 else "raised" if k < k_of["doadora"] else "closed" for k in range(n)]
         ab_frames = []
+        ab_free = smooth01(shapely.distance(self.abd_domain.exterior, shapely.points(a["pts"])) / DRAPE_EDGE) * (ab["region"] != "navel")
         # the fat of the flap by zones (its frames are needed by the skins too: the flap goes under them in the tunnel)
         zone_frames = {}
         for z, slab_ in self.slabs.items():
@@ -1743,13 +2054,11 @@ class Tram:
             # while it goes up the tunnel)
             if k >= k_of["musculo"]:
                 under = flap_tissue(k) if in_transit(k) else rectus_frames[k]
-                ab_frames.append(drape(tr, ab_model[pose], raster_top(tr, under), 4.0, ab["region"] != "navel"))
+                ab_frames.append(drape(tr, ab_model[pose], raster_top(tr, under), SKIN_OVER_MUSCLE, ab_free))
             else:
                 ab_frames.append(ab_model[pose])
         ab_model["closed"] = ab_frames[k_of["doadora"]]
-        cx = ab["closed"][:, :2]
-        centre = cx[a["tri"]].mean(1)
-        window = keep & (a["labels"] == "upper") & shapely.contains_xy(self.navel_disc.buffer(1.0), centre[:, 0], centre[:, 1])
+        window = a["labels"] == "opening"
         writer.add("recon_tram_abdomen_skin", sid("abdomen-skin"), "Pele do abdome", COLORS["skin"], 1.0, "skin", a["tri"][keep & ~window], ab_frames)
         writer.add("recon_tram_abdomen_window", sid("abdomen-window"), "Pele do abdome (sobre o umbigo)", COLORS["skin"], 1.0, "skin", a["tri"][window], ab_frames)
         # skin of the island of the abdomen: the inset island, the rest of the kept zones (de-epithelialised), the trimmed
@@ -1835,17 +2144,17 @@ class Tram:
                 # the mesh of the external oblique (BodyParts3D) goes on over the rectus as its aponeurosis, which is the
                 # anterior sheath: drawn by the sheath, cut here at the semilunar line, so it is not taken for muscle in
                 # the bed of the rectus once the sheath is opened
-                qc = tr.chart(vp[vi].mean(1))
-                vp, vi, _ = fg.compact(vp, vi, tr.sigma_of(qc[:, 0], qc[:, 1]) > TRAM["zoneBorder"] + 2.0)
+                qc = tr.chart(vp)
+                vp, vi = fg.clip(vp, vi, tr.sigma_of(qc[:, 0], qc[:, 1]) - TRAM["zoneBorder"] - 2.0)
             if tissue in ("muscle", "bone") and len(vi) > 5000:
                 vp, vi = fg.decimate(vp, vi, 5000)
             color = {"muscle": COLORS["muscle"], "fascia": "#e5e7eb", "bone": "#e8e2d0", "ligament": "#f1e6c8", "artery": COLORS["artery"], "vein": COLORS["vein"]}[tissue]
             writer.add(f"recon_tram_{name}", sid(part), label, color, 1.0, tissue, vi, [vp] * n)
         # skin of the breast (the flaps of the mastectomy): on the bed until the flap comes, over it, then the envelope
-        sk = mast.skin_frames()
+        sk = self.breast_pose
         mkeep = mast.labels != "specimen"
         bed, envelope = tr.model(sk["bed"]), tr.model(sk["rest"])
-        movable = sk["region"] != "skirt"
+        free = mast.free_skin()
         fat_meshes = [m for m in writer.meshes if m["structure"] in (sid("zone-1"), sid("zone-2"), sid("zone-3"))]
         breast = []
         for k, f in enumerate(frames):
@@ -1853,10 +2162,10 @@ class Tram:
                 breast.append(bed)
             elif in_transit(k):
                 top = raster_top(tr, np.vstack([m["full"][k] for m in fat_meshes] + [rectus_frames[k]]))
-                breast.append(drape(tr, bed, top, FLAP_MM, movable))
+                breast.append(drape(tr, bed, top, FLAP_MM, free))
             else:
                 # the envelope, over the muscle where it comes in at the lower border
-                breast.append(drape(tr, envelope, raster_top(tr, rectus_frames[k]), 4.0, movable))
+                breast.append(drape(tr, envelope, raster_top(tr, rectus_frames[k]), SKIN_OVER_MUSCLE, free))
         writer.add("recon_tram_breast_skin", sid("skin"), "Pele da mama (retalhos da mastectomia)", COLORS["skin"], 1.0, "skin", mast.tri[mkeep], breast)
         self.add_markings(writer, n, sid, ab_model)
         points = self.anchors(writer, ab_model)
@@ -1872,9 +2181,13 @@ class Tram:
         k_of = self.k_of
         x0, x1 = 10.0, TRAM["zoneBorder"] + 4.0
         sheet = Polygon([(x0, self.pivot[1]), (x1, self.pivot[1]), (x1, self.tau_cut - 4.0), (x0, self.tau_cut - 4.0)])
-        s0, s1 = self.rect_mid - 34.0, self.rect_mid + 30.0
-        strip = Polygon([(s0, self.top - 6.0), (s1, self.top - 6.0), (s1, self.bottom + 6.0), (s0, self.bottom + 6.0)])
-        cut = LineString([(self.rect_mid - 2.0, self.pivot[1] - 4.0), (self.rect_mid - 2.0, self.top - 6.0)])
+        # the strip is a spindle: its edges come together in one line; above it the sheath is cut up to the costal margin
+        slit, half, taper = self.rect_mid - 2.0, 32.0, 34.0
+        top, low = self.top + 4.0, self.bottom - 2.0
+        edge = lambda y: half * np.minimum(smooth01((top - y) / taper), smooth01((y - low) / taper))  # noqa: E731
+        ys = np.linspace(low, top, 60)
+        strip = Polygon(np.r_[np.c_[slit - edge(ys), ys], np.c_[slit + edge(ys), ys][-2:0:-1]])
+        cut = LineString([(slit, self.pivot[1] - 4.0), (slit, top)])
         pts, tri = fg.chart_mesh(sheet, [strip.exterior, cut], 4.0)
         labels = fg.label_faces(pts, tri, [("strip", strip), ("sheet", None)])
         # height over the wall: just over the aponeurosis of the external oblique, which the mesh of the muscle
@@ -1899,42 +2212,45 @@ class Tram:
         thick = self.thickness_at(pts[used])
         writer.add("recon_tram_sheath_strip", sid("sheath-strip"), "Faixa da bainha anterior (vai com o retalho)", COLORS["sheath"], 1.0, "fascia",
                    st, [tr.model(self.pose_flap(flat[used], f, base=base, thick=thick)) for f in frames])
-        # the rest: opened over the muscle (each side drawn aside), closed at the end over the gap
+        # the rest: two leaves along the cut (each has its own vertices there), drawn aside off the bed of the muscle, and
+        # sutured at the end but for the way the folded muscle comes out, under the costal margin
         rp, rt, rused = fg.compact(np.arange(len(pts))[:, None].astype(float), tri, labels == "sheet")
         r = flat[rused]
-        medial = r[:, 0] < self.rect_mid - 2.0
-        mid = (s0 + s1) / 2
-        # opened: above the strip each leaf is drawn aside off the bed of the muscle (to its medial and lateral borders),
-        # from 20 mm below the end of the incision at the costal margin
-        opened = r.copy()
-        above = r[:, 1] > self.top - 6.0
-        slit = self.rect_mid - 2.0
-        bed = (self.rect_mid - 36.0, self.rect_mid + 32.0)
-        aside = np.where(medial, x0 + (r[:, 0] - x0) * (bed[0] - x0) / (slit - x0), x1 - (x1 - r[:, 0]) * (x1 - bed[1]) / (x1 - slit))
-        w = np.where(above, smooth01((self.pivot[1] - 6.0 - r[:, 1]) / 20.0), 0.0)
-        opened[:, 0] += w * (aside - r[:, 0])
-        closed = r.copy()
-        gap_side = (r[:, 1] <= self.top - 6.0) & (r[:, 1] >= self.bottom + 6.0)
-        closed[:, 0] = np.where(gap_side & medial, x0 + (r[:, 0] - x0) * (mid - x0) / max(s0 - x0, 1.0), closed[:, 0])
-        closed[:, 0] = np.where(gap_side & ~medial, x1 - (x1 - r[:, 0]) * (x1 - mid) / max(x1 - s1, 1.0), closed[:, 0])
-        opened, closed = lift(opened), lift(closed)
+        on_cut = (np.abs(r[:, 0] - slit) < fg.NODE) & (r[:, 1] < self.pivot[1] - 4.5) & (r[:, 1] > top - fg.NODE)
+        twin = np.arange(len(r))
+        twin[on_cut] = len(r) + np.arange(int(on_cut.sum()))
+        right = r[rt].mean(1)[:, 0] > slit
+        rt[right] = twin[rt[right]]
+        lateral = np.r_[r[:, 0] > slit, np.ones(int(on_cut.sum()), bool)]
+        r = np.vstack([r, r[on_cut]])
+        inner = edge(r[:, 1])  # half the gap at each height with the strip taken
+        open_ = np.maximum(inner, (half + 2.0) * smooth01((self.pivot[1] - 6.0 - r[:, 1]) / 20.0) * smooth01((r[:, 1] - (top - 70.0)) / 36.0))
+        fold = float(self.loop("resultado")[:, 1].min())  # the lowest point of the muscle where it turns
+        sutured = open_ * smooth01((r[:, 1] - (fold - 34.0)) / 26.0)
+
+        def leaves(gap: np.ndarray) -> np.ndarray:
+            q = r.copy()
+            q[:, 0] = np.where(lateral, x1 - (x1 - r[:, 0]) * (x1 - slit - gap) / (x1 - slit - inner), x0 + (r[:, 0] - x0) * (slit - gap - x0) / (slit - inner - x0))
+            return lift(q)
+
+        opened, closed = leaves(open_), leaves(sutured)
         poses = [r if k < k_of["bainha"] else opened if k < k_of["doadora"] else closed for k in range(n)]
         writer.add("recon_tram_sheath", sid("sheath"), "Bainha anterior do reto", COLORS["sheath"], 1.0, "fascia", rt, [tr.model(p) for p in poses])
         # the bed of the muscle: the posterior sheath down to the arcuate line (a third of the way from the umbilicus to
         # the pubis), below it only the transversalis fascia; just under the deep surface of the rectus
         self.arcuate = self.navel[1] - (self.navel[1] - self.pubis[1]) / 3.0
-        floor = self.rect_region.buffer(4.0).intersection(box(-50.0, self.tau_cut - 4.0, 200.0, self.pivot[1]))
+        floor = largest(self.rect_region.buffer(8.0).buffer(-12.0).buffer(8.0).simplify(1.0).intersection(box(-50.0, self.tau_cut - 4.0, 200.0, self.pivot[1])))
         arcuate = LineString([(-60.0, self.arcuate), (220.0, self.arcuate)])
         fp_, ft_ = fg.chart_mesh(floor, [arcuate], 4.0)
         fl = fg.label_faces(fp_, ft_, [("posterior", box(-60.0, self.arcuate, 220.0, 100.0)), ("transversalis", None)])
-        fh = np.c_[fp_, self.rect_deep(fp_) - 0.8]
+        fh = np.c_[fp_, self.bed_at(fp_) - 0.8]
         for part, label, color in (("posterior", "Bainha posterior do reto (leito do músculo)", COLORS["sheath"]),
                                    ("transversalis", "Fáscia transversal (abaixo da linha arqueada)", "#e7d9bf")):
             pp, pt, used = fg.compact(fh, ft_, fl == part)
             writer.add(f"recon_tram_{part}_sheath" if part == "posterior" else "recon_tram_transversalis", sid("posterior-sheath" if part == "posterior" else "transversalis"),
                        label, color, 1.0, "fascia", pt, [tr.model(pp)] * n)
         # the sheath sutured (or a mesh): a line where its edges meet
-        line = lift(np.c_[np.full(40, mid), np.linspace(self.top - 6.0, self.bottom + 6.0, 40), np.zeros(40)])
+        line = lift(np.c_[np.full(40, slit), np.linspace(fold - 34.0, low, 40), np.zeros(40)])
         line[:, 2] += 0.6
         tf, faces = tube_frames([[tr.model(line)]] * n, 0.8)
         writer.add("recon_tram_sheath_suture", sid("sheath-suture"), "Sutura da bainha anterior", COLORS["suture"], 1.0, "marking", faces, tf)
@@ -1991,6 +2307,14 @@ class Tram:
         def on_skin(xy):
             return tr.model(np.c_[[xy], [tr.skin_height([xy[0]], [xy[1]])[0] + 0.5]])[0]
 
+        def outermost(part, frame, xy, reach=10.0):
+            """The outermost point of a part near a point of the plane at a frame."""
+            p = mesh[part]["full"][k[frame]]
+            flat = tr.flat(p)
+            away = np.linalg.norm(flat[:, :2] - xy, axis=1)
+            return p[int(np.argmax(np.where(away < max(reach, away.min() + 1.0), flat[:, 2], -np.inf)))]
+
+        turn = self.loop("tunel")
         abd_scar, navel_scar, defect = self.scar_lines
         out = {
             "centre": on_skin(np.array([0.0, (self.top + self.bottom) / 2])),
@@ -2005,8 +2329,8 @@ class Tram:
             "discard": centre_of("zone-4", "ilha"),
             "pivot": tr.model(np.c_[[self.pivot], [0.0]])[0],
             "rectus": centre_of("rectus", "musculo"),
-            "carrier": centre_of("rectus", "tunel"),
-            "flap-front": centre_of("zone-1", "tunel"),
+            "carrier": outermost("rectus", "tunel", turn[int(np.argmin(turn[:, 1]))]),
+            "flap-front": outermost("zone-1", "tunel", self.mast.centre),
             "perforators": centre_of("perforators", "bainha"),
             "diea-cut": centre_of("inferior-epigastric-stays", "bainha"),
             "sheath": centre_of("sheath", "bainha"),
@@ -2050,7 +2374,7 @@ class Tram:
             "discardMl": int(sum(vols.values()) - kept), **{f"{z}Ml": v for z, v in vols.items()},
             "carrierMm": round(self.carrier_len), "rotationDeg": 180, "fatMm": round(float(tr.skin_height([self.navel[0]], [self.navel[1] - 30])[0])),
             "advancementMm": round(skin_len(mid)), "closureFlips": int(self.closure_flips),
-            "islandLengthMm": round(2 * self.island_axes[0]), "islandWidthMm": round(2 * self.island_axes[1]),
+            "islandLengthMm": round(2 * self.mast.skin_axes()[0]), "islandWidthMm": round(2 * self.mast.skin_axes()[1]),
         }
 
 

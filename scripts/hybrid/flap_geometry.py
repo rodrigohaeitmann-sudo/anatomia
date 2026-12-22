@@ -53,6 +53,35 @@ def compact(pos: np.ndarray, idx: np.ndarray, keep_faces: np.ndarray) -> tuple[n
     return pos[used], remap[faces], used
 
 
+def clip(pos: np.ndarray, idx: np.ndarray, value: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The part of a mesh where a value given at its vertices is positive: triangles are cut along the line where it is 0."""
+    value = np.where(np.abs(value) < 1e-6, 1e-6, value)
+    inside = value > 0
+    count = inside[idx].sum(1)
+    points, faces, cut = [pos], [idx[count == 3]], {}
+    total = len(pos)
+
+    def crossing(i: int, j: int) -> int:
+        nonlocal total
+        key = (min(i, j), max(i, j))
+        if key not in cut:
+            t = value[i] / (value[i] - value[j])
+            points.append((pos[i] + t * (pos[j] - pos[i]))[None])
+            cut[key] = total
+            total += 1
+        return cut[key]
+
+    extra = []
+    for tri in idx[(count == 1) | (count == 2)]:
+        k = int(np.nonzero(inside[tri] == (inside[tri].sum() == 1))[0][0])  # the corner on its own side
+        a, b, c = (int(tri[(k + n) % 3]) for n in range(3))
+        ab, ac = crossing(a, b), crossing(a, c)
+        extra += [(a, ab, ac)] if inside[a] else [(ab, b, c), (ab, c, ac)]
+    out = np.vstack([*faces, np.array(extra, int).reshape(-1, 3)])
+    pos, idx, _ = compact(np.vstack(points), out, np.ones(len(out), bool))
+    return pos, idx
+
+
 # --------------------------------------------------------------------------------------------------
 # chart of the trunk
 # --------------------------------------------------------------------------------------------------
@@ -204,14 +233,52 @@ def ray_skin(trunk: Trunk, pos: np.ndarray, idx: np.ndarray, uv: np.ndarray, gue
 # --------------------------------------------------------------------------------------------------
 # meshes made in the plane
 # --------------------------------------------------------------------------------------------------
+NODE = 0.4  # mm: lines of a mesh closer than this are made one
+
+
+def node_lines(lines: list, grid: float = NODE) -> list[np.ndarray]:
+    """Lines cut where they meet, those nearer than `grid` made one (snap rounding): lines that run a few hundredths of
+    a millimetre apart would leave slivers between them, whose normals are noise. A vertex then goes back to the line
+    it was rounded from, a junction to the point where the lines cross; where two lines were made one it stays.
+    Returns polylines."""
+    lines = [LineString(g.coords) for g in lines]
+    fine = unary_union([shapely.set_precision(g, 0.005) for g in lines])
+    ends: dict = {}
+    for part in getattr(fine, "geoms", [fine]):
+        coords = np.array(part.coords)
+        for q in (coords[0], coords[-1]):
+            ends[tuple(np.round(q, 3))] = ends.get(tuple(np.round(q, 3)), 0) + 1
+    junctions = np.array([q for q, count in ends.items() if count != 2] or [[1e9, 1e9]])
+    tree = cKDTree(junctions)
+    sources = np.array(lines, dtype=object)
+    place: dict = {}
+
+    def restore(p) -> tuple:
+        key = (round(p[0] / grid), round(p[1] / grid))
+        if key not in place:
+            point = Point(p)
+            near = sources[shapely.distance(sources, point) < 0.75 * grid]
+            on = shapely.get_coordinates(shapely.shortest_line(near, point))[::2]
+            d, i = tree.query(p)
+            if len(on) and np.ptp(on, axis=0).max() < 0.02:
+                place[key] = tuple(on[0])
+            else:
+                place[key] = tuple(junctions[i]) if d < 0.75 * grid else (float(p[0]), float(p[1]))
+        return place[key]
+
+    rounded = shapely.unary_union(sources, grid_size=grid)
+    return [np.array([restore(p) for p in part.coords]) for part in getattr(rounded, "geoms", [rounded]) if part.geom_type == "LineString"]
+
+
 def chart_mesh(domain: Polygon, lines: list, spacing: float, segment: float | None = None) -> tuple[np.ndarray, np.ndarray]:
     """Conforming Delaunay triangulation of `domain` whose edges include its outline and the given lines (shapely
     geometries): a constraint segment missing from the triangulation is split until it shows up. Grid points fill the
-    rest. Triangles with three corners on lines get a centre vertex (they would be flat in a map that straightens
-    those lines)."""
+    rest. Triangles with their three corners on one line get a centre vertex (they would be flat in a map that
+    straightens that line)."""
     segment = segment or spacing * 0.75
-    linework = unary_union([shapely.set_precision(g, 0.005) for g in [domain.exterior, *domain.interiors, *lines]]).intersection(domain.buffer(1e-6))
-    linework = shapely.segmentize(linework, segment)
+    inner = [part for g in lines for part in getattr(g.intersection(domain), "geoms", [g.intersection(domain)]) if part.geom_type in ("LineString", "LinearRing") and part.length > NODE]
+    noded = node_lines([domain.exterior, *domain.interiors, *inner])
+    linework = shapely.segmentize(shapely.MultiLineString([line for line in noded if len(line) > 1]), segment)
     index: dict = {}
     points: list = []
     merge = 0.005
@@ -269,7 +336,11 @@ def chart_mesh(domain: Polygon, lines: list, spacing: float, segment: float | No
     tri[area < 0] = tri[area < 0][:, ::-1]
     on_line = np.ones(len(pts), bool)
     on_line[first_grid:last_grid] = False
-    ears = on_line[tri].all(1)
+    ears = np.zeros(len(tri), bool)
+    for line in [domain.exterior, *domain.interiors, *lines]:
+        on = on_line.copy()
+        on[on_line] = shapely.distance(line, shapely.points(pts[on_line])) < 0.05
+        ears |= on[tri].all(1)
     if ears.any():
         extra = pts[tri[ears]].mean(1)
         new = np.arange(len(pts), len(pts) + len(extra))
