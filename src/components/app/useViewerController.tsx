@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnatomyViewer, type FocusRequest, type NotePin, type SectionReport, type SkinMode } from "@/components/AnatomyViewer";
 import type { QuizState } from "@/components/tools/StudyPanel";
 import { mm, resolvePoint } from "@/components/viewer/shared";
-import { allPacks, type PackView } from "@/data/packs";
+import { allPacks, type PackView, type ViewOrientation } from "@/data/packs";
 import { surgicalSpaces } from "@/data/surgicalSpaces";
 import { attachmentsFor, landmarkById, layerLandmarks, loadLayerBuffers, partByMesh, regionByStructure, regionLookup, type LayerAttachment } from "@/lib/anatomyLayers";
 import { viewAnnotations, type AnnotationEntry, type LabelMode } from "@/lib/annotations";
@@ -15,6 +15,7 @@ import { hybridTorsoModel, modelStructures, structureGroups, type Landmark } fro
 import { useReview } from "@/lib/review";
 import { axisComponent } from "@/lib/sectioning";
 import { addNote, FREE_PACK, FREE_VIEW, recordState, recordVisit, updateNote, useNotes, useSettings, type Note } from "@/lib/store";
+import { ARM_SKIN, TRUNK_SKIN } from "@/lib/skinParts";
 import { listedInSteps } from "@/lib/surgeryVisibility";
 import { useLowPower } from "@/lib/useLowPower";
 import { defaultCut, defaultDissection, defaultStudy, hiddenByLayer, type CutState, type DissectionState, type PickInfo, type StructureVisibility, type StudyState, type ViewMode } from "@/lib/viewerTypes";
@@ -24,7 +25,7 @@ export type StudyMode = "guided" | "free";
 export type ToolId = "layers" | "cut" | "shape" | "arm" | "note" | "study" | "dissection" | "structures";
 
 const neuroGroups = new Set(["Vasos", "Nervos"]);
-const skeleton = ["axilla", "chest-wall", "costal-cartilages", "iliac-crest"];
+const skeleton = ["axilla", "forearm-bones", "chest-wall", "costal-cartilages", "iliac-crest"];
 const QUIZ_KEY = "anatomia.quiz.v1";
 type QuizHistory = Record<string, { n: number; lastMm: number }>;
 
@@ -36,8 +37,8 @@ function readQuizHistory(): QuizHistory {
   }
 }
 
-/** Structures of the whole model opened in the free mode: the anatomy without skin, fasciae, schematic layer or plans. */
-const freeStructures = modelStructures.filter((item) => item.listed && !item.plan && !item.schematic && item.group !== "Superfície" && item.group !== "Fáscias" && item.id !== "contralateral-pectoral").map((item) => item.id);
+/** Structures of the whole model opened in the free mode: the anatomy of both sides without skin, fasciae, schematic layer or plans. */
+const freeStructures = modelStructures.filter((item) => item.listed && !item.plan && !item.schematic && item.group !== "Superfície" && item.group !== "Fáscias").map((item) => item.id);
 
 /** The free mode is a view of its own: the whole model, no labels, framed on the breast and the axilla. */
 export const freeView: PackView = {
@@ -65,8 +66,17 @@ const presetGroups: Record<LayerPreset, string[]> = {
   neuro: ["Vasos", "Nervos", "Linfáticos", "Esqueleto"],
 };
 
+/**
+ * The skin of the arms goes with that of the trunk where it is seen from the front or from behind, and in the arm
+ * positions; from the side the hanging arm would cover the breast, the axilla and the back that are being studied, and
+ * the trunk is drawn closed at the shoulder instead (src/lib/skinParts.ts).
+ */
+const armsFrom = new Set<ViewOrientation>(["anterior", "frontal", "inferior", "posterior"]);
+const showsArms = (view: PackView, pose: string | null) => Boolean(pose) || armsFrom.has(view.orientation);
+
 function visibilityFor(view: PackView): StructureVisibility {
   const shown = new Set(view.structures);
+  if (shown.has(TRUNK_SKIN) && showsArms(view, view.pose ?? null)) shown.add(ARM_SKIN);
   return Object.fromEntries(modelStructures.map((structure) => [structure.id, shown.has(structure.id)]));
 }
 
@@ -380,13 +390,12 @@ export function useViewerController({ compact, active }: { compact: boolean; act
     // a position that could not be loaded (offline before its first download) leaves the arm at rest
     if (!settled) setArmPose(null);
   }, []);
-  /** arm position: the static trunk skin does not follow the movement, so it is hidden in surgical positions */
+  /** arm position: the skin, when shown, goes with the arm (of which the views from the side leave it out at rest) */
   const choosePose = (id: string | null) => {
     setArmPose(id);
     setRulerPoints([]);
     setQuiz(null);
-    // back to the anatomical position: the skin returns if the current view shows it
-    setVisibility((current) => ({ ...current, skin: id ? false : view.structures.includes("skin") }));
+    setVisibility((current) => ({ ...current, [ARM_SKIN]: current[TRUNK_SKIN] && showsArms(view, id) }));
   };
   const handleBreastSettled = useCallback((settled: string | null) => {
     setBreastSettled(settled);
@@ -410,9 +419,11 @@ export function useViewerController({ compact, active }: { compact: boolean; act
   const handleSection = useCallback((report: SectionReport) => setSection(report), []);
   const toggleStructure = (id: string) => {
     // in the steps of a surgery the skin is the skin of the trunk and that of the steps together
-    const ids = view.surgery && id === "skin" ? ["skin", ...stepSkinIdsOf(view.surgery.technique)] : [id];
+    const ids = view.surgery && id === TRUNK_SKIN ? [TRUNK_SKIN, ...stepSkinIdsOf(view.surgery.technique)] : [id];
     const next = !visibility[id];
     const changes = Object.fromEntries(ids.map((item) => [item, next]));
+    // the arms come and go with the trunk (and can be shown or hidden on their own)
+    if (id === TRUNK_SKIN) changes[ARM_SKIN] = next && showsArms(view, armPose);
     if (view.surgery) rememberStep(changes);
     setVisibility((current) => ({ ...current, ...changes }));
   };
@@ -474,7 +485,7 @@ export function useViewerController({ compact, active }: { compact: boolean; act
     const entry = layerGroups.find((item) => item.group === groupName);
     if (!entry) return;
     const ids = entry.ids.filter(allowed);
-    const changes = Object.fromEntries(ids.map((id) => [id, on]));
+    const changes = Object.fromEntries(ids.map((id) => [id, on && (id !== ARM_SKIN || showsArms(view, armPose))]));
     if (view.surgery) rememberStep(changes);
     setVisibility((current) => ({ ...current, ...changes }));
   };
@@ -484,7 +495,7 @@ export function useViewerController({ compact, active }: { compact: boolean; act
     const changes: Record<string, boolean> = {};
     for (const entry of layerGroups) {
       for (const id of entry.ids.filter(allowed)) {
-        if (!schematicIds.has(id)) changes[id] = groups.has(entry.group);
+        if (!schematicIds.has(id)) changes[id] = groups.has(entry.group) && (id !== ARM_SKIN || showsArms(view, armPose));
       }
     }
     if (view.surgery) rememberStep(changes);

@@ -17,7 +17,9 @@ Pipeline (see docs/movimento-membro-superior.md):
      (Dirichlet on the vertices touching each bone);
    * vessels, nerves, lymph nodes, fasciae: weights of the nearest muscles/bones, smoothed over all of
      them together so cross-sections and branch junctions move as one;
-   * bones: rigid; trunk skin, breast and thoracic wall stay with the thorax.
+   * bones: rigid; breast and thoracic wall stay with the thorax;
+   * skin: trunk, arm and axilla as one surface (pose_skin.py): the arm goes with the humerus, the chest with the thorax,
+     and the shoulder and the axilla smoothly with the posed muscles under them.
 4. Deformation per keyframe: dual-quaternion skinning (no "candy-wrapper" collapse), then
    * fibre chords: stretched fibres of the muscles spanning the axilla run straight between their moved
      attachments instead of swinging around the joint (pectoralis major, latissimus dorsi, teres major);
@@ -28,8 +30,11 @@ Pipeline (see docs/movimento-membro-superior.md):
    * the corrections of each muscle are carried over to the vessels, nerves and fasciae around it;
    * vessels, nerves, nodes and fasciae: weights smoothed by heat flow on each mesh, the limb structures with the
      humerus from the axilla down, and sliding and collisions taken over whole cross-sections and spread along them.
+   * what the skin cannot give way to (over the breast, which stays with the thorax) is put back under it.
 5. Output per model variant (desktop/mobile GLB, decoded by decode_model.mjs): sparse morph deltas
-   (int16, 0.025 mm) per keyframe, loaded on demand by the app and played as morph targets.
+   (int16, STEP_MM) per keyframe, loaded on demand by the app and played as morph targets. The poses are computed on the
+   full meshes; the vertices of the phone model take the displacement of the full mesh at the same place, so both models
+   have the same shape.
 
 Outputs:
   src/data/armPoses.json                         poses, kinematics, bone transforms, overlay weights
@@ -43,17 +48,22 @@ from __future__ import annotations
 
 import json
 import sys
+from concurrent.futures import ProcessPoolExecutor
 from functools import lru_cache
+from multiprocessing import get_context
 from pathlib import Path
 
 import numpy as np
 import trimesh
 from scipy.sparse import coo_matrix, diags, identity
+from scipy.sparse.csgraph import connected_components
 from scipy.sparse.linalg import splu
 from scipy.spatial import ConvexHull, cKDTree
 
 sys.path.insert(0, str(Path(__file__).parent))
 from build_anatomy_layers import cotan_laplacian  # noqa: E402
+from pose_skin import PoseSkin  # noqa: E402
+from surface import Surface  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = json.loads((ROOT / "src/data/hybridTorsoManifest.json").read_text())
@@ -65,11 +75,12 @@ OUT_JSON = ROOT / "src/data/armPoses.json"
 OUT_DIR = ROOT / "public/models/hybrid/poses"
 VARIANTS = {"desktop": "assets/build/model-meshes", "mobile": "assets/build/model-meshes-mobile"}
 KEYFRAMES = 3
-STEP_MM = 0.025  # delta quantisation
+MOVES_MM = 0.05  # a vertex that moves less than this in every pose is left out
+STEP_MM = 0.04  # delta quantisation: the hand moves more than a metre when the arm goes over the head
 
 BONES = ["thorax", "clavicle", "scapula", "humerus"]
 T, C, S, H = range(4)
-MOVING_BONES = {"Left clavicle": C, "Left scapula": S, "Left humerus": H}
+MOVING_BONES = {"Left clavicle": C, "Left scapula": S, "Left humerus": H, "Left radius": H, "Left ulna": H}
 
 # Origin and insertion bodies of every muscle that crosses a moving joint.
 MUSCLES: dict[str, tuple[tuple[int, ...], int]] = {
@@ -103,9 +114,9 @@ MUSCLES: dict[str, tuple[tuple[int, ...], int]] = {
 }
 # soft tissue that follows its neighbours (vessels, nerves, nodes, fasciae)
 FOLLOWER_TISSUES = {"artery", "vein", "nerve", "lymph-node", "fascia"}
-# vessels of the rib cage (intercostal spaces, inner face of the wall), which the arm does not move: borrowing weights
-# from the muscles over them dragged parts of them (docs/plano-pele-habito-vasos.md, phase H)
-RIB_BOUND = {"intercostal-vessels", "internal-thoracic-vessels"}
+# vessels, nerves and fasciae of the trunk wall (intercostal spaces, inner face of the wall, abdomen), which the arm does
+# not move: borrowing weights from the muscles over them dragged parts of them (docs/plano-pele-habito-vasos.md, phase H)
+RIB_BOUND = {"intercostal-vessels", "internal-thoracic-vessels", "intercostal-nerves", "epigastric-vessels", "abdominal-fascia"}
 # smoothing of the follower weights along each mesh: the change from thorax to arm spreads over about this length (a
 # vessel or nerve that crosses the axilla stretches along its course instead of at one place)
 FOLLOWER_SMOOTH_MM = 25.0
@@ -137,10 +148,23 @@ CHORD_MUSCLES = {
     "Abdominal part of left pectoralis major": 1.0,
     "Left latissimus dorsi": 0.6,
     "Left teres major": 0.6,
+    "Long head of left triceps brachii": 1.0,  # from the scapula to the ulna, straight behind the humerus
 }
 # The long head of the biceps slides in the intertubercular groove and inserts on the radius (outside
 # the model): its end-to-end distance is not a muscle length, so neither stretch nor volume apply.
 STRETCH_UNRELIABLE = {"Long head of left biceps brachii"}
+
+# Skin of the trunk, of the arm, of the two faces of the axilla and the closure shown when the arm is hidden (pose_skin.py)
+SKIN_PARTS = {"trunk": "hra_VH_F_skin", "arm": "hra_arm-left", "chest": "hra_axilla-left-chest", "inner": "hra_axilla-left-arm"}
+SKIN_TRUNK, SKIN_CLOSURE = SKIN_PARTS["trunk"], "hra_closure-armhole-left"
+SKIN_OTHERS = ("hra_arm-right", "hra_closure-neck", "hra_closure-thigh-left", "hra_closure-thigh-right")  # they close it
+SKIN_CLEAR_MM = 2.0  # skin kept over the posed structures (less where they are nearer at rest)
+PROBE_MM = 4.0  # a structure is compared with the skin at points about this far apart
+TUCK_HEAT_MM = 6.0  # a muscle put back under the skin of the breast is flattened over about this length round the place
+SAME_VERTEX_MM = 0.15  # a vertex of the phone model this near a vertex of the full mesh is that vertex (two quantisation grids)
+# what carries the skin of one side of the axilla only
+LIMB_ONLY = {"Left humerus", "Left radius", "Left ulna"} | {m for m in MUSCLES if "biceps" in m or "triceps" in m or "coracobrachialis" in m}
+CHEST_ONLY = {"Left serratus anterior", "Left pectoralis minor", "Left latissimus dorsi", "Left teres major", "Left subscapularis"}
 
 # Surgical positions. Angles in degrees; humerothoracic elevation is solved exactly, clavicle and scapular
 # upward rotation are typical values inside the ranges reported by 3D kinematic studies (see the doc) and
@@ -467,6 +491,11 @@ def muscle_weights(source: str, origins: tuple[int, ...], insertion: int, bone_t
         strip = np.nonzero(wpos[:, 0] > wpos[:, 0].max() - 14 * MM)[0]
         constraints[T] = np.union1d(constraints.get(T, np.zeros(0, int)), strip)
     w = harmonic_weights(wpos, widx, constraints, origins[0])
+    # loose pieces of the source mesh that touch no bone go with the nearest vertex of the muscle
+    label = connected_components(coo_matrix((np.ones(3 * len(widx)), (widx.ravel(), widx[:, [1, 2, 0]].ravel())), shape=(len(wpos),) * 2), directed=False)[1]
+    held = np.isin(label, label[np.concatenate(list(constraints.values()))]) if constraints else np.ones(len(wpos), bool)
+    if not held.all():
+        w[~held] = w[held][cKDTree(wpos[held]).query(wpos[~held])[1]]
     return w[inverse], {BONES[b]: int(len(v)) for b, v in constraints.items()}
 
 
@@ -676,11 +705,206 @@ def compute_weights() -> dict[str, np.ndarray]:
     return weights, report
 
 
-def transfer(name: str, desktop_w: np.ndarray) -> np.ndarray:
-    src = raw_mesh("desktop", name)[0]
-    dst = raw_mesh("mobile", name)[0]
-    _, j = cKDTree(src).query(dst, k=3)
-    return desktop_w[j].mean(1)
+def native_weights(meshes: list[dict]) -> dict[str, np.ndarray]:
+    """The same weights on the source meshes, before the model exists (build_hybrid_model.fit_body): what follows the arm
+    in the poses is what is carried into the donor's arm. `meshes`: records in the source frame (mm, +x left, -y anterior,
+    +z cranial), taken here to axes like those of the viewer, in millimetres."""
+    global MM, MANIFEST, BY_SOURCE, BY_NAME, raw_mesh, landmark
+    saved = MM, MANIFEST, BY_SOURCE, BY_NAME, raw_mesh, landmark
+
+    def view(p: np.ndarray) -> np.ndarray:
+        return np.stack([-p[:, 0], p[:, 2], -p[:, 1]], 1)
+
+    geometry = {m["id"]: (view(m["verts"]), m["faces"][:, ::-1].astype(np.int64)) for m in meshes}
+    records = [{"name": m["id"], "sourceName": m["sourceName"], "structure": m["structure"], "tissue": m["tissue"]} for m in meshes]
+    first = {}
+    for r in records:
+        first.setdefault(r["sourceName"], geometry[r["name"]][0])
+    humerus, scapula, clavicle = first["Left humerus"], first["Left scapula"], first["Left clavicle"]
+    low = humerus[humerus[:, 1] < 1075]
+    points = {
+        "umero.cabeca": view(np.array([[150.0, -75.8, 1322.0]]))[0],
+        "umero.epicondilo-medial": low[np.argmax(low[:, 0])], "umero.epicondilo-lateral": low[np.argmin(low[:, 0])],
+        "clavicula.extremidade-acromial": clavicle[np.argmin(clavicle[:, 0])], "clavicula.extremidade-esternal": clavicle[np.argmax(clavicle[:, 0])],
+        "escapula.margem-medial": scapula[np.argmax(scapula[:, 0])], "escapula.angulo-inferior": scapula[np.argmin(scapula[:, 1])],
+    }
+    try:
+        MM, MANIFEST = 1.0, {"meshes": records, "landmarks": {"unitsPerMm": 1.0}}
+        BY_SOURCE, BY_NAME = {r["sourceName"]: r for r in records}, {r["name"]: r for r in records}
+        raw_mesh, landmark = (lambda variant, name: geometry[name]), (lambda ident: points[ident])
+        return compute_weights()[0]
+    finally:
+        MM, MANIFEST, BY_SOURCE, BY_NAME, raw_mesh, landmark = saved
+        _heat_cache.clear()
+
+
+class SkinRig:
+    """Skin of the trunk, the arm and the axilla for one variant of the model: how the muscles and bones carry it and what
+    lies under it, for the surface of pose_skin.py. Works in mm."""
+
+    def __init__(self, variant: str, muscle_w: dict[str, np.ndarray]):
+        import build_habitus as bh  # the mounds of the breasts, which stay with the thorax
+
+        self.variant = variant
+        parts = {key: (raw_mesh(variant, name)[0] / MM, raw_mesh(variant, name)[1]) for key, name in SKIN_PARTS.items()}
+        j = joints()
+        axis = (j["elbow"] - j["gh"]) / np.linalg.norm(j["elbow"] - j["gh"])
+        rest = [raw_mesh(variant, name) for name in SKIN_OTHERS]
+        start = np.cumsum([0] + [len(v) for v, _ in rest])
+        others = np.vstack([v / MM for v, _ in rest]), np.vstack([f + start[i] for i, (_, f) in enumerate(rest)])
+        self.skin = PoseSkin(parts, bh.mound(parts["trunk"][0]) > 0.02, (parts["arm"][0] - j["gh"] / MM) @ axis, others)
+        limb = self.skin.on["arm"] | self.skin.on["inner"]
+        self._carriers(muscle_w, limb)
+        self.rest: dict[str, tuple[np.ndarray, np.ndarray, np.ndarray]] = {}
+
+    def _carriers(self, muscle_w: dict[str, np.ndarray], limb: np.ndarray) -> None:
+        """The muscles and bones near every vertex: those of the arm for its skin, the others for the trunk. Their weights,
+        smoothed over the skin, are its own; their corrections after skinning reach it in `pose`."""
+        cage = [r["sourceName"] for r in MANIFEST["meshes"] if r["tissue"] in ("bone", "cartilage") and not r["sourceName"].startswith("Right") and r["sourceName"] not in LIMB_ONLY]
+        sources = [*MUSCLES, *cage, "Left humerus", "Left radius", "Left ulna"]
+        self.names = [BY_SOURCE[s]["name"] for s in sources]
+        points = [raw_mesh(self.variant, name)[0] / MM for name in self.names]
+        start = np.cumsum([0] + [len(p) for p in points])
+        weights = np.vstack([muscle_w[name] for name in self.names])
+        self.near, self.share = np.zeros((len(self.skin.pos), 24), int), np.zeros((len(self.skin.pos), 24))
+        for side, leave in ((limb, CHEST_ONLY | set(cage) - {"Left scapula", "Left clavicle"}), (~limb, LIMB_ONLY)):
+            used = [i for i, s in enumerate(sources) if s not in leave]
+            rows = np.concatenate([np.arange(start[i], start[i + 1]) for i in used])
+            d, k = cKDTree(np.vstack([points[i] for i in used])).query(self.skin.pos[side], k=24)
+            share = 1 / np.maximum(d, 2.0) ** 2
+            self.near[side], self.share[side] = rows[k], share / share.sum(1, keepdims=True)
+        w = (self.share[..., None] * weights[self.near]).sum(1)
+        thorax, humerus = np.eye(4)[T], np.eye(4)[H]
+        w = thorax + self.skin.to_muscles[:, None] * (w - thorax)
+        w = w + self.skin.to_limb[:, None] * (humerus - w)
+        w[self.skin.with_trunk], w[self.skin.with_limb] = thorax, humerus
+        w = np.clip(self.skin.smooth(w), 0, None)
+        self.w = w / w.sum(1, keepdims=True)
+
+    def _probes(self, name: str) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        """Points of a structure to compare with the skin: its vertices and, on triangles longer than PROBE_MM, points about
+        that far apart. Corners and weights of each, its place at rest (mm), the room it keeps under the skin (its own depth
+        at rest, up to SKIN_CLEAR_MM) and a sample of the points near the skin that can move."""
+        if name not in self.rest:
+            skin = self.skin
+            pos, idx = raw_mesh(self.variant, name)
+            pos = pos / MM
+            longest = np.max([np.linalg.norm(pos[idx[:, a]] - pos[idx[:, b]], axis=1) for a, b in ((0, 1), (1, 2), (2, 0))], axis=0)
+            corners = [np.repeat(np.arange(len(pos))[:, None], 3, 1)]
+            weights = [np.tile([1.0, 0.0, 0.0], (len(pos), 1))]
+            parts = np.clip(np.ceil(longest / PROBE_MM).astype(int), 1, 8)
+            for n in range(2, 9):
+                w = np.array([(i, j, n - i - j) for i in range(n + 1) for j in range(n + 1 - i) if max(i, j, n - i - j) < n]) / n
+                tri = idx[parts == n]
+                corners.append(np.repeat(tri, len(w), 0))
+                weights.append(np.tile(w, (len(tri), 1)))
+            corners, weights = np.vstack(corners), np.vstack(weights)
+            rest = (pos[corners] * weights[..., None]).sum(1)
+            d, near = cKDTree(skin.pos).query(rest, k=8)
+            depth = -((rest[:, None] - skin.pos[near]) * skin.outward[near]).sum(2)
+            over = np.argmax(depth > 0, axis=1)  # the nearest vertex it lies under
+            depth = depth[np.arange(len(rest)), over]
+            _, first = np.unique(np.floor(rest / 2.5).astype(np.int64), axis=0, return_index=True)
+            sample = first[cKDTree(skin.pos[skin.free]).query(rest[first])[0] < 70.0]
+            self.rest[name] = (corners, weights, rest, np.clip(depth, 0.3, SKIN_CLEAR_MM), sample)
+        return self.rest[name]
+
+    def pose(self, qr: np.ndarray, qd: np.ndarray, deep: dict[str, np.ndarray], corrections: dict[str, np.ndarray]) -> np.ndarray:
+        """The posed skin (mm). `deep`: posed vertices of what lies under the skin; `corrections`: how far the muscles went
+        from their skinned places."""
+        p, outward = dqs(self.skin.pos * MM, self.skin.outward, self.w, qr, qd)
+        p = p / MM
+        moved = np.vstack([corrections.get(name, np.zeros((len(raw_mesh(self.variant, name)[0]), 3))) for name in self.names]) / MM
+        extra = (self.share[..., None] * moved[self.near]).sum(1) * (self.skin.to_muscles * (1 - self.skin.to_limb))[:, None]
+        p += self.skin.smooth(np.where((self.skin.with_trunk | self.skin.with_limb)[:, None], 0.0, extra))
+        points, rest, room = [], [], []
+        for name, posed in deep.items():
+            corners, weights, at, depth, sample = self._probes(name)
+            points.append((posed[corners[sample]] * weights[sample][..., None]).sum(1) / MM)
+            rest.append(at[sample])
+            room.append(depth[sample])
+        return self.skin.cover(p, outward, np.vstack(points), np.vstack(rest), np.concatenate(room))
+
+    def tuck(self, deep: dict[str, np.ndarray], skin: np.ndarray, rounds: int = 6) -> dict[str, np.ndarray]:
+        """Puts back under the posed skin what still comes through it: over the breast, which stays with the thorax, and in
+        the depth of a crease the skin cannot give way. A muscle flattens there; a vessel or nerve goes back with its whole
+        cross-section."""
+        out = {name: posed / MM for name, posed in deep.items()}
+        probes = {name: self._probes(name) for name in deep}
+        start = np.cumsum([0] + [len(probes[name][0]) for name in deep])
+        rest = np.vstack([p[2] for p in probes.values()])
+        room = np.minimum(np.concatenate([p[3] for p in probes.values()]), 0.6)
+        for _ in range(rounds):
+            points = np.vstack([(out[name][corners] * weights[..., None]).sum(1) for name, (corners, weights, *_) in probes.items()])
+            rows, _, way, amount = self.skin.contacts(skin, points, rest, room)
+            if not len(rows) or amount.max() < 0.25:
+                break
+            owner = np.searchsorted(start, rows, side="right") - 1
+            for i, name in enumerate(deep):
+                mine = np.nonzero(owner == i)[0]
+                if not len(mine) or amount[mine].max() < 0.05:
+                    continue
+                mine = mine[np.argsort(amount[mine])]  # the last to write is the one that asks for most
+                corners, weights = probes[name][0][rows[mine] - start[i]], probes[name][1][rows[mine] - start[i]]
+                back = np.zeros_like(out[name])
+                used = weights > 0.05
+                back[corners[used]] = np.repeat(-way[mine] * amount[mine, None], 3, axis=0).reshape(-1, 3, 3)[used]
+                pos, idx = raw_mesh(self.variant, name)
+                if BY_NAME[name]["tissue"] in FOLLOWER_TISSUES:
+                    spread = spread_over(self.variant, name, pos, idx, back * MM) / MM
+                else:
+                    spread = mesh_heat((self.variant, name), pos, idx, TUCK_HEAT_MM)(back)
+                    need = np.linalg.norm(back, axis=1) > np.linalg.norm(spread, axis=1)
+                    spread[need] = back[need]
+                out[name] += spread
+        return {name: p * MM for name, p in out.items()}
+
+    def give(self, deep: dict[str, np.ndarray], skin: np.ndarray) -> np.ndarray:
+        """The skin once `tuck` is done: in the depth of the crease of the axilla a nerve pressed between two sheets of skin
+        finds no room by itself, and the skin gives way over it by the millimetre or so that is missing."""
+        points, rest, room = [], [], []
+        for name, posed in deep.items():
+            corners, weights, at, depth, _ = self._probes(name)
+            points.append((posed[corners] * weights[..., None]).sum(1) / MM)
+            rest.append(at)
+            room.append(np.minimum(depth, 0.6))
+        return self.skin.lift(skin, np.vstack(points), np.vstack(rest), np.concatenate(room))
+
+    def parts(self, skin: np.ndarray) -> dict[str, np.ndarray]:
+        """Posed vertices of the meshes of the skin and of the closure of the armhole (model units)."""
+        posed = {SKIN_PARTS[key]: q * MM for key, q in self.skin.split(skin).items()}
+        posed[SKIN_CLOSURE] = self._closure(posed[SKIN_TRUNK])
+        return posed
+
+    def _closure(self, trunk: np.ndarray) -> np.ndarray:
+        """The closure of the armhole follows its border (harmonic extension of the displacement)."""
+        pos, idx = raw_mesh(self.variant, SKIN_CLOSURE)
+        rest = raw_mesh(self.variant, SKIN_TRUNK)[0]
+        if not hasattr(self, "border"):
+            wpos, widx, winv = weld(pos, idx)
+            d, k = cKDTree(rest).query(wpos)
+            fix, free = np.nonzero(d < 0.02 * MM)[0], np.nonzero(d >= 0.02 * MM)[0]
+            lap = cotan_laplacian(wpos, widx)
+            self.border = (winv, len(wpos), fix, free, k[fix], splu(lap[free][:, free].tocsc()), lap[free][:, fix])
+        winv, n, fix, free, parent, lu, lfc = self.border
+        delta = np.zeros((n, 3))
+        delta[fix] = trunk[parent] - rest[parent]
+        delta[free] = lu.solve(-lfc @ delta[fix])
+        return pos + delta[winv]
+
+
+def carry_over(name: str, values: np.ndarray) -> np.ndarray:
+    """Displacements [frames, vertices, 3] of a full mesh taken at the vertices of the phone model: those of the vertex at
+    the same place (borders shared by two meshes stay closed), else interpolated on the nearest triangle."""
+    pos, idx = raw_mesh("desktop", name)
+    target = raw_mesh("mobile", name)[0] / MM
+    surface = Surface(pos / MM, idx)
+    _, _, face, weight = surface.locate(target)
+    corners = idx[face]
+    d, same = surface.tree.query(target)
+    at = d < SAME_VERTEX_MM
+    corners[at], weight[at] = same[at, None], np.array([1.0, 0.0, 0.0])
+    return (values[:, corners] * weight[None, :, :, None]).sum(2)
 
 
 # --------------------------------------------------------------------------------------------------
@@ -923,13 +1147,31 @@ class BoneColliders:
 # --------------------------------------------------------------------------------------------------
 # 5. output
 # --------------------------------------------------------------------------------------------------
+_spread_trees: dict[tuple[str, str], cKDTree] = {}
+
+
+def spread_over(variant: str, name: str, rest: np.ndarray, idx: np.ndarray, delta: np.ndarray) -> np.ndarray:
+    """A correction of single vertices taken over whole cross-sections (each vertex takes the largest one within
+    SPREAD_DILATE_MM) and spread along the mesh."""
+    mag = np.linalg.norm(delta, axis=1)
+    moved = np.nonzero(mag > 1e-4 * MM)[0]
+    if (variant, name) not in _spread_trees:
+        _spread_trees[variant, name] = cKDTree(rest)
+    pairs = _spread_trees[variant, name].sparse_distance_matrix(cKDTree(rest[moved]), SPREAD_DILATE_MM * MM, output_type="coo_matrix")
+    order = np.lexsort((mag[moved][pairs.col], pairs.row))
+    rows, cols = pairs.row[order], pairs.col[order]
+    last = np.r_[np.nonzero(np.diff(rows))[0], len(rows) - 1]
+    dilated = np.zeros_like(delta)
+    dilated[rows[last]] = delta[moved[cols[last]]]
+    return mesh_heat((variant, name), rest, idx, SPREAD_HEAT_MM)(dilated)
+
+
 class CorrectionSpread:
     """Sliding over the thorax and push out of the bones for a follower, taken over whole cross-sections and spread along
     it (SPREAD_*): a vessel under the rising clavicle moves out of it as a tube, without opening."""
 
     def __init__(self, variant: str, colliders: "BoneColliders"):
         self.variant, self.colliders = variant, colliders
-        self.trees: dict[str, cKDTree] = {}
 
     def __call__(self, name: str, rest: np.ndarray, idx: np.ndarray, posed: np.ndarray, sel: np.ndarray, mats) -> tuple[np.ndarray, int, int]:
         out = posed.copy()
@@ -940,21 +1182,111 @@ class CorrectionSpread:
             if k == 0:
                 slid, pushed = n_slid, n_pushed
             delta = fixed - out
-            mag = np.linalg.norm(delta, axis=1)
-            moved = np.nonzero(mag > 1e-4 * MM)[0]
-            if not len(moved):
+            if np.linalg.norm(delta, axis=1).max() <= 1e-4 * MM:
                 break
-            # each vertex takes the largest correction within SPREAD_DILATE_MM (its whole cross-section and a margin)
-            if name not in self.trees:
-                self.trees[name] = cKDTree(rest)
-            pairs = self.trees[name].sparse_distance_matrix(cKDTree(rest[moved]), SPREAD_DILATE_MM * MM, output_type="coo_matrix")
-            order = np.lexsort((mag[moved][pairs.col], pairs.row))
-            rows, cols = pairs.row[order], pairs.col[order]
-            last = np.r_[np.nonzero(np.diff(rows))[0], len(rows) - 1]
-            dilated = np.zeros_like(delta)
-            dilated[rows[last]] = delta[moved[cols[last]]]
-            out = out + mesh_heat((self.variant, name), rest, idx, SPREAD_HEAT_MM)(dilated)
+            out = out + spread_over(self.variant, name, rest, idx, delta)
         return out, slid, pushed
+
+
+def pose_meshes(pose: dict, frames: list, weights: dict[str, np.ndarray]) -> tuple[dict[str, np.ndarray], dict[str, float], str]:
+    """Displacement (mm) of every vertex of the meshes that move, [keyframes, vertices, 3], the stretch of the muscles in
+    the pose and a line for the log."""
+    variant = "desktop"
+    moving = {}
+    for rec in MANIFEST["meshes"]:
+        w = weights[rec["name"]]
+        sel = np.nonzero(w[:, T] < 1 - 1e-4)[0]
+        if len(sel):  # the spread corrections can reach the parts of a follower that stay with the thorax
+            moving[rec["name"]] = np.arange(len(w)) if rec["tissue"] in FOLLOWER_TISSUES else sel
+    colliders = BoneColliders(variant)
+    corrections = MuscleCorrections(variant, follower_names())
+    spread = CorrectionSpread(variant, colliders)
+    rig = SkinRig(variant, weights)
+    pushed = slid = 0
+    tucked: dict[str, float] = {}
+    stretches: dict[str, float] = {}
+    out: dict[str, list[np.ndarray]] = {}
+    # muscles first: their corrections after skinning are carried over to the vessels, nerves and fasciae
+    order = sorted(moving, key=lambda n: BY_NAME[n]["sourceName"] not in MUSCLES)
+    for k, mats in enumerate(frames):
+        qr, qd = dual_quaternions(mats)
+        under, corrected = {}, {}
+        for name in order:
+            sel, w, rec = moving[name], weights[name], BY_NAME[name]
+            pos, idx = raw_mesh(variant, name)
+            posed, posed_n = dqs(pos, vertex_normals(pos, idx), w, qr, qd)
+            skinned = posed
+            source = rec["sourceName"]
+            if rec["tissue"] in FOLLOWER_TISSUES:
+                posed = corrections.apply(name, posed)
+            if source in MUSCLES:
+                origins, insertion = MUSCLES[source]
+                fibres = fibre_fields((variant, name), pos, idx, w[:, insertion]) if source in CHORD_MUSCLES else None
+                if fibres is not None:
+                    posed = chord_correct(pos, posed, w, qr, fibres, CHORD_MUSCLES[source], origins, insertion)
+                    posed_n = vertex_normals(posed, idx)
+                if source not in STRETCH_UNRELIABLE:
+                    posed, stretch = muscle_volume(pos, idx, posed, posed_n, w, origins, insertion)
+                    if k == KEYFRAMES - 1:
+                        stretches[source] = round(float(stretch), 3)
+            if rec["tissue"] in FOLLOWER_TISSUES:
+                posed, n_slid, n_pushed = spread(name, pos, idx, posed, sel, mats)
+                slid += n_slid
+                pushed += n_pushed
+            elif rec["tissue"] not in ("bone", "cartilage"):
+                posed, n_slid = thorax_layering((variant, name), pos, posed, sel)
+                slid += n_slid
+                posed[sel], n_pushed = colliders.push_out(posed[sel], mats)
+                pushed += n_pushed
+            corrections.record(name, skinned, posed)
+            under[name] = posed
+            if source in MUSCLES:
+                corrected[name] = posed - skinned
+        # the skin goes with them and is lifted over them; what it cannot give way to goes back under it, first the muscles
+        # and then, carried by their corrections, the vessels, nerves and fasciae
+        skin = rig.pose(qr, qd, under, corrected)
+        soft = [n for n in order if BY_NAME[n]["tissue"] not in ("bone", "cartilage")]
+        for group in ([n for n in soft if BY_NAME[n]["tissue"] not in FOLLOWER_TISSUES], [n for n in soft if BY_NAME[n]["tissue"] in FOLLOWER_TISSUES]):
+            before = {name: under[name] for name in group}
+            after = rig.tuck({name: corrections.apply(name, p) if BY_NAME[name]["tissue"] in FOLLOWER_TISSUES else p for name, p in before.items()}, skin)
+            for name in group:
+                corrections.record(name, before[name], after[name])
+                most = float(np.linalg.norm(after[name] - before[name], axis=1).max() / MM)
+                if most > 1:
+                    tucked[BY_NAME[name]["sourceName"]] = max(tucked.get(BY_NAME[name]["sourceName"], 0.0), round(most, 1))
+            under.update(after)
+        skin = rig.give({name: under[name] for name in soft}, skin)
+        for name, posed in {**under, **rig.parts(skin)}.items():
+            out.setdefault(name, []).append((posed - raw_mesh(variant, name)[0]) / MM)
+    log = f"{pose['id']}: thoracic sliding {slid}, bone push-outs {pushed}; put back under the skin (mm): {dict(sorted(tucked.items(), key=lambda x: -x[1]))}"
+    return {name: np.stack(d).astype(np.float32) for name, d in out.items()}, stretches, log
+
+
+def write_variant(variant: str, moves: dict[str, dict[str, np.ndarray]]) -> dict:
+    """Writes the displacements (mm) of one variant, `moves[pose][mesh]`, for the vertices that move in some keyframe."""
+    names = list(next(iter(moves.values())))
+    index_chunks, table, kept, cursor = [], [], {}, 0
+    for name in names:
+        amount = np.max([np.abs(moves[pose][name]).max(axis=(0, 2)) for pose in moves], axis=0)
+        if amount.max() > 32767 * STEP_MM:
+            raise SystemExit(f"{name} moves {amount.max():.0f} mm: more than STEP_MM can store")
+        keep = np.nonzero(amount >= MOVES_MM)[0]
+        if not len(keep):
+            continue
+        kept[name] = keep
+        index_chunks.append(keep.astype(np.uint32))
+        table.append({"name": name, "offset": cursor, "count": len(keep)})
+        cursor += len(keep)
+    np.concatenate(index_chunks).tofile(OUT_DIR / f"{variant}-index.bin")
+    print(f"[{variant}] {len(table)} meshes, {cursor} moving vertices")
+    files = {}
+    for pose, meshes in moves.items():
+        deltas = np.concatenate([np.round(meshes[entry["name"]][:, kept[entry["name"]]] / STEP_MM) for entry in table], axis=1).astype(np.int16)
+        path = OUT_DIR / f"{variant}-{pose}.bin"
+        deltas.tofile(path)
+        files[pose] = {"file": f"models/hybrid/poses/{path.name}", "bytes": path.stat().st_size}
+        print(f"  {variant} {pose}: {path.stat().st_size / 1e6:.2f} MB")
+    return {"index": f"models/hybrid/poses/{variant}-index.bin", "meshes": table, "vertices": cursor, "poses": files}
 
 
 def main() -> None:
@@ -971,88 +1303,14 @@ def main() -> None:
         print(f"  {source}: {info}")
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    meta_variants = {}
-    stretch_report = {}
-    for variant in VARIANTS:
-        colliders = BoneColliders(variant)
-        candidates = {}
-        for rec in MANIFEST["meshes"]:
-            w = weights[rec["name"]] if variant == "desktop" else transfer(rec["name"], weights[rec["name"]])
-            sel = np.nonzero(w[:, T] < 1 - 1e-4)[0]
-            if len(sel):
-                if rec["tissue"] in FOLLOWER_TISSUES:
-                    sel = np.arange(len(w))  # the spread corrections can reach the parts that stay with the thorax
-                candidates[rec["name"]] = (sel, w)
-        posed_all = {pose["id"]: {} for pose in POSES}
-        pushed = slid = 0
-        corrections = MuscleCorrections(variant, follower_names())
-        spread = CorrectionSpread(variant, colliders)
-        # muscles first: their corrections after skinning are carried over to the vessels, nerves and fasciae
-        order = sorted(candidates, key=lambda n: BY_NAME[n]["sourceName"] not in MUSCLES)
-        for pose in POSES:
-            for k, mats in enumerate(frames[pose["id"]]):
-                qr, qd = dual_quaternions(mats)
-                for name in order:
-                    sel, w = candidates[name]
-                    rec = BY_NAME[name]
-                    pos, idx = raw_mesh(variant, name)
-                    posed, posed_n = dqs(pos, vertex_normals(pos, idx), w, qr, qd)
-                    skinned = posed
-                    source = rec["sourceName"]
-                    if rec["tissue"] in FOLLOWER_TISSUES:
-                        posed = corrections.apply(name, posed)
-                    if source in MUSCLES:
-                        origins, insertion = MUSCLES[source]
-                        fibres = fibre_fields((variant, name), pos, idx, w[:, insertion]) if source in CHORD_MUSCLES else None
-                        if fibres is not None:
-                            posed = chord_correct(pos, posed, w, qr, fibres, CHORD_MUSCLES[source], origins, insertion)
-                            posed_n = vertex_normals(posed, idx)
-                        if source not in STRETCH_UNRELIABLE:
-                            posed, stretch = muscle_volume(pos, idx, posed, posed_n, w, origins, insertion)
-                            if k == KEYFRAMES - 1 and variant == "desktop":
-                                stretch_report.setdefault(pose["id"], {})[source] = round(float(stretch), 3)
-                    if rec["tissue"] in FOLLOWER_TISSUES:
-                        posed, n_slid, n_pushed = spread(name, pos, idx, posed, sel, mats)
-                        slid += n_slid
-                        pushed += n_pushed
-                    elif rec["tissue"] not in ("bone", "cartilage"):
-                        posed, n_slid = thorax_layering((variant, name), pos, posed, sel)
-                        slid += n_slid
-                        posed[sel], n_pushed = colliders.push_out(posed[sel], mats)
-                        pushed += n_pushed
-                    corrections.record(name, skinned, posed)
-                    posed_all[pose["id"]].setdefault(name, []).append(np.clip(np.round((posed[sel] - pos[sel]) / (STEP_MM * MM)), -32767, 32767).astype(np.int16))
-            print(f"  [{variant}] {pose['id']} posed")
-        print(f"  [{variant}] thoracic sliding: {slid} · bone push-outs: {pushed}")
-        # keep the vertices that move by at least 2 quanta in some pose/keyframe
-        index_chunks, mesh_table, keep_masks = [], [], {}
-        cursor = 0
-        for name, (sel, _) in candidates.items():
-            amount = np.zeros(len(sel))
-            for pose in POSES:
-                for d in posed_all[pose["id"]][name]:
-                    amount = np.maximum(amount, np.abs(d.astype(np.int32)).max(1))
-            keep = amount >= 2
-            if not keep.any():
-                continue
-            keep_masks[name] = keep
-            index_chunks.append(sel[keep].astype(np.uint32))
-            mesh_table.append({"name": name, "offset": cursor, "count": int(keep.sum())})
-            cursor += int(keep.sum())
-        np.concatenate(index_chunks).tofile(OUT_DIR / f"{variant}-index.bin")
-        print(f"[{variant}] {len(mesh_table)} meshes, {cursor} moving vertices")
-        files = {}
-        for pose in POSES:
-            deltas = np.zeros((KEYFRAMES, cursor, 3), np.int16)
-            for entry in mesh_table:
-                keep = keep_masks[entry["name"]]
-                for k, d in enumerate(posed_all[pose["id"]][entry["name"]]):
-                    deltas[k, entry["offset"]: entry["offset"] + entry["count"]] = d[keep]
-            path = OUT_DIR / f"{variant}-{pose['id']}.bin"
-            deltas.tofile(path)
-            files[pose["id"]] = {"file": f"models/hybrid/poses/{path.name}", "bytes": path.stat().st_size}
-            print(f"  {variant} {pose['id']}: {path.stat().st_size / 1e6:.2f} MB")
-        meta_variants[variant] = {"index": f"models/hybrid/poses/{variant}-index.bin", "meshes": mesh_table, "vertices": cursor, "poses": files}
+    with ProcessPoolExecutor(len(POSES), mp_context=get_context("fork")) as pool:
+        done = list(pool.map(pose_meshes, POSES, [frames[pose["id"]] for pose in POSES], [weights] * len(POSES)))
+    for _, _, log in done:
+        print(f"  {log}")
+    moves = {"desktop": {pose["id"]: meshes for pose, (meshes, _, _) in zip(POSES, done)}}
+    moves["mobile"] = {pose: {name: carry_over(name, d) for name, d in meshes.items()} for pose, meshes in moves["desktop"].items()}
+    meta_variants = {variant: write_variant(variant, moves[variant]) for variant in VARIANTS}
+    stretch_report = {pose["id"]: stretches for pose, (_, stretches, _) in zip(POSES, done)}
 
     overlays = overlay_offsets(meta_variants["desktop"])
 

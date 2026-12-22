@@ -5,6 +5,7 @@
  */
 import data from "@/data/breastModel.json";
 import habitusData from "@/data/habitusModel.json";
+import { assetUrl } from "@/lib/assets";
 import { blendStates, BreastSide, type BreastModelParams, type BreastSideData, type BreastStateData } from "@/lib/breastMap";
 import { Habitus, type HabitusData } from "@/lib/habitusMap";
 
@@ -64,7 +65,7 @@ let habitus: Habitus | null = null;
 const habitusMeta = habitusData as unknown as HabitusData;
 
 async function fetchBuffer(path: string) {
-  const response = await fetch(path);
+  const response = await fetch(assetUrl(path));
   if (!response.ok) throw new Error(`${path}: ${response.status}`);
   return response.arrayBuffer();
 }

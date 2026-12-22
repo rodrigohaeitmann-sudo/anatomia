@@ -173,6 +173,44 @@ export const anatomyDetails: Record<string, AnatomyDetail> = {
     action: "Flexão e rotação contralateral do tronco; compressão abdominal.",
     landmarks: ["Limite anterior do triângulo lombar (Petit)"],
   },
+  "internal-oblique": {
+    summary: "Camada média da parede anterolateral do abdome, com fibras que sobem para a frente, cruzadas com as do oblíquo externo.",
+    origin: "Fáscia toracolombar, dois terços anteriores da crista ilíaca e parte lateral do ligamento inguinal.",
+    insertion: "Bordas inferiores das costelas 10–12, linha alba (pela bainha do reto) e, com o transverso, púbis (foice inguinal ou tendão conjunto).",
+    innervation: "Nervos toracoabdominais (T7–T12), ílio-hipogástrico e ilioinguinal (L1).",
+    vascularization: "Intercostais inferiores, subcostal, lombares e circunflexa ilíaca profunda.",
+    action: "Flexão e inclinação do tronco para o mesmo lado e rotação para o mesmo lado; aumenta a pressão abdominal.",
+    landmarks: ["Acima da linha arqueada, sua aponeurose se divide e participa das duas lâminas da bainha do reto; abaixo dela passa inteira à frente do músculo"],
+    surgical: ["No fechamento da bainha após o TRAM, incluir a aponeurose do oblíquo interno na sutura reduz o risco de abaulamento", "O plano entre ele e o transverso contém os nervos toracoabdominais"],
+  },
+  "transversus-abdominis": {
+    summary: "Camada profunda da parede anterolateral do abdome, com fibras horizontais.",
+    origin: "Face interna das cartilagens costais 7–12, fáscia toracolombar, crista ilíaca e parte lateral do ligamento inguinal.",
+    insertion: "Linha alba (pela bainha do reto) e, com o oblíquo interno, púbis (foice inguinal ou tendão conjunto).",
+    innervation: "Nervos toracoabdominais (T7–T12), ílio-hipogástrico e ilioinguinal (L1).",
+    vascularization: "Intercostais inferiores, subcostal, lombares, circunflexa ilíaca profunda e epigástrica inferior.",
+    action: "Comprime o conteúdo abdominal e tensiona a fáscia toracolombar.",
+    surgical: ["Plano do bloqueio do transverso do abdome (TAP): entre ele e o oblíquo interno", "A fáscia transversal, na sua face profunda, é a camada que resta atrás do reto abaixo da linha arqueada"],
+  },
+  "rectus-abdominis": {
+    summary: "Retos do abdome, um de cada lado da linha alba dentro da bainha dos retos, e piramidais, pequenos e inconstantes, à frente da sua parte inferior. O reto é o músculo carreador do retalho TRAM.",
+    origin: "Crista e sínfise do púbis.",
+    insertion: "Cartilagens costais 5–7 e processo xifoide.",
+    innervation: "Ramos anteriores de T7–T12, que entram pela face profunda do músculo, a partir da sua borda lateral.",
+    vascularization: "Dois pedículos dominantes que se anastomosam dentro do músculo: epigástrica superior (continuação da torácica interna) e epigástrica inferior (ramo da ilíaca externa, em geral a mais calibrosa). Classificação de Mathes-Nahai tipo III.",
+    action: "Flexão do tronco; aumenta a pressão abdominal.",
+    landmarks: ["Interseções tendíneas, em geral três: junto ao xifoide, na altura do umbigo e entre os dois", "Linha arqueada, entre o umbigo e o púbis: abaixo dela não há lâmina posterior da bainha"],
+    surgical: ["TRAM pediculado: o músculo gira sobre a epigástrica superior", "As perfurantes periumbilicais, lateral e medial, sustentam a ilha de pele do TRAM e do DIEP", "A perda do músculo ou da bainha favorece fraqueza, abaulamento e hérnia da parede abdominal"],
+  },
+  "neck-muscles": {
+    summary: "Esternocleidomastóideo e escalenos anterior, médio e posterior, cortados na altura em que o modelo termina, no pescoço.",
+    origin: "Esternocleidomastóideo: manúbrio e terço medial da clavícula. Escalenos: processos transversos das vértebras cervicais.",
+    insertion: "Esternocleidomastóideo: processo mastoide e linha nucal superior (fora do modelo). Escalenos anterior e médio: 1ª costela. Escaleno posterior: 2ª costela.",
+    innervation: "Esternocleidomastóideo: nervo acessório (XI) e ramos de C2–C3. Escalenos: ramos anteriores dos nervos cervicais.",
+    action: "Rotação e inclinação da cabeça e do pescoço; os escalenos elevam as duas primeiras costelas na inspiração.",
+    landmarks: ["O plexo braquial e a artéria subclávia passam entre os escalenos anterior e médio", "A veia subclávia passa à frente do escaleno anterior"],
+    surgical: ["Limite cranial e medial do ápice da axila (nível III de Berg) na dissecção em direção à fossa supraclavicular"],
+  },
   "serratus-posterior": {
     summary: "Serráteis posteriores superior e inferior, músculos respiratórios finos profundos aos romboides e ao GD.",
     origin: "Superior: C7–T3. Inferior: T11–L2.",
@@ -187,6 +225,12 @@ export const anatomyDetails: Record<string, AnatomyDetail> = {
     landmarks: ["O feixe intercostal (veia, artéria, nervo) corre no sulco costal entre intercostais internos e íntimos"],
   },
   "contralateral-pectoral": { summary: "Peitorais maior e menor do lado contralateral, para referência de simetria." },
+  "contralateral-superficial-muscles": {
+    summary: "Músculos superficiais do outro lado do tronco e do braço (grande dorsal, trapézio, deltoide e oblíquo externo), para orientação e simetria. São a imagem espelhada dos músculos do lado operado, com menos detalhe.",
+  },
+  "contralateral-deep-muscles": {
+    summary: "Músculos profundos do outro lado (cintura escapular, braço, serráteis, parede abdominal e pescoço), para orientação e simetria. São a imagem espelhada dos músculos do lado operado, com menos detalhe.",
+  },
   "pectoral-fascia": {
     summary: "Fáscia peitoral (sobre o peitoral maior) e fáscia clavipeitoral (entre subclávio e peitoral menor, continuando como ligamento suspensor da axila).",
     landmarks: ["A clavipeitoral é perfurada pela veia cefálica, artéria toracoacromial e nervo peitoral lateral"],
@@ -197,6 +241,12 @@ export const anatomyDetails: Record<string, AnatomyDetail> = {
     surgical: ["Limite inferomedial da colheita do GD; incisar a aponeurose junto às origens para liberar o músculo"],
   },
   "deltoid-fascia": { summary: "Fáscia que recobre o deltoide, contínua com a fáscia peitoral e a braquial." },
+  "abdominal-fascia": {
+    summary: "Fáscia de revestimento do abdome, linha alba e ligamentos inguinais.",
+    landmarks: ["Linha alba: do processo xifoide à sínfise púbica, mais larga acima do umbigo", "Ligamento inguinal: da espinha ilíaca anterossuperior ao tubérculo púbico"],
+    surgical: ["Na abdominoplastia e no TRAM o retalho de pele e gordura é descolado logo acima desta fáscia", "A linha alba é a referência para repor o umbigo na linha média"],
+  },
+  "contralateral-fasciae": { summary: "Fáscias peitoral, clavipeitoral, deltoidea e toracolombar do outro lado: imagem espelhada das do lado operado." },
   "axillary-vessels": {
     summary: "Artéria e veia axilares: eixo vascular da axila, da borda lateral da 1ª costela à borda inferior do redondo maior.",
     course: "A artéria é dividida pelo peitoral menor em três partes: 1ª (medial) — torácica superior; 2ª (posterior) — toracoacromial e torácica lateral; 3ª (lateral) — subescapular e circunflexas anterior e posterior do úmero. A veia situa-se anteromedialmente à artéria.",
@@ -251,6 +301,13 @@ export const anatomyDetails: Record<string, AnatomyDetail> = {
     summary: "Artérias supraescapular, dorsal da escápula e cervical transversa (e veias), que formam a anastomose periescapular.",
     surgical: ["A anastomose periescapular pode manter o fluxo distal se a axilar for obstruída"],
   },
+  "epigastric-vessels": {
+    summary: "Artérias e veias epigástricas superiores, inferiores e superficiais e vasos ilíacos externos, de onde saem as inferiores. São a base dos retalhos do abdome.",
+    course: "A epigástrica superior é o ramo terminal da torácica interna: entra na bainha do reto atrás da 7ª cartilagem costal e desce na face profunda do músculo. A inferior nasce da ilíaca externa logo acima do ligamento inguinal, sobe entre o peritônio e a fáscia transversal e entra na bainha junto à linha arqueada. As duas se anastomosam no músculo, acima do umbigo.",
+    branches: "Perfurantes musculocutâneas, mais numerosas e calibrosas em torno do umbigo; ramo cremastérico e ramo púbico da inferior.",
+    surgical: ["TRAM pediculado: nutrido pela epigástrica superior, que recebe o fluxo pelas anastomoses dentro do músculo", "TRAM livre e DIEP: epigástrica inferior profunda, com vasos torácicos internos ou toracodorsais como receptores", "A epigástrica superficial corre no subcutâneo do abdome inferior: base do retalho SIEA e reserva de drenagem venosa"],
+  },
+  "contralateral-vessels": { summary: "Vasos e linfonodos do outro lado (axila, braço, parede torácica e abdome), para orientação e simetria. São a imagem espelhada dos do lado operado, com menos detalhe." },
   "thoracodorsal-nerve": {
     summary: "Nervo motor do grande dorsal.",
     course: "Origina-se do fascículo posterior (C6–C8), cruza a axila posterior e desce com os vasos toracodorsais, lateral a eles, até o hilo do GD.",
@@ -259,7 +316,8 @@ export const anatomyDetails: Record<string, AnatomyDetail> = {
   },
   "long-thoracic-nerve": {
     summary: "Nervo motor do serrátil anterior (nervo de Bell).",
-    course: "Raízes C5–C7; desce posterior ao plexo braquial e percorre a face superficial do serrátil anterior, na linha axilar média, aderido à fáscia.",
+    course: "Raízes C5–C7; desce posterior ao plexo braquial e percorre a face superficial do serrátil anterior, na linha axilar média ou logo atrás dela, aderido à fáscia.",
+    landmarks: ["Fica atrás da artéria torácica lateral e à frente do pedículo toracodorsal", "No modelo o trajeto foi corrigido: na fonte ele corria 2,5 a 4,5 cm à frente da linha axilar média"],
     innervation: "Serrátil anterior.",
     surgical: ["Lesão causa escápula alada", "Na axila, fica medial e profundo; identificá-lo junto à parede torácica antes de dissecar o tecido linfonodal"],
   },
@@ -287,8 +345,11 @@ export const anatomyDetails: Record<string, AnatomyDetail> = {
   },
   "arm-nerves": {
     summary: "Ramos terminais do plexo braquial para o membro superior: axilar, radial, mediano, ulnar e musculocutâneo.",
-    landmarks: ["Axilar passa pelo espaço quadrangular com a circunflexa posterior do úmero"],
+    course: "Axilar: contorna o colo cirúrgico do úmero, por trás, e chega à face profunda do deltoide. Musculocutâneo: perfura o coracobraquial e segue entre o bíceps e o braquial. Mediano: desce medial ao bíceps, com os vasos braquiais. Ulnar: passa atrás do epicôndilo medial. Radial: corre no sulco posterior do úmero, sob o tríceps.",
+    landmarks: ["Axilar passa pelo espaço quadrangular com a circunflexa posterior do úmero, a cerca de 5 a 6 cm da borda do acrômio", "Musculocutâneo entra no coracobraquial 3 a 8 cm abaixo do processo coracoide"],
+    surgical: ["Afastamento do coracobraquial ou da cabeça curta do bíceps pode lesar o musculocutâneo", "Posição na mesa: abdução acima de 90° traciona o plexo; no cotovelo, o ulnar fica exposto à compressão e deve ser protegido"],
   },
+  "contralateral-nerves": { summary: "Nervos do outro lado (plexo braquial, ramos para os músculos do ombro, nervos do braço e intercostais), para orientação e simetria. São a imagem espelhada dos do lado operado, com menos detalhe." },
   "axillary-lymph-nodes": {
     summary: "Linfonodos axilares (grupos anterior/peitoral, posterior/subescapular, lateral/umeral, central e apical), interpeitorais (Rotter) e paraesternais.",
     drainage: "Recebem ~75% da drenagem linfática da mama; os paraesternais drenam os quadrantes mediais.",
@@ -296,8 +357,17 @@ export const anatomyDetails: Record<string, AnatomyDetail> = {
     surgical: ["Linfonodo sentinela geralmente no nível I (grupo anterior)", "Linfadenectomia clássica: níveis I e II, abaixo da veia axilar, preservando toracodorsal e torácico longo"],
   },
   skin: {
-    summary: "Pele do tronco feminino (Visible Human Female, NIH).",
+    summary: "Pele do tronco feminino, do pescoço à raiz das coxas, segmentada do Visible Human Female (NIH).",
+    landmarks: ["O corpo escaneado termina no pescoço e nas coxas: ali a pele é fechada por uma face plana", "Os ossos, músculos e vasos vêm de outros modelos e foram ajustados para ficar dentro desta pele"],
     surgical: ["Ilha de pele do retalho de GD desenhada sobre o músculo, orientada nas linhas de tensão (transversal/oblíqua) para cicatriz no sutiã", "Sulco inframamário: referência para simetria e posicionamento do retalho"],
+  },
+  "arm-skin": {
+    summary: "Pele dos dois braços e das mãos, contínua com a do tronco. No lado operado ela acompanha o braço nas posições cirúrgicas.",
+    landmarks: ["Prega axilar anterior: borda inferior do peitoral maior", "Prega axilar posterior: grande dorsal e redondo maior", "Sulco deltopeitoral: trajeto da veia cefálica"],
+    surgical: ["Na abdução a pele da axila se estica e o oco axilar se abre entre as duas pregas", "As faces internas da axila foram modeladas: no exame de origem o braço encosta no tórax e as duas aparecem fundidas", "Nas vistas de lado o braço em repouso fica oculto, para não cobrir a mama e a axila"],
+  },
+  "skin-closures": {
+    summary: "Faces planas que fecham a pele onde o corpo escaneado termina (pescoço e coxas) ou onde o braço não é mostrado. São um recurso de desenho, como o corte de um manequim: não representam anatomia.",
   },
   breast: {
     summary: "Glândula mamária: lobos, ductos lactíferos principais e seios lactíferos convergindo para o mamilo.",
@@ -361,7 +431,7 @@ export const anatomyDetails: Record<string, AnatomyDetail> = {
     summary: "Ligamento do sulco inframamário (Bayati e Seckel): faixa de tecido conjuntivo da parede torácica à derme profunda do sulco. Sua existência como ligamento verdadeiro é discutida.",
     origin: "Periósteo da 5ª costela medialmente; fáscia entre a 5ª e a 6ª costelas lateralmente.",
     insertion: "Derme profunda do sulco inframamário.",
-    landmarks: ["No modelo foi traçado sobre o sulco medido na pele, que aqui fica na altura da 6ª–7ª costela"],
+    landmarks: ["No modelo foi traçado sobre o sulco medido na pele, que nesta doadora fica na altura da 7ª costela"],
     surgical: ["Fixa o sulco: é o ponto que não desce na ptose", "Rompê-lo na dissecção inferior da loja pode produzir a deformidade em dupla bolha", "As incisões horizontais do T invertido ficam sobre ele"],
   },
   "fourth-intercostal-lateral-branch": {
@@ -382,7 +452,7 @@ export const anatomyDetails: Record<string, AnatomyDetail> = {
   },
   "contralateral-breast": { summary: "Mama contralateral (tecido adiposo, glândula e complexo areolopapilar) para referência de simetria." },
   "chest-wall": {
-    summary: "Costelas, esterno (manúbrio, corpo, processo xifoide) e vértebras torácicas.",
+    summary: "Costelas, esterno (manúbrio, corpo, processo xifoide), coluna de C3 ao cóccix e sacro.",
     landmarks: ["Ângulo de Louis (junção manúbrio-esternal) marca a 2ª cartilagem costal", "Ponta da escápula ao nível de T7–T8"],
   },
   "costal-cartilages": { summary: "Cartilagens costais que unem as costelas ao esterno; os vasos torácicos internos correm profundamente a elas." },
@@ -390,8 +460,9 @@ export const anatomyDetails: Record<string, AnatomyDetail> = {
     summary: "Escápula, clavícula e úmero: esqueleto da cintura escapular e limites ósseos da axila.",
     landmarks: ["Ângulo inferior da escápula: referência superior do GD", "Processo coracoide: inserção do peitoral menor e origem do coracobraquial/bíceps curto", "Sulco intertubercular: inserções do GD, redondo maior e peitoral maior"],
   },
+  "forearm-bones": { summary: "Rádio e ulna, que dão sequência ao braço dentro da pele. O modelo não traz os ossos da mão." },
   "iliac-crest": {
-    summary: "Osso do quadril com a crista ilíaca.",
+    summary: "Ossos do quadril com as cristas ilíacas.",
     landmarks: ["Terço posterior da crista: origem do GD e limite inferior da colheita"],
   },
 };

@@ -83,7 +83,7 @@ class Scene:
         self.fold_v = float(np.interp(self.un, ch.us, self.breast.fold))
         self.skin_field = gaussian_filter(self.breast.RS, 1.5)
         # chest wall under the breast: outer envelope of muscles, ribs and cartilages (the pectoral fascia lies on it)
-        deep = [m["name"] for m in bb.MANIFEST["meshes"] if m["tissue"] in ("muscle", "bone", "cartilage") and m["structure"] != "contralateral-pectoral"]
+        deep = [m["name"] for m in bb.MANIFEST["meshes"] if m["tissue"] in ("muscle", "bone", "cartilage") and not m["structure"].startswith("contralateral-")]
         grid = np.full((ch.nu, ch.nv), -np.inf)
         for name in deep:
             q = ch.to_chart(bb.sample_surface(*bb.mesh(name), 1.0))
@@ -284,11 +284,11 @@ def build(scene: Scene) -> tuple[dict, list[dict]]:
     # ---- 1. perforating branches of the internal thoracic artery (medial mammary branches) ---------------
     # They leave the trunk behind the cartilages, cross the 2nd-4th spaces beside the sternum, pierce pectoralis
     # major and run in the subcutaneous fat, about 1 cm deep, to the medial and upper edge of the areola.
-    u_exit = 52.0  # just lateral to the sternal border
+    u_exit = 62.0  # about a centimetre lateral to the sternal border, medial to the trunk of the artery
     for k, target, radius in ((2, 118.0, 1.25), (3, 150.0, 1.1), (4, 182.0, 1.0)):
         v_space, front = s.space(k, u_exit)
         through = s.clear([u_exit, v_space, front - 2.0])
-        behind = s.clear([u_exit - 3, through[1], front - 9.0], span=2.0)
+        behind = s.clear([u_exit + 4, through[1], front - 9.0], span=2.0)
         origin = s.on_line(s.ita, behind[1] + 2)
         v_space = float(through[1])
         out = np.array([u_exit + 6, v_space - 2, float(s.wall(u_exit + 6, v_space - 2)) + 2.0])
@@ -491,7 +491,7 @@ def state_courses(scene: Scene, items: list[dict]) -> dict[str, dict]:
         normals = skin.face_normals
         worst = []
         for item in tubes:
-            p = ch.to_model(bb.deform(breast, ch.to_chart(item["points"]))[k])
+            p = ch.to_model(bb.deform(breast, ch.to_chart(item["points"]), only=k)[k])
             radius = np.linspace(item["radius"][0], item["radius"][1], len(p))
             push = np.zeros_like(p)
             for _ in range(8):
@@ -527,7 +527,7 @@ def state_courses(scene: Scene, items: list[dict]) -> dict[str, dict]:
 def main() -> None:
     scene = Scene()
     print(f"mamilo u={scene.un:.1f}; aréola r={scene.areola_r:.1f} mm; sulco v={scene.fold_v:.1f}")
-    print("espaços intercostais (altura no meridiano / junto ao esterno): " + ", ".join(f"{k}º {scene.space(k, scene.un)[0]:+.0f}/{scene.space(k, 52.0)[0]:+.0f}" for k in (2, 3, 4, 5, 6)))
+    print("espaços intercostais (altura no meridiano / junto ao esterno): " + ", ".join(f"{k}º {scene.space(k, scene.un)[0]:+.0f}/{scene.space(k, 62.0)[0]:+.0f}" for k in (2, 3, 4, 5, 6)))
     _, items = build(scene)
     check(scene, items)
     courses = state_courses(scene, items)
@@ -584,7 +584,7 @@ def figures(scene: Scene, items: list[dict], out: Path) -> None:
     nac = [bb.mesh(n) for n in bb.SIDE_MESHES["op"] if "nipple" in n or "areola_L" in n]
     centre = ch.to_model(np.array([[scene.un, 15.0, 140.0]]))[0]
     for state in (-1, 1, 2):
-        move = (lambda p: p) if state < 0 else (lambda p: ch.to_model(bb.deform(breast, ch.to_chart(p))[state]))  # noqa: E731
+        move = (lambda p: p) if state < 0 else (lambda p: ch.to_model(bb.deform(breast, ch.to_chart(p), only=state)[state]))  # noqa: E731
         layers = [(p, i, (0.9, 0.87, 0.78), 1.0) for p, i in bones] + [(p, i, (0.6, 0.1, 0.1), 1.0) for p, i in trunks]
         for item in items:
             if "points" in item:

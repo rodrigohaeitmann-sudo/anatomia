@@ -1,0 +1,182 @@
+#!/usr/bin/env python3
+"""Checks of the mammaplasty sequences, read back from what the app loads: src/data/mammaplastySteps<-case>.json and the
+binaries of public/models/hybrid (build_mammaplasty_steps.py).
+
+  * skin: standing and in the result, no edge of the skin longer than `edgeMm` (one row of long triangles would cut the
+    lower pole into a saw) and little of it folded over: length of the edges whose two triangles, of more than 1 mm2, look
+    more than 110 degrees apart;
+  * border: the outer edge of the patch, where it meets the trunk, stays where it is in every frame;
+  * tissue: in the result, nothing of the pillars and of the pedicle more than `outsideMm` out of the closed skin with
+    the areola in place (points past the outer edge of the patch do not count: the skin of the trunk covers them);
+  * measures: the nipple over the fold, the areola and the volume left are those of the plan.
+
+Usage: python3 scripts/hybrid/check_steps.py [technique ...]   (exit status 1 when a check fails)
+"""
+from __future__ import annotations
+
+import json
+import sys
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[2]
+LIMITS = {
+    "edgeMm": 20.0,
+    "foldedMm": 400.0,
+    "borderMm": 0.2,
+    # the lateral flap of the inverted T comes out by about 3 mm where the skin is gathered into the fold (0.7% of it in G3)
+    "outsideMm": 2.5,
+    "outsidePct": 1.0,
+    "nippleMm": 1.0,
+    "areolaMm": 2.5,
+}
+
+
+def load(technique: dict, units: float) -> dict:
+    """Positions (mm) of every mesh at every frame, and its triangles."""
+    raw = (ROOT / "public" / technique["bin"].split("?")[0].lstrip("/")).read_bytes()
+    assert len(raw) == technique["byteLength"], technique["bin"]
+    lo, hi = np.array(technique["min"]), np.array(technique["max"])
+    out = {}
+    for m in technique["meshes"]:
+        n, at = m["vertices"], m["byteOffset"]
+        stored = {f: (np.frombuffer(raw, "<u2", n * 3, at + k * n * 6).reshape(-1, 3) / 65535 * (hi - lo) + lo) / units for k, f in enumerate(m["frames"])}
+        faces = np.frombuffer(raw, "<u2", m["triangles"] * 3, at + len(m["frames"]) * n * 6).reshape(-1, 3).astype(int)
+        assert faces.max() < n, m["name"]
+        out[m["name"].split("_step_")[1]] = ([stored[max(f for f in stored if f <= k)] for k in range(len(technique["frames"]))], faces)
+    return out
+
+
+def edges_of(faces: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Edges (sorted pairs) and, for each, its two triangles (-1 when it has only one)."""
+    directed = np.sort(faces[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2), 1)
+    owner = np.repeat(np.arange(len(faces)), 3)
+    edges, inverse = np.unique(directed, axis=0, return_inverse=True)
+    pair = np.full((len(edges), 2), -1)
+    for t, e in zip(owner, inverse.ravel()):
+        pair[e, 0 if pair[e, 0] < 0 else 1] = t
+    return edges, pair
+
+
+def skin_shape(p: np.ndarray, faces: np.ndarray, edges: np.ndarray, pair: np.ndarray) -> tuple[float, float]:
+    """The longest edge and the length of skin folded over (mm)."""
+    n = np.cross(p[faces[:, 1]] - p[faces[:, 0]], p[faces[:, 2]] - p[faces[:, 0]])
+    twice = np.linalg.norm(n, axis=1)
+    n /= np.maximum(twice, 1e-12)[:, None]
+    length = np.linalg.norm(p[edges[:, 0]] - p[edges[:, 1]], axis=1)
+    inner = pair[:, 1] >= 0
+    a, b = pair[inner].T
+    folded = (np.einsum("ij,ij->i", n[a], n[b]) < np.cos(np.radians(110.0))) & (np.minimum(twice[a], twice[b]) > 2.0)
+    return float(length.max()), float(length[inner][folded].sum())
+
+
+def outside(points: np.ndarray, p: np.ndarray, faces: np.ndarray, border: np.ndarray) -> np.ndarray:
+    """How far out of the skin every point is (mm; 0 inside, or where the nearest skin is an open edge). Two tests have to
+    agree: the point is on the outer side of the nearest skin, and a line from it straight forwards crosses the skin an
+    even number of times (from the inside, once)."""
+    import trimesh
+
+    n = np.cross(p[faces[:, 1]] - p[faces[:, 0]], p[faces[:, 2]] - p[faces[:, 0]])
+    solid = np.linalg.norm(n, axis=1) > 1e-3
+    faces, n = faces[solid], n[solid]
+    at, _, face = trimesh.proximity.closest_point(trimesh.Trimesh(p, faces, process=False), points)
+    # the direction of the skin there: that of the triangles round the point, by their area (a sliver looks anywhere)
+    light = np.zeros_like(p)
+    for k in range(3):
+        np.add.at(light, faces[:, k], n)
+    corners = faces[face]
+    weight = 1 / np.maximum(np.linalg.norm(p[corners] - at[:, None], axis=2), 1e-6)
+    side = np.einsum("ij,ikj,ik->i", points - at, light[corners], weight)
+    height = np.where(side > 0, np.linalg.norm(points - at, axis=1), 0.0)
+    height[border[corners].any(1)] = 0.0
+    flat = p[faces][:, :, :2]
+    for i in np.nonzero(height > 0)[0]:
+        u, v = flat[:, 1] - flat[:, 0], flat[:, 2] - flat[:, 0]
+        w = points[i, :2] - flat[:, 0]
+        det = u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0]
+        with np.errstate(divide="ignore", invalid="ignore"):
+            s, t = (w[:, 0] * v[:, 1] - w[:, 1] * v[:, 0]) / det, (u[:, 0] * w[:, 1] - u[:, 1] * w[:, 0]) / det
+            hit = (s >= 0) & (t >= 0) & (s + t <= 1)
+        z = p[faces[hit], 2]
+        ahead = z[:, 0] + s[hit] * (z[:, 1] - z[:, 0]) + t[hit] * (z[:, 2] - z[:, 0]) > points[i, 2]
+        if ahead.sum() % 2:
+            height[i] = 0.0
+    return height
+
+
+def check(key: str, technique: dict, units: float) -> tuple[list[str], list[str]]:
+    meshes, failed = load(technique, units), []
+    frames, faces = meshes["skin"]
+    edges, pair = edges_of(faces)
+    rim = np.zeros(len(frames[0]), bool)
+    rim[np.unique(edges[pair[:, 1] < 0])] = True
+    # the outer edge of the patch: the longest loop of open edges, at the first frame the one furthest from the nipple
+    open_edges = edges[pair[:, 1] < 0]
+    label = np.arange(len(rim))
+    while True:
+        low = np.minimum(label[open_edges[:, 0]], label[open_edges[:, 1]])
+        before = label.copy()
+        np.minimum.at(label, open_edges[:, 0], low)
+        np.minimum.at(label, open_edges[:, 1], low)
+        if (label == before).all():
+            break
+    loops = np.unique(label[open_edges[:, 0]])
+    outer = max(loops, key=lambda i: np.ptp(frames[0][(label == i) & rim], axis=0).sum())
+    border = (label == outer) & rim
+    moved = max(float(np.linalg.norm(f[border] - frames[0][border], axis=1).max()) for f in frames)
+    shapes = [skin_shape(f, faces, edges, pair) for f in (frames[0], frames[-1])]
+    longest, folded = max(s[0] for s in shapes), max(s[1] for s in shapes)
+    # the closed skin: that of the flaps, which faces forwards, and the areola in its opening
+    disc, disc_faces = meshes["areola"][0][-1], meshes["areola"][1]
+    whole, parts = np.vstack([frames[-1], disc]), []
+    for part, first in ((faces, 0), (disc_faces, len(rim))):
+        corners = whole[part + first]
+        forwards = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])[:, 2].sum() > 0
+        parts.append((part if forwards else part[:, ::-1]) + first)
+    skin_faces, edge = np.vstack(parts), np.r_[border, np.zeros(len(disc), bool)]
+    out = {}
+    for name in ("pillar_medial", "pillar_lateral", "pedicle"):
+        if name in meshes:
+            height = outside(meshes[name][0][-1], whole, skin_faces, edge)
+            out[name] = (float(height.max()), float((height > LIMITS["outsideMm"]).mean() * 100))
+    after, measures = technique["measurements"]["after"], technique["measures"]
+    if longest > LIMITS["edgeMm"]:
+        failed.append(f"{key}: aresta da pele de {longest:.0f} mm")
+    if folded > LIMITS["foldedMm"]:
+        failed.append(f"{key}: {folded:.0f} mm de pele dobrada sobre si")
+    if moved > LIMITS["borderMm"]:
+        failed.append(f"{key}: a borda da pele operada sai {moved:.1f} mm do tronco")
+    for name, (far, share) in out.items():
+        if share > LIMITS["outsidePct"]:
+            failed.append(f"{key}: {name} atravessa a pele ({share:.1f}% dos pontos, até {far:.1f} mm)")
+    if abs(after["nippleToFoldMm"] - technique["nippleAboveFoldMm"]) > LIMITS["nippleMm"]:
+        failed.append(f"{key}: mamilo a {after['nippleToFoldMm']} mm do sulco")
+    if abs(measures["areolaResultMm"] - measures["areolaNewMm"]) > LIMITS["areolaMm"]:
+        failed.append(f"{key}: aréola de {measures['areolaResultMm']} mm")
+    if not 0.2 * technique["measurements"]["before"]["volumeMl"] < after["volumeMl"] < technique["measurements"]["before"]["volumeMl"]:
+        failed.append(f"{key}: volume de {after['volumeMl']} mL depois da operação")
+    pieces = "; ".join(f"{name} até {far:.1f} mm ({share:.1f}%)" for name, (far, share) in out.items())
+    lines = [f"{key}: {len(frames[0])} vértices de pele, maior aresta {longest:.0f} mm, dobrada {folded:.0f} mm; borda {moved:.2f} mm; fora da pele: {pieces}"]
+    return lines, failed
+
+
+def main() -> None:
+    units = json.loads((ROOT / "src/data/hybridTorsoManifest.json").read_text())["landmarks"]["unitsPerMm"]
+    chosen, jobs = set(sys.argv[1:]), []
+    for path in sorted((ROOT / "src/data").glob("mammaplastySteps*.json")):
+        for key, technique in json.loads(path.read_text())["techniques"].items():
+            if not chosen or key in chosen:
+                jobs.append((key, technique))
+    failed: list[str] = []
+    with ProcessPoolExecutor(max_workers=3) as pool:
+        for lines, wrong in pool.map(check, *zip(*jobs), [units] * len(jobs)):
+            print("\n".join(lines), flush=True)
+            failed += wrong
+    print("\n".join(f"FALHA: {line}" for line in failed) or "ok")
+    sys.exit(1 if failed or not jobs else 0)
+
+
+if __name__ == "__main__":
+    main()

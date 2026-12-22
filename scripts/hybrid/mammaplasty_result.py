@@ -61,8 +61,8 @@ def state_map(breast: bb.Breast, q: np.ndarray, state: dict) -> np.ndarray:
 def mound_volume(breast: bb.Breast, mapper) -> float:
     """Volume (mL) of the mound carried by `mapper` (chart -> chart): rest volume elements times the Jacobian."""
     ch = breast.ch
-    lo, hi = breast.fold_range
-    step, layers, h = 3.0, 8, 0.4
+    lo, hi = breast.reach
+    step, layers, h = 3.0, 8, 0.05  # a wider difference turns the determinant over where the map bends tightly
     U, V = np.meshgrid(np.arange(lo, hi + step, step), np.arange(breast.fold.min() - 6, breast.top.max() + 6, step), indexing="ij")
     U, V = U.ravel(), V.ravel()
     skin = map_coordinates(breast.RS, [(U - bb.U_RANGE[0]) / CELL, (V - bb.V_RANGE[0]) / CELL], order=1, mode="nearest")
@@ -165,6 +165,187 @@ class Rest:
         one, other = path(a, b), path(b, a)[::-1]
         pick = one if (one[:, 1].mean() < other[:, 1].mean()) == below else other
         return pick
+
+
+def interpolator(points: np.ndarray, tri: np.ndarray, values: np.ndarray):
+    """Function: plane points -> `values` of the vertices interpolated in the triangle that holds each point; off the
+    mesh, those of the nearest vertex."""
+    from matplotlib.tri import Triangulation
+    from scipy.spatial import cKDTree
+
+    find = Triangulation(points[:, 0], points[:, 1], tri).get_trifinder()
+    tree = cKDTree(points)
+
+    def at(where: np.ndarray) -> np.ndarray:
+        where = np.atleast_2d(np.asarray(where, float))
+        out = values[tree.query(where)[1]]
+        face = find(where[:, 0], where[:, 1])
+        inside = face >= 0
+        a, b, c = (tri[face[inside], k] for k in range(3))
+        ab, ac, ap = points[b] - points[a], points[c] - points[a], where[inside] - points[a]
+        det = ab[:, 0] * ac[:, 1] - ab[:, 1] * ac[:, 0]
+        wb = (ap[:, 0] * ac[:, 1] - ap[:, 1] * ac[:, 0]) / det
+        wc = (ab[:, 0] * ap[:, 1] - ab[:, 1] * ap[:, 0]) / det
+        out[inside] = (1 - wb - wc)[:, None] * values[a] + wb[:, None] * values[b] + wc[:, None] * values[c]
+        return out
+
+    return at
+
+
+def unique_edges(tri: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Edges of a triangle mesh (sorted pairs of vertices, each once) and, per triangle, the index of its edges ab, bc, ca."""
+    directed = np.asarray(tri)[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2)
+    edges, inverse = np.unique(np.sort(directed, 1), axis=0, return_inverse=True)
+    return edges, inverse.reshape(-1, 3)
+
+
+def halve_edges(tri: np.ndarray, of_tri: np.ndarray, marked: np.ndarray, size: np.ndarray, first: int) -> tuple[np.ndarray, np.ndarray]:
+    """The triangles once every marked edge is halved, and the triangle each one comes from. The mesh stays conforming:
+    the two triangles of an edge are split at the same vertex. `first` is the index of the middle of the first marked
+    edge (the others follow in the order of the edges); `size`: how long each edge is (the longer of two is cut first)."""
+    tri = np.asarray(tri)
+    middle = np.full(len(marked), -1)
+    middle[marked] = first + np.arange(int(marked.sum()))
+    m, length = middle[of_tri], size[of_tri]
+    count = (m >= 0).sum(1)
+    rows = np.arange(len(tri))
+    out, parent = [tri[count == 0]], [rows[count == 0]]
+
+    def turned(which: np.ndarray, start: np.ndarray):
+        """Corners a, b, c and middles of ab, bc, ca, starting from the corner `start`."""
+        k = (start[:, None] + np.arange(3)) % 3
+        return *np.take_along_axis(tri[which], k, 1).T, *np.take_along_axis(m[which], k, 1).T, np.take_along_axis(length[which], k, 1)
+
+    def add(which: np.ndarray, *faces) -> None:
+        for face in faces:
+            out.append(np.stack(face, 1))
+            parent.append(which)
+
+    one = rows[count == 1]
+    if len(one):
+        a, b, c, ab, _, _, _ = turned(one, np.argmax(m[one] >= 0, 1))
+        add(one, (a, ab, c), (ab, b, c))
+    two = rows[count == 2]
+    if len(two):
+        a, b, c, ab, bc, _, long = turned(two, (np.argmax(m[two] < 0, 1) + 1) % 3)  # ca is the edge that stays whole
+        add(two, (ab, b, bc))
+        first_ab = long[:, 0] >= long[:, 1]
+        add(two[first_ab], (a[first_ab], ab[first_ab], c[first_ab]), (ab[first_ab], bc[first_ab], c[first_ab]))
+        rest = ~first_ab
+        add(two[rest], (a[rest], ab[rest], bc[rest]), (a[rest], bc[rest], c[rest]))
+    three = rows[count == 3]
+    if len(three):
+        a, b, c, ab, bc, ca, _ = turned(three, np.zeros(len(three), int))
+        add(three, (a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca))
+    return np.vstack(out), np.concatenate(parent)
+
+
+def swap_edges(tri: np.ndarray, locked: np.ndarray, spaces: list, normals: list, planes: list, bend: float = 40.0, rounds: int = 60) -> tuple[np.ndarray, int]:
+    """Swaps the diagonal of the two triangles of an edge where the angles that face it add up to more than 180 degrees, as
+    Delaunay does, measured in all of `spaces` at once (the vertices in space, one array per state of the same skin: side
+    by side their coordinates are one surface, whose lengths are those of all the states added up). A skin that stretches
+    one way standing and another in the result, halved wherever it is long in either, would otherwise end as needles in
+    both. `normals`: those of the surface at the vertices, per state: where it bends more than `bend` degrees inside the
+    pair the other diagonal would cut across the bend, and the edge stays. `locked`: edges (pairs of vertices, sorted) that
+    stay whatever their shape; `planes`: the charts where no triangle may turn over. Returns the triangles and the count."""
+    tri = tri.copy()
+    size = int(max(tri.max(), locked.max() if len(locked) else 0)) + 1
+    code = np.array([size, 1])
+    kept = np.sort(locked[:, 0].astype(np.int64) * size + locked[:, 1]) if len(locked) else np.zeros(0, np.int64)
+    together = np.hstack(spaces)
+    limit = float(np.cos(np.radians(bend)))
+
+    def cotangent(apex: np.ndarray, one: np.ndarray, other: np.ndarray) -> np.ndarray:
+        u, v = together[one] - together[apex], together[other] - together[apex]
+        dot = np.einsum("ij,ij->i", u, v)
+        return dot / np.sqrt(np.maximum(np.einsum("ij,ij->i", u, u) * np.einsum("ij,ij->i", v, v) - dot**2, 1e-12))
+
+    def smooth(corners: np.ndarray) -> np.ndarray:
+        """Whether the surface keeps its direction over the four corners, in every state."""
+        fine = np.ones(len(corners), bool)
+        for n in normals:
+            at = n[corners]
+            for i in range(4):
+                for j in range(i):
+                    fine &= np.einsum("ij,ij->i", at[:, i], at[:, j]) > limit
+        return fine
+
+    total = 0
+    for _ in range(rounds):
+        directed = tri[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2)
+        key = np.sort(directed, 1).astype(np.int64) @ code
+        order = np.argsort(key, kind="stable")
+        pair = np.nonzero(key[order][1:] == key[order][:-1])[0]
+        one, two = order[pair], order[pair + 1]
+        free = ~np.isin(key[one], kept)
+        one, two = one[free], two[free]
+        a, b = directed[one].T
+        c, d = tri[one // 3, (one + 2) % 3], tri[two // 3, (two + 2) % 3]
+        gain = -(cotangent(c, a, b) + cotangent(d, a, b))
+        ask = np.nonzero(gain > 0.02)[0]
+        first, second = np.stack([c, a, d], 1), np.stack([d, b, c], 1)
+        made = np.sort(np.stack([c, d], 1), 1).astype(np.int64) @ code
+        ask = ask[~np.isin(made[ask], key) & smooth(np.stack([a, b, c, d], 1)[ask])]
+        ask = ask[np.all([(signed_areas(x, first[ask]) > 1e-3) & (signed_areas(x, second[ask]) > 1e-3) for x in planes], axis=0)]
+        if not len(ask):
+            break
+        # each triangle takes part in one swap of a round: that of its most obtuse pair
+        ask = ask[np.argsort(-gain[ask], kind="stable")]
+        rank = np.full(len(tri), len(ask))
+        np.minimum.at(rank, one[ask] // 3, np.arange(len(ask)))
+        np.minimum.at(rank, two[ask] // 3, np.arange(len(ask)))
+        go = ask[(rank[one[ask] // 3] == np.arange(len(ask))) & (rank[two[ask] // 3] == np.arange(len(ask)))]
+        go = go[np.unique(made[go], return_index=True)[1]]
+        tri[one[go] // 3], tri[two[go] // 3] = first[go], second[go]
+        total += len(go)
+    return tri, total
+
+
+def surface_normals(surface, at: np.ndarray, step: float = 0.2) -> np.ndarray:
+    """Unit normals of the surface that `surface` makes from the plane, at the plane points `at`."""
+    dx, dy = (surface(at + d) - surface(at - d) for d in (np.array([step, 0.0]), np.array([0.0, step])))
+    n = np.cross(dx, dy)
+    return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
+
+
+def off_course(ends: np.ndarray, middle: np.ndarray, chord: float, longest: float, shortest: float = 0.0) -> np.ndarray:
+    """How much every edge asks to be halved (more than 1: it does). ends: (n, 2, 3), the two ends in space; middle:
+    (n, 3), where the surface is half-way along the edge. An edge asks when the surface there lies more than `chord` mm
+    off it, or when it is longer than `longest` mm; never when it is shorter than `shortest`. (A middle further along the
+    edge is no fault of its shape.)"""
+    way = ends[:, 1] - ends[:, 0]
+    length = np.linalg.norm(way, axis=1)
+    unit = way / np.maximum(length, 1e-9)[:, None]
+    offset = middle - ends[:, 0]
+    along = np.einsum("ij,ij->i", offset, unit)
+    off = np.linalg.norm(offset - along[:, None] * unit, axis=1)
+    return np.where(length < shortest, 0.0, np.maximum(off / chord, length / longest))
+
+
+def off_face(place: np.ndarray, source: np.ndarray, tri: np.ndarray, surface, shortest: float, light: float, turn: float) -> tuple[np.ndarray, np.ndarray]:
+    """How much every triangle asks to be cut across because it is turned from the surface it stands for (more than 1: it
+    does), and which of its edges (ab, bc, ca) is the longest. place: the vertices in space; source: in the plane from
+    which `surface` makes them. The light of the viewer comes from the triangles, averaged at every vertex by their area: a
+    needle a few tenths of a millimetre wide can lie close to the surface and look anywhere. Cut are the triangles turned
+    more than `turn` degrees round a vertex whose light is off by more than `light`, if longer than `shortest` mm."""
+
+    def degrees(one: np.ndarray, other: np.ndarray) -> np.ndarray:
+        return np.degrees(np.arccos(np.clip(np.einsum("ij,ij->i", one, other) / np.maximum(np.linalg.norm(one, axis=1), 1e-12), -1.0, 1.0)))
+
+    corners = place[tri]
+    sides = np.linalg.norm(np.roll(corners, -1, 1) - corners, axis=2)
+    longest = sides.argmax(1)
+    p, q = source[tri[:, 1]] - source[tri[:, 0]], source[tri[:, 2]] - source[tri[:, 0]]
+    normal = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]) * np.sign(p[:, 0] * q[:, 1] - p[:, 1] * q[:, 0])[:, None]
+    used = np.unique(tri)
+    sums = np.zeros_like(place)
+    for k in range(3):
+        np.add.at(sums, tri[:, k], normal)
+    off = np.zeros(len(place))
+    off[used] = degrees(sums[used], surface_normals(surface, source[used]))
+    ask = degrees(normal, surface_normals(surface, source[tri].mean(1))) / turn
+    ask[(off[tri].max(1) < light) | (sides.max(1) < shortest)] = 0.0
+    return ask, longest
 
 
 class SkinPatch:
@@ -275,10 +456,38 @@ class SkinPatch:
         self.tri = remap[tri[keep]]
         self.label = labels[keep]
         self.lift = lift
-        self.rest_uv = rest.uv(self.iso)
-        self.rest_chart = np.c_[self.rest_uv, self.st.skin_r(self.rest_uv[:, 0], self.rest_uv[:, 1]) + lift]
+        self.place()
+
+    def place(self) -> None:
+        """What follows from where the vertices are: their rest chart, the standing skin and which lie on the outline."""
+        self.rest_uv = self.rest.uv(self.iso)
+        self.rest_chart = np.c_[self.rest_uv, self.st.skin_r(self.rest_uv[:, 0], self.rest_uv[:, 1]) + self.lift]
         self.standing = self.st.model(self.rest_chart)  # model space, mm
-        self.on_outline = np.array([self.domain.exterior.distance(Point(q)) < 0.01 for q in self.iso])
+        self.on_outline = shapely.distance(self.domain.exterior, shapely.points(self.iso)) < 0.01
+
+    def halve(self, edges: np.ndarray, of_tri: np.ndarray, marked: np.ndarray, size: np.ndarray) -> np.ndarray:
+        """Halves the marked edges (unique_edges of `tri`). The new vertices come after the others, in the order of their
+        edges; returns the two ends of each."""
+        parents = edges[marked]
+        self.tri, origin = halve_edges(self.tri, of_tri, marked, size, len(self.iso))
+        self.label = self.label[origin]
+        self.iso = np.vstack([self.iso, self.iso[parents].mean(1)])
+        self.place()
+        return parents
+
+    def swap(self, label: str, spaces: list, normals: list, planes: list) -> int:
+        """swap_edges within a region; the edges along the lines of the marking stay."""
+        own = np.nonzero(self.label == label)[0]
+        if not len(own):
+            return 0
+        edges, _ = unique_edges(self.tri[own])
+        on = np.zeros(len(edges), bool)
+        for name in self.lines:
+            member = np.zeros(len(self.iso), bool)
+            member[self.on_line(name)[0]] = True
+            on |= member[edges].all(1)
+        self.tri[own], count = swap_edges(self.tri[own], edges[on], spaces, normals, planes)
+        return count
 
     def faces(self, *labels: str) -> np.ndarray:
         return self.tri[np.isin(self.label, labels)]
@@ -288,9 +497,9 @@ class SkinPatch:
         line = self.lines[name]
         geom = line["geom"]
         flat = np.r_[0, np.cumsum(np.linalg.norm(np.diff(line["iso"], axis=0), axis=1))]
-        hit = np.array([geom.distance(Point(q)) < tol for q in self.iso])
-        fraction = np.array([np.interp(geom.project(Point(q)), flat, line["true"]) / line["true"][-1] for q in self.iso[hit]])
-        return np.nonzero(hit)[0], fraction
+        points = shapely.points(self.iso)
+        hit = np.nonzero(shapely.distance(geom, points) < tol)[0]
+        return hit, np.interp(shapely.line_locate_point(geom, points[hit]), flat, line["true"]) / line["true"][-1]
 
 
 # --------------------------------------------------------------------------------------------------
@@ -359,6 +568,34 @@ def relax(rest: np.ndarray, tri: np.ndarray, fixed: np.ndarray, slide: np.ndarra
     return target, int(first or 0), float(moved[slide].max()) if slide.any() else 0.0
 
 
+class Rim:
+    """The border of the new areola in the isotropic rest chart: its radius at every angle about the nipple (0 up,
+    + lateral, +-pi down)."""
+
+    def __init__(self, theta: np.ndarray, radius: np.ndarray) -> None:
+        order = np.argsort(theta)
+        self._theta = np.r_[theta[order][-1] - 2 * np.pi, theta[order], theta[order][0] + 2 * np.pi]
+        self._radius = np.r_[radius[order][-1], radius[order], radius[order][0]]
+        self.mean = float(radius.mean())
+
+    def __call__(self, theta):
+        return np.interp(theta, self._theta, self._radius)
+
+    def points(self, theta: np.ndarray, share=1.0) -> np.ndarray:
+        """Points of the chart at these angles, `share` of the way from the nipple to the border."""
+        r = share * self(theta)
+        return np.c_[r * np.sin(theta), r * np.cos(theta)]
+
+    def beyond(self, iso: np.ndarray) -> np.ndarray:
+        """How far outside the border points of the chart are (negative inside)."""
+        return np.hypot(iso[:, 0], iso[:, 1]) - self(np.arctan2(iso[:, 0], iso[:, 1]))
+
+    def region(self, margin: float) -> Polygon:
+        theta = np.linspace(-np.pi, np.pi, 256, endpoint=False)
+        r = self(theta) + margin
+        return Polygon(np.c_[r * np.sin(theta), r * np.cos(theta)])
+
+
 class Closure:
     """Where the skin that stays goes when the pattern is closed, in the isotropic rest chart.
 
@@ -369,55 +606,27 @@ class Closure:
     vertical limb leaves the areola edge becomes a right angle), a harmonic displacement cannot help folding a few
     triangles: there the vertices are relaxed, those of the marking sliding along their own suture line."""
 
-    def __init__(self, patch: SkinPatch, labels: tuple[str, ...], targets: dict, areola_radius: float, method: str = "blend", blend: tuple[float, float] = (30.0, 55.0), seam: str | None = None, seam_top: float | None = None) -> None:
-        self.patch = patch
+    def __init__(self, patch: SkinPatch, labels: tuple[str, ...], targets: dict, areola: Rim, method: str = "blend", blend: tuple[float, float] = (30.0, 55.0), seam: str | None = None, seam_top: float | None = None) -> None:
+        self.patch, self.labels, self.targets = patch, labels, targets
         self.rest = patch.rest
-        tri = patch.faces(*labels)
-        used = np.unique(tri)
-        remap = -np.ones(len(patch.iso), int)
-        remap[used] = np.arange(len(used))
-        self.vertices, self.tri = used, remap[tri]
-        self.iso = patch.iso[used]
-        self.rest_uv = patch.rest_chart[used][:, :2]
-        edges = np.vstack([self.tri[:, [0, 1]], self.tri[:, [1, 2]], self.tri[:, [2, 0]]])
-        _, inverse, counts = np.unique(np.sort(edges, 1), axis=0, return_inverse=True, return_counts=True)
-        border = np.zeros(len(used), bool)
-        border[np.unique(edges[counts[inverse.ravel()] == 1])] = True
         ring = np.array(patch.domain.exterior.coords)
         ang = np.arctan2(ring[:, 0], ring[:, 1])
         rad = np.hypot(ring[:, 0], ring[:, 1])
         order = np.argsort(ang)
         self._ang = np.r_[ang[order][-1] - 2 * np.pi, ang[order], ang[order][0] + 2 * np.pi]
         self._rad = np.r_[rad[order][-1], rad[order], rad[order][0]]
-        self.areola_radius = areola_radius
-        goal = np.full((len(used), 2), np.nan)
-        on_outline = patch.on_outline[used] & border
-        goal[on_outline] = self.iso[on_outline]
-        curve_of = np.full(len(used), -1)
-        curves = []
-        polar_theta = np.full(len(used), np.nan)
-        for name, target in targets.items():
-            ids, fraction = patch.on_line(name)
-            local = remap[ids]
-            ok = (local >= 0)
-            local, fraction = local[ok], fraction[ok]
-            ok = border[local] & ~on_outline[local]
-            if not ok.any():
-                continue
-            curves.append(LineString([self.polar_to_iso(*target(f)) for f in np.linspace(0, 1, 400)]))
-            for i, f in zip(local[ok], fraction[ok]):
-                theta, tau = target(float(f))
-                goal[i] = self.polar_to_iso(theta, tau)
-                polar_theta[i] = theta
-                curve_of[i] = len(curves) - 1
+        self.areola = areola
+        remap, border, goal, curve_of, curves, polar_theta = self.goals()
+        used = self.vertices
         fixed = ~np.isnan(goal[:, 0])
         self.unassigned = int((border & ~fixed).sum())
         self.unassigned_iso = self.iso[border & ~fixed]
-        flat = np.c_[self.iso, np.zeros(len(used))]
+        # both maps are spread over the skin itself, not over the chart, which squeezes the skin next to the fold
+        skin = patch.standing[used]
         # (1) harmonic displacement: right near the outline, folds where a reflex corner of the marking is closed
         shift = np.zeros((len(used), 2))
         shift[fixed] = goal[fixed] - self.iso[fixed]
-        by_shift = self.iso + mean_value_solve(flat, self.tri, fixed, shift)
+        by_shift = self.iso + mean_value_solve(skin, self.tri, fixed, shift)
         # (2) polar coordinates about the nipple: the border of the skin that stays is a rectangle in (theta, tau), the
         # corners close without folding; but the polar grid is distorted where the outline runs along a ray (the fold
         # at the sides)
@@ -425,11 +634,12 @@ class Closure:
         theta_goal = np.arctan2(goal[:, 0], goal[:, 1])
         rho_goal = np.hypot(goal[:, 0], goal[:, 1])
         polar[fixed, 0] = theta_goal[fixed]
-        polar[fixed, 1] = (rho_goal[fixed] - areola_radius) / (self.outer(theta_goal[fixed]) - areola_radius)
+        inner = areola(theta_goal[fixed])
+        polar[fixed, 1] = (rho_goal[fixed] - inner) / (self.outer(theta_goal[fixed]) - inner)
         down = fixed & ~np.isnan(polar_theta)
         polar[down, 0] = polar_theta[down]
         if seam is None:
-            solved = mean_value_solve(flat, self.tri, fixed, polar)
+            solved = mean_value_solve(skin, self.tri, fixed, polar)
         else:
             # cut along the seam (the meridian below the pattern) so that the skin that stays is a disk in (theta, tau):
             # the lateral copy of every seam vertex sits at +pi, the medial one at -pi, both at their own tau
@@ -446,19 +656,20 @@ class Closure:
                         copies.setdefault(v, len(used) + len(copies))
                         cut_tri[f, k] = copies[v]
             order = sorted(copies, key=copies.get)
-            cut_flat = np.vstack([flat, flat[order]])
+            cut_skin = np.vstack([skin, skin[order]])
             cut_fixed = np.r_[fixed | on_seam, np.ones(len(order), bool)]
             rho_r = np.hypot(self.iso[:, 0], self.iso[:, 1])
-            tau_r = (rho_r - areola_radius) / (self.outer(np.full(len(used), np.pi)) - areola_radius)
+            below = float(areola(np.pi))
+            tau_r = (rho_r - below) / (float(self.outer(np.pi)) - below)
             if seam_top is not None:
                 # the seam starts on a line that closes onto the areola border (periareolar ring): its top goes to tau 0
                 # and the skin below it follows in proportion
-                tau_top = (seam_top - areola_radius) / (float(self.outer(np.pi)) - areola_radius)
+                tau_top = (seam_top - below) / (float(self.outer(np.pi)) - below)
                 tau_r = np.clip((tau_r - tau_top) / max(1 - tau_top, 1e-9), 0, 1)
             cut_polar = np.vstack([polar, np.zeros((len(order), 2))])
             cut_polar[np.nonzero(on_seam)[0]] = np.c_[np.full(int(on_seam.sum()), -np.pi), tau_r[on_seam]]
             cut_polar[len(used):] = np.c_[np.full(len(order), np.pi), tau_r[order]]
-            solved = mean_value_solve(cut_flat, cut_tri, cut_fixed, cut_polar)[: len(used)]
+            solved = mean_value_solve(cut_skin, cut_tri, cut_fixed, cut_polar)[: len(used)]
         self.polar_solved = solved
         by_polar = np.array([self.polar_to_iso(t, r) for t, r in solved])
         by_polar[fixed] = goal[fixed]
@@ -476,39 +687,69 @@ class Closure:
         self.target_uv = patch.rest.uv(target)
         self.goal = goal
         self.fixed = fixed
+
+    def goals(self):
+        """The skin that stays as the patch has it now (`vertices`, `tri`, `iso`, `rest_uv`) and where its border goes:
+        (index of every patch vertex in it, border, goal or nan, suture line of each vertex or -1, those lines, angle)."""
+        patch = self.patch
+        tri = patch.faces(*self.labels)
+        used = np.unique(tri)
+        remap = -np.ones(len(patch.iso), int)
+        remap[used] = np.arange(len(used))
+        self.vertices, self.tri = used, remap[tri]
+        self.iso = patch.iso[used]
+        self.rest_uv = patch.rest_chart[used][:, :2]
+        edges, of_tri = unique_edges(self.tri)
+        border = np.zeros(len(used), bool)
+        border[np.unique(edges[np.bincount(of_tri.ravel(), minlength=len(edges)) == 1])] = True
+        goal = np.full((len(used), 2), np.nan)
+        on_outline = patch.on_outline[used] & border
+        goal[on_outline] = self.iso[on_outline]
+        curve_of = np.full(len(used), -1)
+        curves = []
+        polar_theta = np.full(len(used), np.nan)
+        for name, target in self.targets.items():
+            ids, fraction = patch.on_line(name)
+            local = remap[ids]
+            ok = (local >= 0)
+            local, fraction = local[ok], fraction[ok]
+            ok = border[local] & ~on_outline[local]
+            if not ok.any():
+                continue
+            curves.append(LineString([self.polar_to_iso(*target(f)) for f in np.linspace(0, 1, 400)]))
+            for i, f in zip(local[ok], fraction[ok]):
+                theta, tau = target(float(f))
+                goal[i] = self.polar_to_iso(theta, tau)
+                polar_theta[i] = theta
+                curve_of[i] = len(curves) - 1
+        return remap, border, goal, curve_of, curves, polar_theta
+
+    def halved(self, parents: np.ndarray) -> None:
+        """The patch has new vertices, each half-way along an edge (`parents`: its two ends): in the skin that stays they
+        go half-way between the places of those ends; on the border, to their own point of the suture line."""
+        place = np.full((len(self.patch.iso), 2), np.nan)
+        place[self.vertices] = self.target_iso
+        first = len(place) - len(parents)
+        place[first:] = place[parents].mean(1)
+        self.renewed(place)
+
+    def renewed(self, place: np.ndarray) -> None:
+        """The patch was meshed again: its vertices are at `place` in the closed pattern (nan off the skin that stays)."""
+        _, _, goal, _, _, _ = self.goals()
+        self.fixed = ~np.isnan(goal[:, 0])
+        self.target_iso = np.where(self.fixed[:, None], goal, place[self.vertices])
+        self.target_uv = self.rest.uv(self.target_iso)
+        self.goal = goal
+        reference = np.sign(signed_areas(self.iso, self.tri))
+        self.flipped = int((signed_areas(self.target_iso, self.tri) * reference <= 0).sum())
+
     def outer(self, theta):
         return np.interp(theta, self._ang, self._rad)
 
     def polar_to_iso(self, theta: float, tau: float) -> np.ndarray:
-        rho = self.areola_radius + float(np.clip(tau, 0, 1)) * (float(self.outer(theta)) - self.areola_radius)
+        inner = float(self.areola(theta))
+        rho = inner + float(np.clip(tau, 0, 1)) * (float(self.outer(theta)) - inner)
         return np.array([rho * np.sin(theta), rho * np.cos(theta)])
-
-    def at(self, uv: np.ndarray) -> np.ndarray:
-        """Result (u, v) of any rest (u, v) of the skin that stays: barycentric in the triangle that holds the point
-        (looked for round the nearest vertices), the nearest vertex when the point is off the mesh."""
-        uv = np.atleast_2d(np.asarray(uv, float))
-        _, near = self._tree.query(uv, k=4)
-        out = self.target_uv[near[:, 0]].copy()
-        for n, point in enumerate(uv):
-            best = None
-            for vertex in near[n]:
-                for f in self._incident[vertex]:
-                    t = self.tri[f]
-                    a, b, c = self.rest_uv[t]
-                    m = np.array([b - a, c - a]).T
-                    det = m[0, 0] * m[1, 1] - m[0, 1] * m[1, 0]
-                    if abs(det) < 1e-12:
-                        continue
-                    w1, w2 = np.linalg.solve(m, point - a)
-                    w = np.array([1 - w1 - w2, w1, w2])
-                    if w.min() >= -1e-6:
-                        best = w @ self.target_uv[t]
-                        break
-                if best is not None:
-                    break
-            if best is not None:
-                out[n] = best
-        return out
 
 
 def fold_path(rest: Rest, end_iso) -> tuple[np.ndarray, np.ndarray]:

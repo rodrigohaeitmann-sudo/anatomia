@@ -29,7 +29,7 @@ Outputs:
   public/models/hybrid/reconstruction-<key>.bin      positions at the key frames and indices, per sequence
 
 Usage: python3 scripts/hybrid/build_flaps.py [--only mastectomia] [--figures DIR]
-       (after decode_model.mjs and build_flap_sources.py)
+       (after decode_model.mjs and build_anatomy_layers.py)
 """
 from __future__ import annotations
 
@@ -90,17 +90,16 @@ def smooth01(t):
 # --------------------------------------------------------------------------------------------------
 WALL_STRUCTURES = {"chest-wall", "costal-cartilages", "intercostal-muscles", "serratus-anterior", "pectoralis-major", "pectoralis-minor",
                    "teres-major", "infraspinatus", "rhomboids", "serratus-posterior", "thoracolumbar-fascia", "subscapularis"}
-FLAP_WALL = ["za_Rectus_abdominis_musclel", "za_Rectus_abdominis_muscler", "za_Linea_alba", "za_Internal_abdominal_oblique_musclel",
-             "za_External_abdominal_oblique_muscler", "bp43_FJ1452M"]
+ABDOMINAL_WALL = ["za_Rectus_abdominis_musclel", "za_Rectus_abdominis_muscler", "za_Linea_alba", "za_Internal_abdominal_oblique_musclel",
+                  "mirror_bp43_FJ1452M", "bp43_FJ1452M"]
 
 
 class Setup:
     def __init__(self) -> None:
         names = [m["name"] for m in bb.MANIFEST["meshes"] if m["structure"] in WALL_STRUCTURES]
-        wall = [bb.mesh(n) for n in names] + [bb.mesh("bp43_FJ3279")] + [fg.flap_mesh(n) for n in FLAP_WALL]
+        wall = [bb.mesh(n) for n in [*names, "bp43_FJ3279", *ABDOMINAL_WALL]]  # FJ3279: the scapula
         self.skin_mesh = bb.mesh(bb.SKIN)
-        self.lower_skin = fg.flap_mesh("hra_lower_trunk_skin")
-        self.trunk = fg.Trunk([self.skin_mesh, self.lower_skin], wall)
+        self.trunk = fg.Trunk([self.skin_mesh], wall)
         self.breast = bb.Breast("op", bb.trunk_axis())
         self.notch = bb.layer_landmark("esterno.incisura-jugular")
 
@@ -658,7 +657,7 @@ LD = {
     "triangles": 7000,
     # the island: a spindle across the back in the bra line, this far below the tip of the scapula, its lateral end
     # this far past the anterior border of the muscle; it is the defect at its true size on the skin
-    "paddleBelowScapula": 35.0, "paddlePastBorder": -10.0, "paddleAngle": 0.0,
+    "paddleBelowScapula": 50.0, "paddlePastBorder": -10.0, "paddleAngle": 0.0,
     "tipUndermined": 1 / 3,  # the share of each end of the island lifted off the muscle so that it can be turned
     "flapMargin": 18.0, "pivotKeep": 95.0,  # the muscle taken: what the placement brings into the pocket, or near the pivot
     "curl": {"alpha": 150.0, "rho": 22.0, "beyondHilum": 28.0},
@@ -685,10 +684,11 @@ class Latissimus:
         self.k_of = {fid: k for k, (fid, _) in enumerate(self.FRAMES)}
         # the muscle, its plane coordinates and the height of its deep surface under every point
         pos, idx = fg.decimate(*bb.mesh("bp30_FMA13359"), LD["triangles"])
-        # the muscle of the male body crosses the female skin in the loin (by up to 8 mm, docs/plano-retalhos-miocutaneos.md):
-        # there it is drawn back under the skin
-        q = tr.chart(pos)
+        # its mesh has fewer triangles here than in the model: where that takes it too near the skin of the trunk (not under
+        # the skin of the arm, which the chart does not hold) it is drawn back
+        q, plane = tr.chart(pos), tr.flat(pos)[:, :2]
         excess = np.maximum(q[:, 2] - (tr.sample(tr.skin, q[:, 0], q[:, 1]) - LD["underSkin"]), 0.0)
+        excess[~shapely.contains_xy(tr.skin_region(0.0), plane[:, 0], plane[:, 1])] = 0.0
         near = cKDTree(pos).query_ball_point(pos, 12.0)
         excess = np.array([excess[n].max() for n in near])
         q[:, 2] -= excess
@@ -880,7 +880,8 @@ class Latissimus:
                 rel[sel] = np.array([rel[sel][n].mean() for n in near])
         k = self.k_of[frame]
         dist_p = np.linalg.norm(xy - self.P, axis=1)
-        free = smooth01((dist_p - 40.0) / 80.0)
+        # the muscle is lifted beyond its hilum: the pedicle is not pulled by it
+        free = smooth01((dist_p - np.linalg.norm(self.H - self.P) - 5.0) / 80.0)
         if k <= self.k_of["incisao"]:
             return flat.copy()
         if frame == "liberacao":
@@ -1062,18 +1063,24 @@ class Latissimus:
         art, aidx = bb.mesh("bp43_FJ2253")
         c_art, _ = fg.centerline(art, aidx, 2.0, start=self.O)
         c_art = fg.smooth_polyline(c_art, 2.0)
+        # the artery ends on the deep surface of the muscle (its mesh stops a little short of it)
+        hilum_flat = tr.flat(c_art[-1:])
+        hilum_flat[:, 2] = np.maximum(hilum_flat[:, 2], self.deep_at(hilum_flat[:, :2]))
+        c_art = np.r_[c_art, tr.model(hilum_flat)]
         L = fg.polyline_length(c_art)
         self.pedicle_mm = L
         paths = self.branch_paths()
-        hilum3 = c_art[-1]
-        hilum_flat = tr.flat(hilum3[None])
         d0 = fg.tangent_at(c_art, 0)
-        # the nerve: from its origin to its own hilum, then with the descending branch
-        nerve0 = np.array([-75.2, 90.6, -79.8])
+        # the nerve: from the height of the origin of the artery to its own hilum, then with the descending branch
         nh = bb.layer_landmark("hilo.nervo-toracodorsal")
         nh_flat = tr.flat(nh[None])
-        nerve_rest = fg.smooth_polyline(np.r_[np.linspace(nerve0, nh, 20)], 1.0)
-        Ln = fg.polyline_length(nerve_rest) * 1.15
+        nerve, nidx = bb.mesh("bp43_FJ4256")
+        c_nerve, _ = fg.centerline(nerve, nidx, 2.0, start=nerve[np.argmax(nerve[:, 1])])
+        first = int(np.argmax(c_nerve[:, 1] < c_art[0, 1]))
+        last = first + int(np.argmin(np.linalg.norm(c_nerve[first:] - nh, axis=1)))
+        nerve_rest = fg.smooth_polyline(np.r_[c_nerve[first:last], [nh]], 2.0)
+        nerve0 = nerve_rest[0]
+        Ln = fg.polyline_length(nerve_rest)
         out = {key: [] for key in ("artery", "vein", "nerve", "nerve-cut", "serratus", "serratus-cut")}
         stretch = []
         serr_pos, serr_idx = bb.mesh("bp43_FJ1459M")
@@ -1096,7 +1103,7 @@ class Latissimus:
             n_hilum = tr.model(self.pose(nh_flat, frame))[0]
             n_desc = on_muscle(paths["descending"] + np.array([-5.0, 0.0]), 0.3)
             n_curve, _ = fg.pedicle_curve(nerve0, fg.tangent_at(nerve_rest, 0), n_hilum, fg.tangent_at(n_desc, 0), Ln, 30)
-            nerve = [np.r_[n_curve, n_desc[1:]]]
+            nerve_line = [np.r_[n_curve, n_desc[1:]]]
             cut = int(0.55 * len(n_curve))
             nerve_cut = [n_curve[: cut - 2], np.r_[n_curve[cut + 2:], n_desc[1:]]]
             k = int(0.45 * len(curve))
@@ -1104,7 +1111,7 @@ class Latissimus:
             serratus_cut = [np.linspace(curve[k], curve[k] + 0.3 * (serratus_end - curve[k]), 6), np.linspace(curve[k] + 0.7 * (serratus_end - curve[k]), serratus_end, 6)]
             out["artery"].append(artery)
             out["vein"].append(vein)
-            out["nerve"].append(nerve)
+            out["nerve"].append(nerve_line)
             out["nerve-cut"].append(nerve_cut)
             out["serratus"].append(serratus)
             out["serratus-cut"].append(serratus_cut)
@@ -1306,8 +1313,8 @@ TRAM = {
     "umbilicusR": 13.0,  # the skin round the umbilicus that stays on its stalk
     "pivotTau": -45.0,  # where the superior epigastric vessels go into the rectus (costal margin), height in the plane
     "cutBelow": 8.0,  # the rectus is divided this far below the lower edge of the island
-    "zoneBorder": 112.0,  # the lateral borders of the recti (semilunar lines) in the plane (sigma, both sides)
-    "keep": 35.0,  # zone III kept this far past the border of zone I: its tip is trimmed with zone IV
+    "zoneBorder": 104.0,  # the lateral borders of the recti (semilunar lines) in the plane (sigma, both sides)
+    "keep": 22.0,  # zone III kept this far past the border of zone I: its tip is trimmed with zone IV
     "gather": 0.5, "upperRaise": 24.0, "upperTop": -95.0, "spacing": 5.0, "transitLift": 12.0,
     "tunnelBow": 50.0,  # mm: the way of the flap bows this far towards the midline, to the tunnel at the medial end of the fold
     "discard": np.array([-170.0, -60.0]),  # where trimmed tissue is laid (plane offset) and how high (mm)
@@ -1337,6 +1344,22 @@ def hermite2(p0, d0, p1, d1, length: float, n: int = 60) -> np.ndarray:
     return curve(lo)
 
 
+def centre_inside(shape, centre: np.ndarray, region, reach: float = 60.0, step: float = 2.0) -> np.ndarray:
+    """The position nearest to `centre` at which `shape(position)` lies inside a region (where least of it is left out,
+    if it fits nowhere within `reach`)."""
+    grid = np.arange(-reach, reach + step / 2, step)
+    offsets = np.stack(np.meshgrid(grid, grid, indexing="ij"), -1).reshape(-1, 2)
+    offsets = offsets[np.argsort(np.linalg.norm(offsets, axis=1), kind="stable")]
+    best, least = centre, np.inf
+    for offset in offsets:
+        out = shape(centre + offset).difference(region).area
+        if out < least - 1e-6:
+            best, least = centre + offset, out
+        if least <= 1e-6:
+            break
+    return best
+
+
 class Tram:
     KEY = "tram"
     FRAMES = [
@@ -1353,8 +1376,8 @@ class Tram:
         T = TRAM
         # landmarks of the abdomen in the plane
         us, vs = tr.us, tr.vs
-        iu, iv = (us > -30) & (us < 30), (vs > -240) & (vs < -170)
-        sub = tr.skin[np.ix_(iu, iv)]
+        iu, iv = (us > -30) & (us < 30), (vs > -300) & (vs < -150)
+        sub = (tr.skin - gaussian_filter(tr.skin, 6.0))[np.ix_(iu, iv)]  # the umbilicus: the deepest pit near the midline
         i, j = np.unravel_index(np.argmin(sub), sub.shape)
         nav_uv = np.array([us[iu][i], vs[iv][j]])
         self.navel = np.array([tr.sigma_of(*nav_uv)[0], nav_uv[1]])
@@ -1385,7 +1408,7 @@ class Tram:
         }
         self.kept = unary_union([self.zones[z] for z in ("zone-1", "zone-2", "zone-3")])
         # the rectus of the pedicle, its deep surface, and the superior epigastric pivot
-        pos, idx = fg.decimate(*fg.flap_mesh("za_Rectus_abdominis_musclel"), T["triangles"])
+        pos, idx = fg.decimate(*bb.mesh("za_Rectus_abdominis_musclel"), T["triangles"])
         self.r_pos, self.r_idx = pos, idx
         self.r_flat = tr.flat(pos)
         import trimesh
@@ -1399,19 +1422,21 @@ class Tram:
         self.h_deep = self.r_flat[deep, 2]
         rect_xy = self.r_flat[:, :2]
         self.rect_mid = float(np.median(rect_xy[np.abs(rect_xy[:, 1] - self.navel[1]) < 30, 0]))
-        sea = tr.flat(fg.flap_mesh("bp43_FJ1971")[0])
+        sea = tr.flat(bb.mesh("bp43_FJ1971")[0])
         near = np.abs(sea[:, 1] - T["pivotTau"]) < 6
         self.pivot = np.array([float(sea[near, 0].mean()), T["pivotTau"]])
         self.tau_cut = bottom - T["cutBelow"]
         self.rect_region = occupancy(rect_xy, 3.0)
-        # the inset island: the defect at its true size, in zone I, turned by the 180 degree transposition
+        # the inset island: the defect at its true size, in zone I, turned by the 180 degree transposition; whole inside
+        # the piece taken from the abdomen, over the rectus or as near it as the outline of the piece allows
         E, ax = mast.centre, mast.axis
-        self.Ic = np.array([self.rect_mid - 10.0, (top + bottom) / 2 - 4.0])
-        self.place = Placement(-np.pi, self.Ic, E)
         a_s, b_s = mast.skin_axes()
         self.island_axes = (a_s, b_s)
         self.island_angle = np.arctan2(ax[1], ax[0]) + np.pi
-        self.island = Polygon(ellipse_points(self.Ic, a_s, b_s, np.degrees(self.island_angle))).intersection(self.lens.buffer(-3.0))
+        ellipse = lambda c: Polygon(ellipse_points(c, a_s, b_s, np.degrees(self.island_angle)))  # noqa: E731
+        self.Ic = centre_inside(ellipse, np.array([self.rect_mid - 10.0, (top + bottom) / 2 - 4.0]), self.lens.buffer(-3.0))
+        self.place = Placement(-np.pi, self.Ic, E)
+        self.island = ellipse(self.Ic).intersection(self.lens.buffer(-3.0))
         self.carrier_len = self.pivot[1] - (top - 2.0)
         self.mesh_abdomen()
         self.mesh_flap()
@@ -1445,9 +1470,7 @@ class Tram:
         labels = fg.label_faces(pts, tri, regions)
         uv = tr.uv(pts[:, 0], pts[:, 1])
         guess = tr.sample(tr.skin, uv[:, 0], uv[:, 1])
-        pos = np.vstack([self.s.skin_mesh[0], self.s.lower_skin[0]])
-        idx = np.vstack([self.s.skin_mesh[1], self.s.lower_skin[1] + len(self.s.skin_mesh[0])])
-        r = fg.ray_skin(tr, pos, idx, uv, guess=guess) + LIFT
+        r = fg.ray_skin(tr, *self.s.skin_mesh, uv, guess=guess) + LIFT
         self.abd = {"pts": pts, "tri": tri, "labels": labels, "uv": uv, "r": r, "h": r - tr.sample(tr.wall, uv[:, 0], uv[:, 1])}
 
     def mesh_flap(self) -> None:
@@ -1756,14 +1779,14 @@ class Tram:
         # without tearing their walls
         for name, label, color, tissue, radius in (("bp43_FJ1971", "Artéria epigástrica superior", COLORS["artery"], "artery", 1.3),
                                                    ("bp43_FJ3530", "Veia epigástrica superior", COLORS["vein"], "vein", 1.6)):
-            vp, vi = fg.flap_mesh(name)
+            vp, vi = bb.mesh(name)
             axis, _ = fg.centerline(vp, vi, 2.0, start=vp[np.argmax(vp[:, 1])])
             axis = fg.smooth_polyline(axis, 2.0)
             tf, faces = tube_frames([[tr.model(self.pose_rectus(tr.flat(axis), f))] for f in frames], radius)
             writer.add(f"recon_tram_{name}", sid("superior-epigastric"), label, color, 1.0, tissue, faces, tf)
         for name, label, color, tissue, radius in (("bp43_FJ3511", "Artéria epigástrica inferior profunda", COLORS["artery"], "artery", 1.4),
                                                    ("bp43_FJ3512", "Veia epigástrica inferior profunda", COLORS["vein"], "vein", 1.7)):
-            vp, vi = fg.flap_mesh(name)
+            vp, vi = bb.mesh(name)
             axis, _ = fg.centerline(vp, vi, 2.0, start=vp[np.argmin(vp[:, 1])])
             axis = fg.smooth_polyline(axis, 2.0)
             af = tr.flat(axis)
@@ -1797,8 +1820,7 @@ class Tram:
             ("za_Pyramidalis_musclel", "pyramidalis", "Piramidais", "muscle"),
             ("za_Pyramidalis_muscler", "pyramidalis", "Piramidais", "muscle"),
             ("bp43_FJ1452M", "external-oblique", "Oblíquo externo", "muscle"),
-            ("za_External_abdominal_oblique_muscler", "external-oblique", "Oblíquo externo do outro lado", "muscle"),
-            ("bp43_FJ3152", "pelvis", "Osso do quadril do outro lado", "bone"),
+            ("mirror_bp43_FJ1452M", "external-oblique", "Oblíquo externo do outro lado", "muscle"),
             ("bp43_FJ7211", "inguinal", "Ligamento inguinal", "ligament"),
             ("bp43_FJ7307", "inguinal", "Ligamento inguinal", "ligament"),
             ("bp43_FJ3466", "iliac", "Artéria ilíaca externa", "artery"),
@@ -1808,7 +1830,7 @@ class Tram:
             ("bp43_FJ1936", "contra-epigastric", "Epigástricas do outro lado", "artery"),
             ("bp43_FJ3615", "contra-epigastric", "Epigástricas do outro lado", "vein"),
         ):
-            vp, vi = fg.flap_mesh(name)
+            vp, vi = bb.mesh(name)
             if name == "bp43_FJ1452M":
                 # the mesh of the external oblique (BodyParts3D) goes on over the rectus as its aponeurosis, which is the
                 # anterior sheath: drawn by the sheath, cut here at the semilunar line, so it is not taken for muscle in
@@ -1859,7 +1881,7 @@ class Tram:
         # (BodyParts3D) carries over the rectus and which makes the anterior sheath there
         from scipy.ndimage import gaussian_filter, maximum_filter
 
-        eo_top = raster_top(tr, fg.flap_mesh("bp43_FJ1452M")[0], dilate=1)
+        eo_top = raster_top(tr, bb.mesh("bp43_FJ1452M")[0], dilate=1)
         need = np.maximum(np.where(np.isfinite(eo_top), eo_top - tr.wall + 0.7, 0.8), 0.8)
         need = np.maximum(gaussian_filter(maximum_filter(need, size=5), 1.0), need)
 
@@ -2104,7 +2126,7 @@ TRAM_LABELS = {
     "sheath": "Bainha anterior do reto", "sheath-strip": "Faixa da bainha (com o retalho)", "sheath-suture": "Sutura da bainha",
     "posterior-sheath": "Bainha posterior do reto", "transversalis": "Fáscia transversal (abaixo da linha arqueada)",
     "contra-rectus": "Reto do abdome do outro lado", "linea-alba": "Linha alba", "pyramidalis": "Piramidais", "external-oblique": "Oblíquos externos",
-    "pelvis": "Osso do quadril do outro lado", "inguinal": "Ligamentos inguinais", "iliac": "Vasos ilíacos externos",
+    "inguinal": "Ligamentos inguinais", "iliac": "Vasos ilíacos externos",
     "contra-epigastric": "Epigástricas do outro lado", "marking": "Marcação", "incision": "Incisões", "zones": "Zonas e ilha da inserção",
     "tunnel": "Túnel epigástrico", "scar": "Cicatrizes do abdome", "island-scar": "Cicatriz em volta da ilha",
 }
@@ -2181,7 +2203,8 @@ def main() -> None:
             review(writer, "tram", figures, [(0, 0), (60, 0), (90, 0)], tuple(s.trunk.ch.to_model(np.array([[60.0, -150.0, 150.0]]))[0]), half=260.0)
         results.append({"key": "tram", "writer": writer, "info": info,
                         "holes": [{"outline": hole_outline(s.trunk, mast.domain), "depth": True}, {"outline": hole_outline(s.trunk, tram.abd_domain), "depth": False}],
-                        "replaces": {"structures": ["pectoral-fascia", "external-oblique"], "meshes": ["bp43_FJ1971", "bp43_FJ3530"]},
+                        "replaces": {"structures": ["pectoral-fascia", "external-oblique", "rectus-abdominis", "abdominal-fascia", "epigastric-vessels"],
+                                     "meshes": ["bp43_FJ1971", "bp43_FJ3530", "mirror_bp43_FJ1452M"]},
                         "labels": TRAM_LABELS})
     write_sequences(results)
 

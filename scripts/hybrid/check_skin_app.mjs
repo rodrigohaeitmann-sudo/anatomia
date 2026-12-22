@@ -2,7 +2,8 @@
 // src/lib/subdivide.ts driven by the deformed edge length (breast maps of src/lib/breastMap.ts and body habitus of
 // src/lib/habitusMap.ts, as HybridModel.prepareBreast does), then per state the longest deformed edge over the moving
 // skin and the error of the normals the app computes (facets of the deformed mesh) against the normals of the smooth
-// surface carried by the map (finite differences, on a sample of vertices).
+// surface carried by the map (finite differences, on a sample of vertices). Vertices in a crease of the rest skin (the
+// natal cleft, the navel) have no normal to compare: a facet around them turns more than CREASED_DEG from their own.
 // Usage: node scripts/hybrid/check_skin_app.mjs [--report]   (after decode_model.mjs, with and without --mobile)
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -10,14 +11,11 @@ import { fileURLToPath } from "node:url";
 import * as THREE from "three";
 import { BreastSide } from "../../src/lib/breastMap.ts";
 import { Habitus } from "../../src/lib/habitusMap.ts";
-import { refineEdges } from "../../src/lib/subdivide.ts";
+import { SKIN_REFINEMENT, refineStretched } from "../../src/lib/subdivide.ts";
 
-// as in HybridModel.tsx
-const SKIN_EDGE_MM = { desktop: 5, phone: 7 };
-const SKIN_REFINE_PASSES = 4;
-const SKIN_REFINE_BUDGET = { desktop: 80000, phone: 30000 };
 // normals of the facets against the carried ones: p95, and the worst vertex (the inframammary fold is a real crease)
 const LIMITS = { normalP95Deg: 2.5, normalMaxDeg: 40 };
+const CREASED_DEG = 50;
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (path) => {
@@ -74,35 +72,8 @@ for (const [variant, dir] of [["desktop", "model-meshes"], ["phone", "model-mesh
   geometry.setAttribute("normal", new THREE.BufferAttribute(vertexNormals(pos, idx, pos.length / 3), 3));
   geometry.setIndex(new THREE.BufferAttribute(idx.slice(), 1));
   const start = performance.now();
-  let rest = geometry.attributes.position.array;
-  let deltas = displacements(rest);
-  const limit = SKIN_EDGE_MM[variant] * mm;
-  let added = 0;
-  for (let pass = 0; pass < SKIN_REFINE_PASSES && added < SKIN_REFINE_BUDGET[variant]; pass++) {
-    const frames = deltas;
-    const p = rest;
-    const tooLong = (a, b) => {
-      for (const frame of frames) {
-        const dx = p[a * 3] + frame[a * 3] - p[b * 3] - frame[b * 3];
-        const dy = p[a * 3 + 1] + frame[a * 3 + 1] - p[b * 3 + 1] - frame[b * 3 + 1];
-        const dz = p[a * 3 + 2] + frame[a * 3 + 2] - p[b * 3 + 2] - frame[b * 3 + 2];
-        if (dx * dx + dy * dy + dz * dz > limit * limit) return true;
-      }
-      return false;
-    };
-    const before = rest.length / 3;
-    const more = refineEdges(geometry, tooLong);
-    if (!more) break;
-    added += more;
-    rest = geometry.attributes.position.array;
-    const fresh = displacements(rest.subarray(before * 3));
-    deltas = frames.map((frame, k) => {
-      const grown = new Float32Array(rest.length);
-      grown.set(frame);
-      grown.set(fresh[k], before * 3);
-      return grown;
-    });
-  }
+  const { edgeMm, budget } = SKIN_REFINEMENT[variant];
+  const { rest, frames: deltas, added } = refineStretched(geometry, displacements(pos), { edge: edgeMm * mm, budget, positions: () => geometry.attributes.position.array, displace: displacements });
   const elapsed = performance.now() - start;
   const index = geometry.index.array;
   const count = rest.length / 3;
@@ -127,7 +98,19 @@ for (const [variant, dir] of [["desktop", "model-meshes"], ["phone", "model-mesh
       border.set(next);
     }
   }
-  console.log(`${variant}: ${pos.length / 3} → ${count} vértices (+${added}) em ${elapsed.toFixed(0)} ms`);
+  const creased = new Uint8Array(count);
+  {
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3();
+    const least = Math.cos((CREASED_DEG * Math.PI) / 180);
+    for (let f = 0; f < index.length; f += 3) {
+      a.fromArray(rest, index[f] * 3);
+      b.fromArray(rest, index[f + 1] * 3).sub(a);
+      c.fromArray(rest, index[f + 2] * 3).sub(a);
+      b.cross(c).normalize();
+      for (let k = 0; k < 3; k++) if (b.dot(n.fromArray(restNormals, index[f + k] * 3)) < least) creased[index[f + k]] = 1;
+    }
+  }
+  console.log(`${variant}: ${pos.length / 3} → ${count} vértices (+${added}) em ${elapsed.toFixed(0)} ms; ${creased.reduce((s, x) => s + x, 0)} vértices em dobras da pele em repouso`);
   const rng = (() => { let s = 7; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
   deltas.forEach((frame, k) => {
     let longest = 0;
@@ -147,7 +130,7 @@ for (const [variant, dir] of [["desktop", "model-meshes"], ["phone", "model-mesh
     const facet = vertexNormals(posed, index, count);
     const sample = [];
     const share = 3000 / Math.max(1, moving.reduce((s, x) => s + x, 0));
-    for (let i = 0; i < count; i++) if (moving[i] && !border[i] && rng() < share) sample.push(i);
+    for (let i = 0; i < count; i++) if (moving[i] && !border[i] && !creased[i] && rng() < share) sample.push(i);
     const h = 0.5 * mm;
     const probes = new Float32Array(sample.length * 12);
     const t1 = new THREE.Vector3(), t2 = new THREE.Vector3(), n = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
@@ -182,9 +165,9 @@ for (const [variant, dir] of [["desktop", "model-meshes"], ["phone", "model-mesh
     }
     const p95 = angles[Math.floor(angles.length * 0.95)] ?? 0;
     const max = angles[angles.length - 1] ?? 0;
-    const ok = longest <= SKIN_EDGE_MM[variant] * 1.05 && p95 <= LIMITS.normalP95Deg && max <= LIMITS.normalMaxDeg;
+    const ok = longest <= edgeMm * 1.05 && p95 <= LIMITS.normalP95Deg && max <= LIMITS.normalMaxDeg;
     if (!ok) failed = true;
-    console.log(`   ${states[k].padEnd(8)} maior aresta ${longest.toFixed(1)} mm (limite ${SKIN_EDGE_MM[variant]}); normal: p95 ${p95.toFixed(1)}°, máx ${max.toFixed(1)}° (${angles.length} vértices)${ok ? "" : "  <-- acima do limite"}`);
+    console.log(`   ${states[k].padEnd(8)} maior aresta ${longest.toFixed(1)} mm (limite ${edgeMm}); normal: p95 ${p95.toFixed(1)}°, máx ${max.toFixed(1)}° (${angles.length} vértices)${ok ? "" : "  <-- acima do limite"}`);
   });
 }
 if (failed && !process.argv.includes("--report")) {

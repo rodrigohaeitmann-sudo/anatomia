@@ -50,7 +50,7 @@ from pathlib import Path
 import fast_simplification
 import numpy as np
 import shapely
-from shapely.geometry import LineString, Point, Polygon, box
+from shapely.geometry import LineString, Polygon, box
 from shapely.ops import unary_union
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -156,6 +156,9 @@ T_RADIUS = 10.0  # mm of the lines round B and C that the key stitch closes
 # pole curves round to the fold. Shortening it further only flattens it into a shelf at the fold: the skin from the
 # nipple to the fold cannot be much shorter than the projection. The vertical pillar is then what that lower pole gives.
 ROUNDNESS = 0.72
+# States solved by the last build ({key: state}, read by write_case): solving takes minutes, checking one takes a second.
+# `--solve` works them all out again.
+KNOWN_RESULTS: dict[str, dict] = {}
 LOWER_POLE = (0.5, 1.4)  # range of the length of the lower pole in the map (1: as long as in the breast at rest)
 # mm of pedicle round the areola that the transposition carries with it, rigidly (the dermal collar): at least COLLAR,
 # and COLLAR_SHARE of the way the nipple goes (a long way leaves a wider ring of tissue behind, which would bunch up)
@@ -170,6 +173,11 @@ NIPPLE_ABOVE_FOLD = 15.0  # mm, the new nipple in the standing result: a little 
 # change their outline more: a wider skirt)
 SKIRTS = {"ptose-1": 15.0, "ptose-2": 15.0, "ptose-3": 20.0, "g3": 25.0, "g4": 25.0}
 AREOLA_R = 13.2  # mm, the areola of the model in the rest chart (its radius on the skin)
+# The skin and the pillars are halved (up to `rounds` times) where an edge leaves the surface by more than `chordMm` or is
+# longer than `longestMm`, standing or in the result, down to edges of `shortestMm`; the skin also where its light is off by
+# more than `lightDeg`, across the triangles turned more than `turnDeg` from it, down to half of that size; of a pillar, only
+# its outer face (less than `outerMm` under the skin)
+REFINE = {"chordMm": 0.5, "longestMm": 16.0, "shortestMm": 3.0, "lightDeg": 12.0, "turnDeg": 25.0, "outerMm": 2.0, "rounds": 9}
 BURY = bm.FLAP_THICKNESS  # the pedicle goes this deep under the flaps, except under the areola
 SCAR_RADIUS = 0.55
 SCAR_LIFT = 0.45
@@ -242,20 +250,21 @@ class Technique:
         self.ch = st.b.ch
         self.removed_ml = item["resection"].volume
         self.result, self.nipple_above_fold = self.solve_result(mound_ml - self.removed_ml)
-        # the new areola: the circle of the rest chart that the result shapes into an areola of the areolotome's size;
-        # the opening of the pattern is sutured round it
-        self.areola_r = self.areola_radius(AREOLA_NEW)
+        # the new areola: the line of the rest chart that the result shapes into a circle of the areolotome's size; the
+        # opening of the pattern is sutured round it
+        self.areola = self.areola_rim(AREOLA_NEW)
+        self.areola_r = self.areola.mean
         lines = {name: rest.carry(xs) for name, xs in item["lines"].items()}
         self.regions_and_lines(lines)
         self.skirt = SKIRTS[case]
-        self.patch = mr.SkinPatch(rest, [("nac", Point(0, 0).buffer(self.areola_r + 0.6, 64)), ("dermis", self.dermis), ("excised", self.pattern), ("stay", None)], self.named, skirt=self.skirt)
-        self.closure = mr.Closure(self.patch, ("stay",), self.targets, self.areola_r, seam="seam" if "seam" in self.named else None, seam_top=self.seam_top)
+        self.patch = mr.SkinPatch(rest, [("nac", self.areola.region(0.6)), ("dermis", self.dermis), ("excised", self.pattern), ("stay", None)], self.named, skirt=self.skirt)
+        self.closure = mr.Closure(self.patch, ("stay",), self.targets, self.areola, seam="seam" if "seam" in self.named else None, seam_top=self.seam_top)
         # the core of the pedicle (its stalk, held on the wall, does not swing)
         pedicle_rest = item["pedicle"].rest[: item["pedicle"].core_vertices]
         self.anchor_region = item["pedicle"].anchor
         rho = np.hypot(*rest.iso(pedicle_rest[:, :2]).T) if len(pedicle_rest) else np.zeros(1)
         # how far the nipple goes in the operation (standing breast to result), and the collar it takes along
-        nipple_now = self.ch.to_model(bb.deform(self.breast, self.ch.nipple[None])[st.k])[0]
+        nipple_now = self.ch.to_model(bb.deform(self.breast, self.ch.nipple[None], only=st.k)[st.k])[0]
         nipple_then = self.ch.to_model(mr.state_map(self.breast, self.ch.nipple[None], self.result))[0]
         self.collar = max(COLLAR, COLLAR_SHARE * float(np.linalg.norm(nipple_then - nipple_now)))
         self.reach = max(float(np.percentile(rho, 98)), self.areola_r + self.collar + 10)  # how far the pedicle reaches from the nipple
@@ -271,8 +280,107 @@ class Technique:
             w_p = smooth01(1 - (rho_p - inner) / max(self.reach - inner, 8.0)) * smooth01(t_p / 0.6)
             still = w_p < 0.15
             if still.sum() >= 12:
-                self.pivot = self.ch.to_model(bb.deform(self.breast, pedicle_rest[still])[st.k]).mean(0)
+                self.pivot = self.ch.to_model(bb.deform(self.breast, pedicle_rest[still], only=st.k)[st.k]).mean(0)
         self.field = self.displacement_field()
+        self.refine_skin()
+        self.field = self.displacement_field()
+
+    def refine_skin(self) -> None:
+        """Halves the edges of the skin patch where the skin bends more than its triangles follow, standing or in the
+        result (mr.off_course). The patch is meshed in the rest chart, evenly; the result stretches it unevenly: the last
+        millimetres of skin above a horizontal incision, sutured to the fold, become the whole underside of the breast,
+        which one row of triangles up to 6 cm long would cut into a saw."""
+        patch, closure, st, rest = self.patch, self.closure, self.st, self.rest
+        before, limits = len(patch.iso), (REFINE["chordMm"], REFINE["longestMm"], REFINE["shortestMm"])
+
+        def chart(iso: np.ndarray) -> np.ndarray:
+            uv = rest.uv(iso)
+            return np.c_[uv, st.skin_r(uv[:, 0], uv[:, 1]) + patch.lift]
+
+        # every region where the operation takes it: the plane points of its vertices and the surface made from them
+        surfaces = {
+            "stay": lambda iso: self.skin_final(chart(iso)),
+            "nac": lambda iso: self.skin_final(chart(iso)),
+            "dermis": lambda iso: self.final(chart(iso), "pedicle", buried=False),
+            "excised": None,
+            "skirt": None,
+        }
+
+        def closed() -> np.ndarray:
+            goal = np.full((len(patch.iso), 2), np.nan)
+            goal[closure.vertices] = closure.target_iso
+            return goal
+
+        def swap() -> None:
+            goal = closed()
+            standing = lambda iso: self.standing(chart(iso))  # noqa: E731
+            upright = mr.surface_normals(standing, patch.iso)
+            for label, surface in surfaces.items():
+                used = np.unique(patch.tri[patch.label == label])
+                spaces, normals, planes = [patch.standing], [upright], [patch.iso]
+                if surface is not None and len(used):
+                    source = np.nan_to_num(goal if label == "stay" else patch.iso)
+                    there, turned = np.zeros((len(patch.iso), 3)), np.zeros((len(patch.iso), 3))
+                    there[used], turned[used] = surface(source[used]), mr.surface_normals(surface, source[used])
+                    spaces, normals, planes = [*spaces, there], [*normals, turned], [*planes, source]
+                patch.swap(label, spaces, normals, planes)
+            closure.renewed(goal)
+
+        for _ in range(REFINE["rounds"]):
+            swap()
+            edges, of_tri = mr.unique_edges(patch.tri)
+            ask = np.zeros(len(edges))
+
+            def survey(faces: np.ndarray, source: np.ndarray, surface) -> None:
+                """What the edges of `faces` need where `surface` takes the plane points `source` of the vertices."""
+                if not len(faces):
+                    return
+                tri, own = patch.tri[faces], np.unique(of_tri[faces])
+                there = np.full((len(patch.iso), 3), np.nan)
+                used = np.unique(tri)
+                there[used] = surface(source[used])
+                ask[own] = np.maximum(ask[own], mr.off_course(there[edges[own]], surface(source[edges[own]].mean(1)), *limits))
+                turned, longest = mr.off_face(there, source, tri, surface, REFINE["shortestMm"] / 2, REFINE["lightDeg"], REFINE["turnDeg"])
+                np.maximum.at(ask, of_tri[faces, longest], turned)
+
+            goal = closed()
+            survey(np.arange(len(patch.tri)), patch.iso, lambda iso: self.standing(chart(iso)))
+            for label, surface in surfaces.items():
+                if surface is not None:
+                    survey(np.nonzero(patch.label == label)[0], goal if label == "stay" else patch.iso, surface)
+            marked = ask > 1.0
+            if not marked.any():
+                break
+            closure.halved(patch.halve(edges, of_tri, marked, ask))
+        else:
+            swap()
+        self.refined = (before, len(patch.iso))
+
+    def refine_piece(self, piece) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        """A pillar with the edges of its outer face halved as those of the skin over it (refine_skin), or its long
+        triangles would come out of that skin: (rest chart, standing, in the result, triangles). New vertices keep their
+        depth under the skin. The deep faces, inside the breast, stay as they are."""
+        st, limits = self.st, (REFINE["chordMm"], REFINE["longestMm"], REFINE["shortestMm"])
+        q, tri = piece.rest, piece.faces
+        k0, end = piece.model, self.final(q, "pillar")
+        # vertices of the crease behind the pouch whose rest place is only that of their neighbours (Piece.rest)
+        loose = np.linalg.norm(self.standing(q) - k0, axis=1) > 0.3
+        for _ in range(REFINE["rounds"]):
+            edges, of_tri = mr.unique_edges(tri)
+            under = st.skin_r(q[:, 0], q[:, 1]) - q[:, 2]  # how deep under the skin
+            half = q[edges].mean(1)
+            half[:, 2] = st.skin_r(half[:, 0], half[:, 1]) - under[edges].mean(1)
+            half_k0, half_end = self.standing(half), self.final(half, "pillar")
+            astray = loose[edges].any(1)
+            half_k0[astray] = k0[edges[astray]].mean(1)
+            ask = np.maximum(mr.off_course(k0[edges], half_k0, *limits), mr.off_course(end[edges], half_end, *limits))
+            marked = (ask > 1.0) & (under[edges] < REFINE["outerMm"]).all(1)
+            if not marked.any():
+                break
+            tri, _ = mr.halve_edges(tri, of_tri, marked, ask, len(q))
+            q, k0, end = np.vstack([q, half[marked]]), np.vstack([k0, half_k0[marked]]), np.vstack([end, half_end[marked]])
+            loose = np.r_[loose, astray[marked]]
+        return q, k0, end, tri
 
     def nipple_to_fold(self, result: dict) -> float:
         """Skin length from the nipple down the meridian to the fold in a state of the breast (mm)."""
@@ -303,6 +411,10 @@ class Technique:
             height, projection = self.lower_pole(result)
             return height / max(projection, 1.0), result
 
+        known = KNOWN_RESULTS.get(self.key)
+        if known is not None and self.still_solves(known, volume_ml):
+            self.lower_pole_mm = self.lower_pole(known)
+            return known, NIPPLE_ABOVE_FOLD
         lo, hi = LOWER_POLE
         r_lo, result = ratio(lo)
         if r_lo < ROUNDNESS:
@@ -316,15 +428,26 @@ class Technique:
         self.lower_pole_mm = self.lower_pole(result)
         return result, NIPPLE_ABOVE_FOLD
 
+    def still_solves(self, result: dict, volume_ml: float) -> bool:
+        """Whether the state of the last build is a solution for this breast too: the volume that remains, the nipple at
+        its height and the roundness of the lower pole (or its length at one end of the range)."""
+        breast = self.breast
+        fold_v = float(np.interp(breast.ch.nipple[0], breast.ch.us, breast.fold))
+        nipple = float(mr.state_map(breast, breast.ch.nipple[None], result)[0, 1]) - fold_v
+        height, projection = self.lower_pole(result)
+        ratio, length = height / max(projection, 1.0), result["growth"]["length"]
+        round_enough = abs(ratio - ROUNDNESS) < 0.01 or (length >= LOWER_POLE[1] - 1e-3 and ratio < ROUNDNESS) or (length <= LOWER_POLE[0] + 1e-3 and ratio > ROUNDNESS)
+        return abs(nipple - NIPPLE_ABOVE_FOLD) < 0.5 and round_enough and abs(mr.mound_volume(breast, lambda q: mr.state_map(breast, q, result)) - volume_ml) < 2.0
+
     def inset(self, q: np.ndarray) -> np.ndarray:
         """Pitanguy: rest chart points pushed in under the new areola, where the closed skin covers the nipple-areola
         complex until the areola is opened (identity elsewhere and in the other techniques)."""
         if self.kind != "pitanguy":
             return q
-        rho = np.hypot(*self.rest.iso(q[:, :2]).T)
+        beyond = self.areola.beyond(self.rest.iso(q[:, :2]))
         out = q.copy()
         # what is held on the wall (anchor_of) stays where it is
-        out[:, 2] -= INSET * (1 - smooth01((rho - self.areola_r) / 22.0)) * (1 - self.anchor_of(q))
+        out[:, 2] -= INSET * (1 - smooth01(beyond / 22.0)) * (1 - self.anchor_of(q))
         return out
 
     def anchor_of(self, q: np.ndarray) -> np.ndarray:
@@ -337,26 +460,37 @@ class Technique:
         u, v, r = q[:, 0], q[:, 1], q[:, 2]
         base = self.breast.base(u, v)
         t = np.clip((r - base) / np.maximum(self.st.skin_r(u, v) - base, 0.5), 0, 1)
-        rho = np.hypot(*self.rest.iso(q[:, :2]).T)
-        collar = 1 - smooth01((rho - self.areola_r - self.collar) / 10.0)
+        collar = 1 - smooth01((self.areola.beyond(self.rest.iso(q[:, :2])) - self.collar) / 10.0)
         held = np.zeros(len(q))
         if not self.anchor_region.is_empty:
-            uv = bb.deform(self.breast, q)[self.st.k][:, :2]
+            uv = bb.deform(self.breast, q, only=self.st.k)[self.st.k][:, :2]
             beyond = shapely.distance(self.anchor_region, shapely.points(uv))
             held = np.where(beyond <= 0.0, 1.0, (1 - smooth01(beyond / ANCHOR_FADE)) * (1 - collar))
         if self.kind == "periareolar":
             held = np.maximum(held, 1 - smooth01(t / 0.45))
         return held * (1 - smooth01((t - 0.88) / 0.1))
 
-    def areola_radius(self, diameter: float) -> float:
-        """Radius (isotropic rest chart) of the circle round the nipple that the result shows `diameter` mm across."""
-        radius = AREOLA_R
-        theta = np.linspace(0, 2 * np.pi, 72, endpoint=False)
-        for _ in range(3):
-            uv = self.rest.uv(np.c_[radius * np.sin(theta), radius * np.cos(theta)])
-            ring = self.skin_final(np.c_[uv, self.st.skin_r(uv[:, 0], uv[:, 1])])
-            radius *= diameter / float(np.linalg.norm(ring[:36] - ring[36:], axis=1).mean())
-        return radius
+    def areola_rim(self, diameter: float) -> mr.Rim:
+        """The line of the rest chart that the result shows as a circle `diameter` mm across, round the nipple, seen along
+        the axis of the areola. (A circle of the chart comes out oval: the breast that droops and grows stretches the
+        skin more one way than the other, by half in G3 and G4.)"""
+        def result(iso: np.ndarray) -> np.ndarray:
+            uv = self.rest.uv(iso)
+            return self.skin_final(np.c_[uv, self.st.skin_r(uv[:, 0], uv[:, 1])])
+
+        theta = np.linspace(-np.pi, np.pi, 180, endpoint=False)
+        ray = np.c_[np.sin(theta), np.cos(theta)]
+        nipple = result(np.zeros((1, 2)))[0]
+        radius = np.full(len(theta), AREOLA_R)
+        for _ in range(20):
+            arm = result(radius[:, None] * ray) - nipple
+            axis = np.cross(arm, np.roll(arm, -1, axis=0)).sum(0)
+            axis /= np.linalg.norm(axis)
+            away = np.linalg.norm(arm - (arm @ axis)[:, None] * axis, axis=1)
+            radius *= diameter / 2 / away
+            if np.abs(away - diameter / 2).max() < 0.02:
+                break
+        return mr.Rim(theta, radius)
 
     # ---- regions of the skin, in the isotropic rest chart -------------------------------------------------------
     def regions_and_lines(self, lines: dict) -> None:
@@ -422,7 +556,8 @@ class Technique:
             f_point = (med[-1] + lat[-1]) / 2
             bottom = np.array([0.0, float(np.interp(self.st.um, self.st.us, self.st.V[:, -1]))])
             seam = np.array([[0.0, f_point[1]], bottom + [0, 0.5]])
-            tau_f = (abs(f_point[1]) - self.areola_r) / (abs(bottom[1]) - self.areola_r)
+            below = float(self.areola(np.pi))
+            tau_f = (abs(f_point[1]) - below) / (abs(bottom[1]) - below)
             self.named = {"dome": dome, "med": med, "lat": lat, "seam": seam}
             self.targets = {
                 "dome": lambda f: (-np.pi + 2 * np.pi * f, 0.0),
@@ -446,43 +581,12 @@ class Technique:
         nac = np.unique(patch.faces("nac"))
         values[nac] = 0.0
         fixed[nac] = True
-        flat = np.c_[patch.iso, np.zeros(n)]
-        self.field_values = mr.mean_value_solve(flat, patch.tri, fixed, values)
-        from scipy.spatial import cKDTree
-        tri = patch.tri
-        tree = cKDTree(patch.iso)
-        incident = [[] for _ in range(n)]
-        for f, corners in enumerate(tri):
-            for c in corners:
-                incident[c].append(f)
-
-        def field(iso: np.ndarray) -> np.ndarray:
-            iso = np.atleast_2d(iso)
-            out = np.zeros((len(iso), 2))
-            _, near = tree.query(iso, k=6)
-            for k, q in enumerate(iso):
-                best = None
-                for v in near[k]:
-                    for f in incident[v]:
-                        a, b, c = patch.iso[tri[f]]
-                        m = np.array([b - a, c - a]).T
-                        if abs(np.linalg.det(m)) < 1e-12:
-                            continue
-                        w1, w2 = np.linalg.solve(m, q - a)
-                        w = np.array([1 - w1 - w2, w1, w2])
-                        if w.min() >= -1e-6:
-                            best = w @ self.field_values[tri[f]]
-                            break
-                    if best is not None:
-                        break
-                out[k] = best if best is not None else self.field_values[near[k][0]]
-            return out
-
-        return field
+        self.field_values = mr.mean_value_solve(patch.standing, patch.tri, fixed, values)
+        return mr.interpolator(patch.iso, patch.tri, self.field_values)
 
     # ---- maps -------------------------------------------------------------------------------------------------
     def standing(self, rest_chart: np.ndarray) -> np.ndarray:
-        return self.ch.to_model(bb.deform(self.breast, rest_chart)[self.st.k])
+        return self.ch.to_model(bb.deform(self.breast, rest_chart, only=self.st.k)[self.st.k])
 
     def final(self, rest_chart: np.ndarray, role: str, buried: bool = True) -> np.ndarray:
         """Model positions (mm) in the result of rest chart points: skin that stays, pillar, pedicle. A pedicle goes with
@@ -500,8 +604,7 @@ class Technique:
         base2 = breast.base(uv2[:, 0], uv2[:, 1])
         depth2 = np.maximum(st.skin_r(uv2[:, 0], uv2[:, 1]) - base2, 0.5)
         if role == "pedicle" and buried:
-            rho = np.hypot(moved[:, 0], moved[:, 1])
-            cover = BURY * smooth01((rho - self.areola_r) / 8.0) * free
+            cover = BURY * smooth01(self.areola.beyond(moved) / 8.0) * free
             depth2 = np.maximum(depth2 - cover, 0.5)
         chart = np.c_[uv2, base2 + t * depth2]
         out = self.ch.to_model(mr.state_map(breast, chart, self.result))
@@ -737,6 +840,14 @@ def resample(points: np.ndarray, step: float) -> np.ndarray:
     return np.stack([np.interp(t, s, p[:, c]) for c in range(p.shape[1])], 1)
 
 
+def mean_width(loop: np.ndarray, count: int = 72) -> float:
+    """Mean diameter of a closed line, nearly a circle: the chords between points half its length apart."""
+    closed = np.vstack([loop, loop[:1]])
+    at = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(closed, axis=0), axis=1))]
+    even = np.column_stack([np.interp(np.linspace(0, at[-1], count, endpoint=False), at, closed[:, k]) for k in range(3)])
+    return float(np.linalg.norm(even[: count // 2] - even[count // 2:], axis=1).mean())
+
+
 def nipple_grid(st, centre: np.ndarray, radii: list[float], n: int = 48) -> np.ndarray:
     """Points of the standing skin at true distances `radii` (mm) from a chart point along n headings: (rings, n, 2)."""
     out = np.zeros((len(radii), n, 2))
@@ -832,7 +943,7 @@ def staged_skin(tech: Technique, k0: np.ndarray, final: np.ndarray, schedule: li
         ends = np.array([tech.named["med"][-1], tech.named["lat"][-1]])
         dist = np.min(np.linalg.norm(patch.iso[:, None, :] - ends[None], axis=2), axis=1)
         t_weight = (1 - smooth01(dist / T_RADIUS)) * (group != "")
-    flat = np.c_[closure.iso, np.zeros(len(verts))]
+    skin = patch.standing[verts]
     frames = []
     for _, _, f in schedule:
         if f is ZERO:
@@ -853,7 +964,7 @@ def staged_skin(tech: Technique, k0: np.ndarray, final: np.ndarray, schedule: li
         fixed = ~np.isnan(local)
         extra = np.zeros((len(verts), 3))
         extra[fixed] = (local[fixed] - p)[:, None] * disp[verts][fixed]
-        pos[verts] = k0[verts] + p * disp[verts] + mr.mean_value_solve(flat, closure.tri, fixed, extra)
+        pos[verts] = k0[verts] + p * disp[verts] + mr.mean_value_solve(skin, closure.tri, fixed, extra)
         frames.append(pos)
     return frames
 
@@ -900,7 +1011,7 @@ def clear_front(points: np.ndarray, faces: np.ndarray, disc: np.ndarray, disc_fa
 
     disc_mesh = trimesh.Trimesh(disc, disc_faces, process=False)
     centre = disc.mean(0)
-    axis = np.linalg.svd(disc - centre)[2][2]
+    axis = np.linalg.svd(disc - centre, full_matrices=False)[2][2]
     axis = axis if axis @ hint >= 0 else -axis
     face_normal = disc_mesh.face_normals * np.where(disc_mesh.face_normals @ hint < 0, -1.0, 1.0)[:, None]
     centres = disc_mesh.triangles_center
@@ -1062,8 +1173,8 @@ def neurovascular_tracks(tech: Technique, item: dict, pillar_pieces: dict, anato
         dense = resample(np.c_[rest_pts, push], 1.5)
         pts, push = dense[:, :3], dense[:, 3:]
         q = ch.to_chart(pts)
-        k0 = ch.to_model(bb.deform(breast, q)[st.k]) + push
-        standing = ch.to_chart(k0)
+        k0 = ch.to_model(bb.deform(breast, q, only=st.k)[st.k]) + push
+        standing = st.model_to_seen(k0)
         uv = standing[:, :2]
         in_pattern = shapely.contains_xy(item["pattern"], uv[:, 0], uv[:, 1])
         on_pedicle = shapely.contains_xy(item["footprint"].buffer(1.0), uv[:, 0], uv[:, 1])
@@ -1174,7 +1285,7 @@ def build(kind: str, case: str, item: dict, st, front, inverse, rest, mound_ml: 
     t_harvest = ids.index("incisao")
     graft = tech.graft
     pillar_word = "Retalho" if kind in FLAP_TECHNIQUES else "Pilar"
-    print(f"{info['label']}: pele {len(patch.iso)} vértices; aréola nova {2 * tech.areola_r:.1f} na carta; fechamento: {closure.unassigned} sem condição, {closure.flipped} triângulos invertidos (degenerados no sulco)")
+    print(f"{info['label']}: pele {tech.refined[0]} → {len(patch.iso)} vértices; aréola nova {2 * tech.areola_r:.1f} na carta; fechamento: {closure.unassigned} sem condição, {closure.flipped} triângulos invertidos (degenerados no sulco)")
     print(f"   resultado: descida {tech.result['descent']} mm, crescimento {tech.result['growth']}")
     w = Writer(nf)
     sid = lambda kind: f"mamo-step-{kind}-{key}"  # noqa: E731
@@ -1220,7 +1331,7 @@ def build(kind: str, case: str, item: dict, st, front, inverse, rest, mound_ml: 
         return [points] * nf
 
     # where a free graft waits between its harvest and the grafting: forwards, laterally and up from the breast
-    nipple_now = ch.to_model(bb.deform(breast, ch.nipple[None])[st.k])[0]
+    nipple_now = ch.to_model(bb.deform(breast, ch.nipple[None], only=st.k)[st.k])[0]
     graft_dir = radial_of(ch, nipple_now) * GRAFT_ASIDE["radial"] + np.array([-ch.s, 0.0, 0.0]) * GRAFT_ASIDE["lateral"] + np.array([0.0, GRAFT_ASIDE["up"], 0.0])
 
     def graft_like(k0, final):
@@ -1261,7 +1372,7 @@ def build(kind: str, case: str, item: dict, st, front, inverse, rest, mound_ml: 
     w.add(f"mamo_{key}_step_skin", sid("skin"), "Pele que fica", COLORS["skin"], 1.0, "skin", patch.faces("stay", "skirt"), skin)
     nac_final = tech.skin_final(patch.rest_chart)
     excised_ids = np.unique(patch.faces("excised"))
-    res_k0 = ch.to_model(item["resection"].standing)
+    res_k0 = item["resection"].model
     # where the specimen is put aside (a periareolar pattern excises no skin: the wedge alone shows the way)
     out_dir = out_direction(ch, (k0[excised_ids] if len(excised_ids) else res_k0).mean(0), st, item["resection"].volume)
     if graft:
@@ -1291,7 +1402,7 @@ def build(kind: str, case: str, item: dict, st, front, inverse, rest, mound_ml: 
     theta = np.arctan2(iso[:, 0], iso[:, 1])
     theta[0] = 0.0
     rho = np.r_[0.0, np.repeat(np.arange(1, 7) / 6, n)]
-    final_iso = np.c_[rho * tech.areola_r * np.sin(theta), rho * tech.areola_r * np.cos(theta)]
+    final_iso = tech.areola.points(theta, rho)
     uv = rest.uv(final_iso)
     disc_chart = np.c_[uv, st.skin_r(uv[:, 0], uv[:, 1]) + lift_areola]
     disc_final = tech.skin_final(disc_chart)
@@ -1312,14 +1423,14 @@ def build(kind: str, case: str, item: dict, st, front, inverse, rest, mound_ml: 
     w.add(f"mamo_{key}_step_areolotome", sid("areolotome"), "Areolótomo", COLORS["marking"], 1.0, "marking", f_, static(v_))
     for name, pos, idx in nacs:
         q = ch.to_chart(pos)
-        a = ch.to_model(bb.deform(breast, q)[st.k])
+        a = ch.to_model(bb.deform(breast, q, only=st.k)[st.k])
         w.add(f"mamo_{key}_step_{name.split('_')[-2]}", sid("nac"), "Complexo areolopapilar", COLORS["nac"], 1.0, "areola", idx, graft_like(a, tech.skin_final(q)) if graft else nac_like(q, a, tech.skin_final(q)))
 
     # ---- pieces -------------------------------------------------------------------------------------------------
     ped, res = item["pedicle"], item["resection"]
     pedicle_frames = None
     if ped.volume > 0:
-        ped_k0 = ch.to_model(ped.standing)
+        ped_k0 = ped.model
         pedicle_frames = pedicle_like(ped.rest, ped_k0)
         held = tech.anchor_of(ped.rest) >= 0.95
         if held.any():
@@ -1334,13 +1445,13 @@ def build(kind: str, case: str, item: dict, st, front, inverse, rest, mound_ml: 
     pillar_pieces = pillars(kind in FLAP_TECHNIQUES, item, front, inverse, st)
     tech.pillar_pivot = {}
     for side, piece in pillar_pieces.items():
-        k0p = ch.to_model(piece.standing)
-        finalp = tech.final(piece.rest, "pillar")
+        _, k0p, finalp, piece_faces = tech.refine_piece(piece)
         # a pillar (or flap) turns towards the middle on its base: the part of it that moves least
-        moved = np.linalg.norm(finalp - k0p, axis=1)
-        tech.pillar_pivot[side] = k0p[moved <= np.percentile(moved, 15)].mean(0)
+        own = slice(None, len(piece.standing))  # the even mesh, before it was refined
+        moved = np.linalg.norm(finalp[own] - k0p[own], axis=1)
+        tech.pillar_pivot[side] = k0p[own][moved <= np.percentile(moved, 15)].mean(0)
         pillar_frames[side] = [k0p if f["deep"] == 0 else tech.arc(k0p, finalp, f["deep"], tech.pillar_pivot[side]) for f in fr]
-        w.add(f"mamo_{key}_step_pillar_{side}", sid(f"pillar-{side}"), f"{pillar_word} {side}", COLORS[f"pillar-{side}"], 1.0, "piece", piece.faces, pillar_frames[side])
+        w.add(f"mamo_{key}_step_pillar_{side}", sid(f"pillar-{side}"), f"{pillar_word} {side}", COLORS[f"pillar-{side}"], 1.0, "piece", piece_faces, pillar_frames[side])
         volumes[side] = round(piece.volume)
 
     # ---- vessels and nerves of the breast, as the tissue they run in goes ---------------------------------------------
@@ -1362,7 +1473,7 @@ def build(kind: str, case: str, item: dict, st, front, inverse, rest, mound_ml: 
         cover_theta = np.linspace(-np.pi, np.pi, n, endpoint=False)
         cover_rho = np.r_[0.0, np.repeat(np.arange(1, 7) / 6, n)]
         cover_th = np.r_[0.0, np.tile(cover_theta, 6)]
-        c_iso = np.c_[cover_rho * tech.areola_r * np.sin(cover_th), cover_rho * tech.areola_r * np.cos(cover_th)]
+        c_iso = tech.areola.points(cover_th, cover_rho)
         c_uv = rest.uv(c_iso)
         cover_final = tech.skin_final(np.c_[c_uv, st.skin_r(c_uv[:, 0], c_uv[:, 1]) + 0.25])
         # the skin of the flaps closes over the areola like a curtain hung on the edge of the pedicle's dermis: every
@@ -1380,8 +1491,7 @@ def build(kind: str, case: str, item: dict, st, front, inverse, rest, mound_ml: 
             else:
                 frames.append(edge_at + f["areola"] * (cover_final - rim_at[angle_index]))
         w.add(f"mamo_{key}_step_cover", sid("disc"), "Pele sobre a nova aréola", COLORS["skin"], 1.0, "skin", polar_faces(6, n, centre=True), frames)
-        ring_theta = np.linspace(0, 2 * np.pi, 97)
-        ring_uv = rest.uv(np.c_[0.97 * tech.areola_r * np.sin(ring_theta), 0.97 * tech.areola_r * np.cos(ring_theta)])
+        ring_uv = rest.uv(tech.areola.points(np.linspace(-np.pi, np.pi, 97), 0.97))
         v_, f_ = tube_mesh(tech.skin_final(np.c_[ring_uv, st.skin_r(ring_uv[:, 0], ring_uv[:, 1]) + 0.7]), 0.5, 6)
         w.add(f"mamo_{key}_step_cover_ring", sid("disc-ring"), "Marcação da nova aréola", COLORS["marking"], 1.0, "marking", f_, static(v_))
         extra_points["cover"] = [round(float(x) * MM, 5) for x in frames[0][1 + 2 * n + n // 4]]
@@ -1401,7 +1511,7 @@ def build(kind: str, case: str, item: dict, st, front, inverse, rest, mound_ml: 
         bed_k0 = st.model(st.skin(np.array(bed_xs), 0.25))
         rho_b = np.r_[0.0, np.repeat(np.arange(1, rings_ + 1) / rings_, rays)]
         th_b = np.r_[0.0, np.tile(-np.pi + 2 * np.pi * t_ray, rings_)]
-        b_uv = rest.uv(np.c_[rho_b * tech.areola_r * np.sin(th_b), rho_b * tech.areola_r * np.cos(th_b)])
+        b_uv = rest.uv(tech.areola.points(th_b, rho_b))
         bed_final = tech.skin_final(np.c_[b_uv, st.skin_r(b_uv[:, 0], b_uv[:, 1]) + 0.25])
         rim_b = 1 + (rings_ - 1) * rays + np.arange(rays)
         ray_of = np.r_[0, np.tile(np.arange(rays), rings_)]
@@ -1413,8 +1523,7 @@ def build(kind: str, case: str, item: dict, st, front, inverse, rest, mound_ml: 
             # the border of the bed is the edge of the skin that stays: it follows that edge in every frame
             frames.append(blend + rho_b[:, None] * (edge_at[ray_of] - blend[rim_b][ray_of]))
         w.add(f"mamo_{key}_step_bed", sid("dermis"), "Leito do enxerto", COLORS["skin"], 1.0, "skin", sector_faces(rings_, rays), frames)
-        ring_theta = np.linspace(0, 2 * np.pi, 97)
-        ring_uv = rest.uv(np.c_[0.97 * tech.areola_r * np.sin(ring_theta), 0.97 * tech.areola_r * np.cos(ring_theta)])
+        ring_uv = rest.uv(tech.areola.points(np.linspace(-np.pi, np.pi, 97), 0.97))
         v_, f_ = tube_mesh(tech.skin_final(np.c_[ring_uv, st.skin_r(ring_uv[:, 0], ring_uv[:, 1]) + 0.7]), 0.5, 6)
         w.add(f"mamo_{key}_step_bed_ring", sid("disc-ring"), "Marcação do leito do enxerto", COLORS["marking"], 1.0, "marking", f_, static(v_))
         extra_points["bed"] = [round(float(x) * MM, 5) for x in frames[0][1 + 2 * rays + rays // 2]]
@@ -1494,7 +1603,7 @@ def build(kind: str, case: str, item: dict, st, front, inverse, rest, mound_ml: 
         extra_points[f"scar-{n_}"] = [round(float(x) * MM, 5) for x in v_[(len(v_) // 12) * 6]]
         if label == "Cicatriz vertical":
             values["verticalScarMm"] = round(float(bb.polyline_length(pts)), 1)
-    values["areolaResultMm"] = round(float(np.linalg.norm(disc_final[rim[: n // 2]] - disc_final[rim[n // 2:]], axis=1).mean()), 1)
+    values["areolaResultMm"] = round(mean_width(disc_final[rim]), 1)
     # the pedicle, its dermis, the areola beyond the areolotome, the vessels and nerves (and a graft's bed) lie behind the
     # areola in every frame: the transposition and the closure may not bring any of them over it
     w.settle(f"mamo_{key}_step_areola", {sid("pedicle"), sid("dermis"), sid("areola-ring"), sid("pillar-medial"), sid("pillar-lateral"), sid("arteries"), sid("nerves"), sid("arteries-cut"), sid("nerves-cut")}, lambda centre: radial_of(ch, centre))
@@ -1551,6 +1660,9 @@ def main() -> None:
 
 def write_case(case: str) -> None:
     suffix = bm.CASES[case]["suffix"]
+    last = Path(str(OUT_JSON).format(suffix=suffix))
+    if last.exists() and "--solve" not in sys.argv:
+        KNOWN_RESULTS.update({key: item["result"] for key, item in json.loads(last.read_text())["techniques"].items()})
     breast, st, front, inverse, state = bm.case_setup(case)
     rest = mr.Rest(st)
     # the very pieces of build_mammaplasty.py: same design (pedicle thinning, undermining) for this case
@@ -1616,8 +1728,8 @@ def out_direction(ch, centre: np.ndarray, st, specimen_ml: float = OUT_REFERENCE
 
 def scar_lines(tech: Technique) -> list[tuple[str, np.ndarray]]:
     """Suture lines of the result in the isotropic rest chart (the skin the result state then shapes)."""
-    rest, r = tech.rest, tech.areola_r
-    circle = np.c_[r * np.sin(np.linspace(0, 2 * np.pi, 120)), r * np.cos(np.linspace(0, 2 * np.pi, 120))]
+    rest, r = tech.rest, float(tech.areola(np.pi))
+    circle = tech.areola.points(np.linspace(-np.pi, np.pi, 120))
     fold_bottom = np.array([0.0, float(np.interp(tech.st.um, tech.st.us, tech.st.V[:, -1]))])
     out = [("Cicatriz periareolar", circle)]
     if tech.skin == "ring":
@@ -1648,11 +1760,11 @@ def review(tech: Technique, writer: Writer, out: Path) -> None:
     q = ch.to_chart(skin_pos)
     iso = tech.rest.iso(q[:, :2])
     inside = shapely.contains_xy(tech.patch.mesh_domain.buffer(-1.5), iso[:, 0], iso[:, 1])
-    trunk = ch.to_model(bb.deform(breast, q)[st.k])
-    trunk = other.ch.to_model(bb.deform(other, other.ch.to_chart(trunk))[st.k])
+    trunk = ch.to_model(bb.deform(breast, q, only=st.k)[st.k])
+    trunk = other.ch.to_model(bb.deform(other, other.ch.to_chart(trunk), only=st.k)[st.k])
     trunk_idx = skin_idx[~inside[skin_idx].all(1)]
     rgb = lambda h: tuple(int(h[i:i + 2], 16) / 255 for i in (1, 3, 5))  # noqa: E731
-    centre = tuple(ch.to_model(bb.deform(breast, ch.nipple[None])[st.k])[0] + np.array([10.0, 10.0, -40.0]))
+    centre = tuple(ch.to_model(bb.deform(breast, ch.nipple[None], only=st.k)[st.k])[0] + np.array([10.0, 10.0, -40.0]))
     hidden = ("measures", "areolotome", "disc-ring", "scars")
 
     def frame(k: int, solid: bool):

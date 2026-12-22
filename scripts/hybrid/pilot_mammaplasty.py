@@ -111,7 +111,29 @@ class Standing:
         return map_coordinates(self.b.RS, [(u - bb.U_RANGE[0]) / CELL, (v - bb.V_RANGE[0]) / CELL], order=1, mode="nearest")
 
     def to_state(self, q: np.ndarray) -> np.ndarray:
-        return q if self.k < 0 else bb.deform(self.b, q)[self.k]
+        return q if self.k < 0 else bb.deform(self.b, q, only=self.k)[self.k]
+
+    # ---- the standing breast seen along its own axis ---------------------------------------------
+    # The round pouch leans towards the midline with its depth (build_breast.ROUND), while the columns of the chart go out
+    # along the radii of the trunk: through the medial side of a large breast they would run almost along its skin. `seen`
+    # takes the lean away, so that a column (one u, one v) follows the breast from the wall to the skin.
+    def lean(self, v: np.ndarray, r: np.ndarray) -> np.ndarray:
+        if self.k < 0:
+            return np.zeros(len(v))
+        d = np.maximum(r - self.b.base(np.full(len(v), self.um), v), 0.0)
+        return bb.ROUND["lean"] * d * d / (d * d + bb.ROUND["leanMm"] ** 2)
+
+    def seen(self, standing: np.ndarray) -> np.ndarray:
+        return np.c_[standing[:, 0] + self.lean(standing[:, 1], standing[:, 2]), standing[:, 1:]]
+
+    def unseen(self, seen: np.ndarray) -> np.ndarray:
+        return np.c_[seen[:, 0] - self.lean(seen[:, 1], seen[:, 2]), seen[:, 1:]]
+
+    def seen_to_model(self, seen: np.ndarray) -> np.ndarray:
+        return self.b.ch.to_model(self.unseen(seen))
+
+    def model_to_seen(self, points: np.ndarray) -> np.ndarray:
+        return self.seen(self.b.ch.to_chart(points))
 
     # ---- chart <-> rest skin ---------------------------------------------------------------------
     def rest_uv(self, xs: np.ndarray) -> np.ndarray:
@@ -491,7 +513,7 @@ def figures(st: Standing, points, outline, lines, reg, pieces, out: Path) -> Non
     skin_pos, skin_idx = bb.mesh(bb.SKIN)
     skin_pos = ch.to_model(st.to_state(ch.to_chart(skin_pos)))
     if st.k >= 0:
-        skin_pos = other.ch.to_model(bb.deform(other, other.ch.to_chart(skin_pos))[st.k])
+        skin_pos = other.ch.to_model(bb.deform(other, other.ch.to_chart(skin_pos), only=st.k)[st.k])
     nac = [(ch.to_model(st.to_state(ch.to_chart(pos))), idx) for pos, idx in (bb.mesh(n) for n in bb.SIDE_MESHES[ch.side] if "nipple" in n or "areola" in n)]
     wall_names = bb.names(lambda m: m["structure"] in ("chest-wall", "costal-cartilages") and m["tissue"] in ("bone", "cartilage") and "vertebra" not in m["sourceName"].lower())
     muscle_names = bb.names(lambda m: m["structure"] == "pectoralis-major")

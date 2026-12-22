@@ -9,12 +9,14 @@ The habitus is a smooth field of outward offsets on a cylindrical chart about th
 midline, height y), like the breast chart:
   * per cell: rest skin radius R_s, subcutaneous thickness t0 (skin to the nearest muscle, bone or cartilage; T0_NOMINAL
     where the model has no wall under the skin, the abdomen), outward normal of the skin;
-  * regional weights W (abdomen, flanks, lumbar back, lateral chest roll, back at the bra line, axilla, infraclavicular,
-    shoulders), normalised around the waist, scaled per state so the waist perimeter grows by WAIST_GAIN_MM;
-  * contact: the abdomen under a hanging pouch stays CONTACT_GAP_MM behind it (the pouch rests on the abdomen).
+  * regional weights W (abdomen, flanks, lumbar back, hips and thighs, lateral chest roll, back at the bra line, axilla,
+    infraclavicular, shoulders), normalised around the waist, scaled per state so the waist perimeter grows by WAIST_GAIN_MM;
+  * contact: the abdomen under a hanging pouch stays CONTACT_GAP_MM behind it (the pouch rests on the abdomen), and the
+    trunk stays ARM_GAP_MM off the arm that hangs beside it;
+  * the arms keep their shape: the offsets vanish at the line where the skin of the arm begins (SEAM_FADE_MM).
 A point p moves by offset(theta, y) * f * (1 - M) along the normal, where f = clamp(1 - (R_s - r) / t0, 0, 1) is its
 depth fraction in the subcutaneous layer (deep fascia 0, a cutaneous nerve halfway through the fat 1/2; the skin itself
-always 1, folds and the navel included) and M the mound of either breast at rest (taper times the mound thickness,
+always 1, folds and the navel included; both fade out at the axis of the chart, over AXIS_MM) and M the mound of either breast at rest (taper times the mound thickness,
 smoothed over MASK_SIGMA_MM on the chart): inside the mounds the breast map rules.
 
 Outputs:
@@ -32,7 +34,7 @@ from pathlib import Path
 
 import numpy as np
 from scipy.ndimage import gaussian_filter, grey_dilation
-from scipy.spatial import ConvexHull
+from scipy.spatial import ConvexHull, cKDTree
 
 sys.path.insert(0, str(Path(__file__).parent))
 import build_breast as bb  # noqa: E402
@@ -45,19 +47,26 @@ OUT_VECTORS = Path(__file__).parent / "habitus-test-vectors.json"
 
 # waist gain (mm of circumference) per breast state; the others keep the model's trunk (decision of 2026-11-17)
 WAIST_GAIN_MM = {"ptose-3": 30.0, "g3": 100.0, "g4": 180.0}
-WAIST_Y_MM = -240.0  # the model's narrowest section (iliac crest level), below every pouch
+WAIST_Y_MM = -240.0  # just above the iliac crests, below every pouch
 THETA_STEP = 3.0  # degrees
-Y_RANGE = (-340.0, 250.0)
+Y_RANGE = (-510.0, 250.0)  # from the cut of the thighs to that of the neck
 Y_STEP = 5.0
 T0_NOMINAL_MM = 25.0  # abdominal subcutaneous fat at the umbilicus, CT of 545 women (Kim et al. 2012)
 T0_MAX_MM = 80.0  # thicker than this, there is no wall under the skin in the model
 SMOOTH_MM = 25.0
 NORMAL_SIGMA_MM = 20.0
+SIDEWAYS_MAX = 0.35  # the offsets lean sideways from the radius by this much at most (tangent): the two sides of the natal cleft and of the groin would cross
 CONTACT_GAP_MM = 1.0
+ARM_GAP_MM = 2.0
+SEAM_FADE_MM = (4.0, 40.0)  # distance from the line of the arms over which the offsets come in
 UNIT = 0.05  # mm per step of the shipped values
 MOUND = {"fromMm": 2.0, "toMm": 10.0}  # rest mound thickness over which the breast takes over from the habitus
 MASK_SIGMA_MM = 15.0  # the hand-over from the breast map to the habitus is spread over a few cm (no step at the border)
 OUTSIDE_MM = (5.0, 15.0)  # points this far outside the trunk skin (the arm beyond the cut) fade out of the habitus
+AXIS_MM = 60.0  # the offsets come in over this distance from the trunk axis, where theta has no direction (the skin crosses it at the perineum)
+
+
+ARM_SKINS = bb.names(lambda m: m["structure"] == "arm-skin" and "axilla" not in m["name"])
 
 
 def smootherstep(t):
@@ -147,6 +156,10 @@ def weights(g: Grid) -> np.ndarray:
         - 0.15 * smootherstep((y - 150.0) / 40.0)  # shoulders and neck: 0.10
     )
     w = abdomen * ring + (1 - abdomen) * thorax
+    # hips, buttocks and the root of the thighs, below the iliac crests; the groin and the cleft keep their shape
+    hips = np.interp(th, [0, 30, 60, 90, 135, 165, 180], [0.35, 0.55, 0.75, 0.95, 0.90, 0.55, 0.25])
+    below = 1 - smootherstep((y + 420.0) / 120.0)
+    w = (1 - below) * w + below * hips
     w = smooth(w, SMOOTH_MM)
     waist = int(np.argmin(np.abs(g.ys - WAIST_Y_MM)))
     return w / w[:, waist].mean()
@@ -190,7 +203,7 @@ class Habitus:
         t0 = g.sample(self.t0, q[:, 0], q[:, 1])
         # depth fraction in the subcutaneous layer; nothing outside the trunk skin moves (the arm beyond the cut)
         depth = np.ones(len(pts)) if skin else np.clip(1 - (rs - q[:, 2]) / np.maximum(t0, 1.0), 0, 1) * (1 - smootherstep((q[:, 2] - rs - OUTSIDE_MM[0]) / (OUTSIDE_MM[1] - OUTSIDE_MM[0])))
-        f = depth * (1 - np.clip(g.sample(self.mask, q[:, 0], q[:, 1]), 0, 1))
+        f = depth * smootherstep(q[:, 2] / AXIS_MM) * (1 - np.clip(g.sample(self.mask, q[:, 0], q[:, 1]), 0, 1))
         n = np.stack([g.sample(self.normal[..., c], q[:, 0], q[:, 1]) for c in range(3)], 1)
         n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
         out = []
@@ -200,6 +213,17 @@ class Habitus:
             else:
                 out.append((g.sample(offset, q[:, 0], q[:, 1]) * f)[:, None] * n)
         return out
+
+
+def arm_seam() -> np.ndarray:
+    """Points of the line where the skin of the arms begins."""
+    points = []
+    for name in ARM_SKINS:
+        pos, idx = bb.mesh(name)
+        _, first, count = np.unique(np.sort(np.vstack([idx[:, [0, 1]], idx[:, [1, 2]], idx[:, [2, 0]]]), 1), axis=0, return_index=True, return_counts=True)
+        edges = np.vstack([idx[:, [0, 1]], idx[:, [1, 2]], idx[:, [2, 0]]])[first[count == 1]]
+        points.append(pos[np.unique(edges)])
+    return np.vstack(points)
 
 
 def perimeter(points: np.ndarray, y: float) -> float:
@@ -241,10 +265,15 @@ def build() -> tuple[Habitus, dict]:
     normal = np.cross(d_y, d_theta)
     normal /= np.linalg.norm(normal, axis=-1, keepdims=True)
     normal *= np.sign(np.einsum("...k,...k->...", normal, e_r))[..., None]
-    # no offsets where the trunk has no skin (the arm openings): what lies there (the arm and its vessels and nerves
-    # beyond the cut) does not move, and the arm poses keep their own
-    cover = smooth(has_skin.astype(float), 8.0)
-    w = weights(g) * smootherstep((cover - 0.2) / 0.6)
+    radial, sideways = np.einsum("...k,...k->...", normal, e_r), np.einsum("...k,...k->...", normal, e_t)
+    held = radial * SIDEWAYS_MAX * np.tanh(sideways / np.maximum(radial, 1e-6) / SIDEWAYS_MAX)
+    normal += (smooth(held, SMOOTH_MM) - sideways)[..., None] * e_t
+    normal /= np.linalg.norm(normal, axis=-1, keepdims=True)
+    # no offsets at the line of the arms nor where the trunk has no skin: the arm with its vessels and nerves does not
+    # move, and the arm poses keep their own
+    here = np.stack([g.xc + rs * np.sin(np.radians(g.thetas))[:, None], np.broadcast_to(g.ys[None, :], rs.shape), g.zc + rs * np.cos(np.radians(g.thetas))[:, None]], -1)
+    from_arm = cKDTree(arm_seam()).query(here.reshape(-1, 3))[0].reshape(rs.shape)
+    w = weights(g) * smootherstep((from_arm - SEAM_FADE_MM[0]) / (SEAM_FADE_MM[1] - SEAM_FADE_MM[0])) * np.where(has_skin | (from_arm > 60.0), 1.0, 0.0)
     habitus = Habitus(g, rs, t0, normal, mound_mask(g, rs), [None] * len(bb.STATES))
     report = {"waistYmm": WAIST_Y_MM, "states": {}}
     # skin in every state with the breast maps (for the perimeters and the contact)
@@ -253,6 +282,10 @@ def build() -> tuple[Habitus, dict]:
         for k, moved in enumerate(bb.deform(breast, breast.ch.to_chart(skin_pos))):
             carried[k] += breast.ch.to_model(moved) - skin_pos
     rest_waist = perimeter(skin_pos, WAIST_Y_MM)
+    # the arm beside the trunk: the inner face of the skin of the arm, seen from the axis
+    arm = g.radius(np.vstack([bb.sample_surface(*bb.mesh(name), 1.5) for name in ARM_SKINS]), outer=False)
+    arm = np.where(np.isfinite(arm) & (arm > rs) & (from_arm > SEAM_FADE_MM[0]), arm, np.inf)
+    arm = -grey_dilation(-arm, size=(3, 3)) - rs - ARM_GAP_MM
     for k, state in enumerate(bb.STATES):
         gain = WAIST_GAIN_MM.get(state["id"])
         if not gain:
@@ -266,7 +299,8 @@ def build() -> tuple[Habitus, dict]:
         back = np.full((g.nt, g.ny), np.inf)
         np.minimum.at(back, (it[ok], iy[ok]), q[ok, 2])
         back = -grey_dilation(np.where(np.isfinite(back), -back, -np.inf), size=(3, 3))  # close the gaps between samples
-        room = np.where(np.isfinite(back) & (back > rs), back - rs - CONTACT_GAP_MM, np.inf)
+        pouch_room = np.where(np.isfinite(back) & (back > rs), back - rs - CONTACT_GAP_MM, np.inf)
+        room = np.minimum(pouch_room, arm)
         scale = gain / (2 * np.pi)
         for _ in range(4):
             offset = w * scale
@@ -288,7 +322,9 @@ def build() -> tuple[Habitus, dict]:
             "lateralRollMm": round(float(g.sample(offset, np.array([90.0]), np.array([-40.0]))[0]), 1),
             "braLineMm": round(float(g.sample(offset, np.array([160.0]), np.array([-60.0]))[0]), 1),
             "infraclavicularMm": round(float(g.sample(offset, np.array([25.0]), np.array([110.0]))[0]), 1),
-            "contactCells": int(np.isfinite(room).sum()),
+            "contactCells": int(np.isfinite(pouch_room).sum()),
+            "armCells": int((np.isfinite(arm) & (arm < w * scale)).sum()),
+            "hipMm": round(float(g.sample(offset, np.array([90.0]), np.array([-420.0]))[0]), 1),
         }
     report["restWaistMm"] = round(rest_waist, 1)
     report["skinCellsPct"] = round(float(has_skin.mean() * 100), 1)
@@ -352,7 +388,7 @@ def main() -> None:
         "unit": UNIT,
         "bin": "models/hybrid/habitus.bin", "byteLength": offset,
         "radiusOffset": radius_offset, "thicknessOffset": thickness_offset, "normalOffset": normal_offset, "maskOffset": mask_offset,
-        "mound": MOUND, "maskSigmaMm": MASK_SIGMA_MM, "outsideMm": list(OUTSIDE_MM),
+        "mound": MOUND, "maskSigmaMm": MASK_SIGMA_MM, "outsideMm": list(OUTSIDE_MM), "axisMm": AXIS_MM,
         "states": states,
         "report": report,
     }
@@ -371,7 +407,7 @@ def main() -> None:
     OUT_VECTORS.write_text(json.dumps(vectors, separators=(",", ":")) + "\n")
     print(f"cintura em repouso (y = {WAIST_Y_MM:.0f} mm): {report['restWaistMm']:.0f} mm")
     for sid, entry in report["states"].items():
-        print(f"   {sid:8s} cintura +{entry['waistGainMm']:.0f} mm (em y = -180: +{entry['gainAtMinus180Mm']:.0f}); abdome {entry['abdomenMm']} mm, flanco {entry['flankMm']}, rolo lateral {entry['lateralRollMm']}, linha do sutiã {entry['braLineMm']}, infraclavicular {entry['infraclavicularMm']}; máx {entry['maxOffsetMm']} mm; células de contato {entry['contactCells']}")
+        print(f"   {sid:8s} cintura +{entry['waistGainMm']:.0f} mm (em y = -180: +{entry['gainAtMinus180Mm']:.0f}); abdome {entry['abdomenMm']} mm, flanco {entry['flankMm']}, rolo lateral {entry['lateralRollMm']}, linha do sutiã {entry['braLineMm']}, infraclavicular {entry['infraclavicularMm']}; máx {entry['maxOffsetMm']} mm; quadril {entry['hipMm']} mm; células de contato {entry['contactCells']}, limitadas pelo braço {entry['armCells']}")
     print(f"wrote {OUT_JSON.relative_to(ROOT)}, {OUT_BIN.relative_to(ROOT)} ({offset / 1e3:.0f} kB) and {OUT_VECTORS.relative_to(ROOT)}")
 
 

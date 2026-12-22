@@ -234,7 +234,7 @@ export function StudyPanel({ study, onStudy, onSkeleton, rulerPoints, rulerMm, o
             .join(" · ")}
         </p>
         <p className="flex items-start gap-1.5">
-          <Waypoints size={13} className="mt-0.5 shrink-0" /> Limites: esqueleto e músculos de um homem (BodyParts3D) com pele e mama de uma mulher (Visible Human); úmero e clavícula têm malha de baixa resolução, que suaviza cristas e tubérculos.
+          <Waypoints size={13} className="mt-0.5 shrink-0" /> Limites: o esqueleto e os músculos são de um homem (BodyParts3D), deformados para o corpo da mulher de quem vêm a pele e a mama (Visible Human); úmero e clavícula têm malha de baixa resolução, que suaviza cristas e tubérculos.
         </p>
       </section>
     </div>

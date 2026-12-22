@@ -11,6 +11,7 @@
  *  - fat: lobules (cellular noise) with paler septa; gland: fine mottling.
  */
 import * as THREE from "three";
+import { openBorder } from "@/lib/meshTopology";
 
 export type SurfaceLook = "skin" | "skin-lite" | "areola" | "fat" | "gland";
 
@@ -120,9 +121,10 @@ function vertexPart(shader: THREE.WebGLProgramParametersWithUniforms) {
 /**
  * Per-vertex attributes the looks read: `restMm`, the rest position in model mm (the pattern stays on the tissue
  * whatever the morph targets, the view rotation or a manipulation do), and, for the trunk skin, `rim`, 1 on the cut
- * borders. `toModel`: mesh-local to model space; `unitsPerMm`: model units per mm. Kept when already there.
+ * borders at the heights (mm) `rimAt` accepts: the neck and the thighs, not the line where the arms join. `toModel`:
+ * mesh-local to model space; `unitsPerMm`: model units per mm. Kept when already there.
  */
-export function restAttributes(geometry: THREE.BufferGeometry, toModel: THREE.Matrix4, unitsPerMm: number, withRim: boolean) {
+export function restAttributes(geometry: THREE.BufferGeometry, toModel: THREE.Matrix4, unitsPerMm: number, rimAt: ((yMm: number) => boolean) | null) {
   const position = geometry.attributes.position;
   if (!geometry.attributes.restMm) {
     const out = new Float32Array(position.count * 3);
@@ -130,24 +132,11 @@ export function restAttributes(geometry: THREE.BufferGeometry, toModel: THREE.Ma
     for (let i = 0; i < position.count; i++) v.fromBufferAttribute(position, i).applyMatrix4(toModel).divideScalar(unitsPerMm).toArray(out, i * 3);
     geometry.setAttribute("restMm", new THREE.BufferAttribute(out, 3));
   }
-  if (withRim && !geometry.attributes.rim && geometry.index) {
-    // vertices of the edges with one triangle: the inner edge of the rim strip of the cut skin
-    const index = geometry.index.array;
-    const count = position.count;
-    const edges = new Map<number, number>();
-    for (let f = 0; f < index.length; f += 3) {
-      for (let k = 0; k < 3; k++) {
-        const a = index[f + k], b = index[f + ((k + 1) % 3)];
-        const key = a < b ? a * count + b : b * count + a;
-        edges.set(key, (edges.get(key) ?? 0) + 1);
-      }
-    }
-    const rim = new Float32Array(count);
-    edges.forEach((n, key) => {
-      if (n !== 1) return;
-      rim[Math.floor(key / count)] = 1;
-      rim[key % count] = 1;
-    });
+  if (rimAt && !geometry.attributes.rim && geometry.index) {
+    const border = openBorder(geometry.index.array, position.count);
+    const rest = geometry.attributes.restMm;
+    const rim = new Float32Array(position.count);
+    for (let i = 0; i < rim.length; i++) if (border[i] && rimAt(rest.getY(i))) rim[i] = 1;
     geometry.setAttribute("rim", new THREE.BufferAttribute(rim, 1));
   }
 }

@@ -3,10 +3,11 @@
 
   * waist perimeter (convex hull of the section, as a tape) at rest and in every state, skin with breast maps and habitus;
   * contact: the hanging pouch against the abdomen widened by the habitus (no skin may pass through the other);
+  * faces of the trunk skin the habitus turns over (the two sides of a cleft going through each other): none;
   * vessels, nerves, nodes and fasciae: how far the habitus moves them (by their depth in the subcutaneous layer) and
     that none ends up outside the skin.
-Writes assets/build/checks/habitus.json; exits 1 when the waist misses its target by more than WAIST_TOLERANCE_MM or the
-pouch passes through the abdomen, unless --report.
+Writes assets/build/checks/habitus.json; exits 1 when the waist misses its target by more than WAIST_TOLERANCE_MM or a
+face turns over, unless --report.
 Usage: python3 scripts/hybrid/build_habitus.py && python3 scripts/hybrid/check_habitus.py
 """
 from __future__ import annotations
@@ -39,14 +40,19 @@ def perimeter(points: np.ndarray, y: float) -> float:
 def main() -> None:
     habitus = bh.load()
     breasts = bh.breasts()
-    skin, _ = bb.mesh(bb.SKIN)
+    skin, faces = bb.mesh(bb.SKIN)
+
+    def facets(p: np.ndarray) -> np.ndarray:
+        return np.cross(p[faces[:, 1]] - p[faces[:, 0]], p[faces[:, 2]] - p[faces[:, 0]])
+
+    upright = facets(skin)
     states = [s["id"] for s in bb.STATES]
     carried = [skin.copy() for _ in states]
     for breast in breasts.values():
         for k, moved in enumerate(bb.deform(breast, breast.ch.to_chart(skin))):
             carried[k] += breast.ch.to_model(moved) - skin
     offsets = habitus.displacements(skin, skin=True)
-    report: dict = {"perimeters": {}, "contact": {}, "structures": {}}
+    report: dict = {"perimeters": {}, "contact": {}, "turnedFaces": {}, "structures": {}}
     failures = []
     rest = {y: perimeter(skin, y) for y in SECTIONS_MM}
     report["perimeters"]["rest"] = {f"{y:.0f}": round(p, 1) for y, p in rest.items()}
@@ -58,6 +64,10 @@ def main() -> None:
         gain = perimeter(final, bh.WAIST_Y_MM) - perimeter(carried[k], bh.WAIST_Y_MM)
         if abs(gain - target) > WAIST_TOLERANCE_MM:
             failures.append(f"{sid}: cintura +{gain:.0f} mm, alvo +{target:.0f}")
+        turned = int((np.einsum("ij,ij->i", facets(skin + offsets[k]), upright) < 0).sum())
+        report["turnedFaces"][sid] = turned
+        if turned:
+            failures.append(f"{sid}: {turned} faces da pele viradas pelo hábito")
         # contact: pouch skin (moved by the maps below the rest folds) against the abdomen with the habitus
         shift = np.linalg.norm(carried[k] - skin, axis=1)
         pouch = carried[k][(shift > 5.0) & (carried[k][:, 1] < -64.0)]
@@ -83,7 +93,7 @@ def main() -> None:
     OUT.write_text(json.dumps(report, indent=1, ensure_ascii=False) + "\n")
     print("perímetro em repouso (mm):", report["perimeters"]["rest"])
     for sid in states:
-        print(f"   {sid:8s} ganho (mm) por altura: {report['perimeters'][sid]}; contato: {report['contact'].get(sid)}")
+        print(f"   {sid:8s} ganho (mm) por altura: {report['perimeters'][sid]}; contato: {report['contact'].get(sid)}; faces viradas: {report['turnedFaces'][sid]}")
     print("vasos, nervos, linfonodos e fáscias movidos pelo hábito em", states[-1])
     for name, row in sorted(report["structures"].items(), key=lambda kv: -kv[1]["maxMm"])[:14]:
         print(f"   {name[:56]:56s} até {row['maxMm']:5.1f} mm (mediana {row['medianMovedMm']:4.1f}); vértices fora da pele: {row['outsideSkin']}")

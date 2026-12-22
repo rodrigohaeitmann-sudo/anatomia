@@ -18,6 +18,8 @@ export type Tissue =
   | "vein"
   | "nerve"
   | "lymph-node"
+  /** flat face that closes the skin where the scanned body ends or an arm is not shown (src/lib/skinParts.ts) */
+  | "closure"
   /** pen line of a pre-operative marking (surgical plan) */
   | "marking"
   /** pedicle or resection of a surgical plan */
@@ -36,7 +38,7 @@ export type ModelStructureConfig = {
   schematic: boolean;
   /** marking or piece of a surgical plan (src/data/mammaplasty.json) */
   plan: boolean;
-  /** false for the meshes of the step-by-step sequences, which only their views show */
+  /** false for the meshes of the step-by-step sequences, which only their views show, and for the closures of the skin */
   listed: boolean;
 };
 
@@ -52,6 +54,11 @@ export type ModelMeshRecord = {
   /** own colour and opacity (schematic sheets); default: those of the tissue */
   color?: string;
   opacity?: number;
+  /** side in the source (shown reflected); `mirrored`: the mirror image of the mesh of the other side */
+  side?: "left" | "right";
+  mirrored?: boolean;
+  /** what was redrawn in this mesh and why, when it is not the source as it came (Portuguese, shown in the card) */
+  derived?: string;
 };
 
 type ManifestStructure = { label: string; group: string; visible: boolean; labelAnchor: [number, number, number]; meshNames: string[] };
@@ -95,6 +102,7 @@ export const tissueColors: Record<Tissue, string> = {
   vein: "#2a5bb8",
   nerve: "#f5d547",
   "lymph-node": "#7cc26b",
+  closure: "#c99a88",
   marking: "#2536a8",
   piece: "#3fae6b",
 };
@@ -117,6 +125,8 @@ export const planSource = plans[0].source;
 export const modelMeshes = [...hybridTorsoManifest.meshes, ...breastAnatomy.meshes, ...plans.flatMap((file) => file.meshes), ...steps.flatMap((file) => file.meshes)] as ModelMeshRecord[];
 /** structures of the step-by-step sequences: shown by their views, not listed with the anatomy */
 const stepStructures = new Set(steps.flatMap((file) => Object.keys(file.structures)));
+/** shown on their own when the skin needs them (src/lib/skinParts.ts), never chosen from a list */
+const automaticStructures = new Set(["skin-closures"]);
 export const modelLandmarks = hybridTorsoManifest.landmarks as unknown as ModelLandmarks;
 export const hybridTorsoModel = hybridTorsoManifest;
 
@@ -146,10 +156,8 @@ export const modelStructures: ModelStructureConfig[] = Object.entries(manifestSt
   sources: [...new Set(structure.meshNames.map((name) => meshByName.get(name)?.source).filter((source): source is string => Boolean(source)))],
   schematic: structure.meshNames.every((name) => meshByName.get(name)?.source === schematicSource),
   plan: structure.meshNames.every((name) => meshByName.get(name)?.source === planSource),
-  listed: !stepStructures.has(id),
+  listed: !stepStructures.has(id) && !automaticStructures.has(id),
 }));
 
 export const structureGroups = [...new Set(modelStructures.map((structure) => structure.group))];
 
-/** Structures cut by a step's clipping plane (superficial layers opened like a dissection window). */
-export const superficialStructures = new Set(["skin", "pectoral-fascia", "thoracolumbar-fascia", "deltoid-fascia"]);

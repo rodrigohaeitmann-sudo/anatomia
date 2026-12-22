@@ -1,12 +1,13 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { Html, Line } from "@react-three/drei";
 import * as THREE from "three";
 import type { AnchoredPoint, PackView } from "@/data/packs";
 import type { SurgicalSpace } from "@/data/surgicalSpaces";
 import type { AnnotationEntry, LabelMode } from "@/lib/annotations";
 import type { Landmark } from "@/lib/modelConfig";
+import { usePinState, type PinStore } from "@/lib/pinStore";
 import { mm, resolvePoint, structureById, v3, type Snapper } from "./shared";
 
 // Overlays anchored to real anatomy: annotation pins/labels and zone polygons whose vertices are
@@ -41,21 +42,43 @@ function Annotation({ position, entry, stack, annotations }: { position: Landmar
   );
 }
 
-function GuideLine({ points, color = "#a855f7", dashed = false, width = 3 }: { points: Landmark[]; color?: string; dashed?: boolean; width?: number }) {
-  return <Line points={points} color={color} lineWidth={width} dashed={dashed} dashSize={0.04} gapSize={0.025} depthTest={false} transparent opacity={0.95} renderOrder={10} />;
+/** The guides are drawn over the model: pale where their point is behind another structure, absent on the other side of the body. */
+const PALE = 0.35;
+
+function GuideLine({ points, color = "#a855f7", dashed = false, width = 3, pale = false }: { points: Landmark[]; color?: string; dashed?: boolean; width?: number; pale?: boolean }) {
+  return <Line points={points} color={color} lineWidth={width} dashed={dashed} dashSize={0.04} gapSize={0.025} depthTest={false} transparent opacity={pale ? PALE : 0.95} renderOrder={10} />;
 }
 
-export function Marker({ position, color = "#221C20" }: { position: Landmark; color?: string }) {
+export function Marker({ position, color = "#221C20", pale = false }: { position: Landmark; color?: string; pale?: boolean }) {
   return (
     <mesh position={position} renderOrder={11}>
       <sphereGeometry args={[4 * mm, 16, 12]} />
-      <meshBasicMaterial color={color} depthTest={false} />
+      <meshBasicMaterial color={color} depthTest={false} transparent={pale} opacity={pale ? PALE : 1} />
     </mesh>
   );
 }
 
+/** What covers a point the pins do not have (title of a zone): measured with them. */
+export function useProbe(store: PinStore | null, key: string, point: Landmark) {
+  const [x, y, z] = point;
+  useEffect(() => store?.addProbe(key, [x, y, z]), [store, key, x, y, z]);
+  return usePinState(store, key);
+}
+
+function SpaceWall({ index, centre, nearest, entry, annotations, store }: { index: number; centre: Landmark; nearest: Landmark; entry: AnnotationEntry; annotations: AnnotationProps; store: PinStore }) {
+  const state = usePinState(store, `wall:${index}`);
+  if (state === "far") return null;
+  return (
+    <group>
+      <GuideLine points={[centre, nearest]} color={entry.color} width={2} dashed pale={state === "covered"} />
+      <Marker position={nearest} color={entry.color} pale={state === "covered"} />
+      <Annotation position={nearest} entry={entry} stack={index} annotations={annotations} />
+    </group>
+  );
+}
+
 /** Marks each wall of the active surgical space at the wall structure's point nearest the space centre. */
-export function SpaceOverlay({ space, snap, annotations }: { space: SurgicalSpace; snap: Snapper | null; annotations: AnnotationProps }) {
+export function SpaceOverlay({ space, snap, annotations, store }: { space: SurgicalSpace; snap: Snapper | null; annotations: AnnotationProps; store: PinStore }) {
   const centre = resolvePoint(space.centre);
   if (!centre) return null;
   return (
@@ -65,13 +88,7 @@ export function SpaceOverlay({ space, snap, annotations }: { space: SurgicalSpac
         const entry = annotations.entries.get(`wall:${index}`);
         const nearest = wallPoint(wall.structures, centre, snap);
         if (!nearest || !entry) return null;
-        return (
-          <group key={wall.label}>
-            <GuideLine points={[centre, nearest]} color={entry.color} width={2} dashed />
-            <Marker position={nearest} color={entry.color} />
-            <Annotation position={nearest} entry={entry} stack={index} annotations={annotations} />
-          </group>
-        );
+        return <SpaceWall key={wall.label} index={index} centre={centre} nearest={nearest} entry={entry} annotations={annotations} store={store} />;
       })}
     </group>
   );
@@ -130,7 +147,7 @@ function resolveAnchored(point: AnchoredPoint, snap: Snapper | null): Landmark |
   return [base[0] + offset[0] * mm, base[1] + offset[1] * mm, base[2] + offset[2] * mm];
 }
 
-function ZonePolygon({ corners, color, label, zoneIndex, edgeCount, annotations }: { corners: Landmark[]; color: string; label: string; zoneIndex: number; edgeCount: number; annotations: AnnotationProps }) {
+function ZonePolygon({ corners, color, label, zoneIndex, edgeCount, annotations, store }: { corners: Landmark[]; color: string; label: string; zoneIndex: number; edgeCount: number; annotations: AnnotationProps; store: PinStore }) {
   const geometry = useMemo(() => {
     const g = new THREE.BufferGeometry();
     const flat: number[] = [];
@@ -139,14 +156,18 @@ function ZonePolygon({ corners, color, label, zoneIndex, edgeCount, annotations 
     return g;
   }, [corners]);
   const centre = corners.reduce((acc, c) => [acc[0] + c[0] / corners.length, acc[1] + c[1] / corners.length, acc[2] + c[2] / corners.length], [0, 0, 0] as Landmark);
+  // the zone is seen when one of its corners or its middle is
+  const states = [useProbe(store, `zone:${zoneIndex}:centre`, centre), useProbe(store, `zone:${zoneIndex}:first`, corners[0]), useProbe(store, `zone:${zoneIndex}:last`, corners[corners.length - 1])];
+  if (states.every((state) => state === "far")) return null;
+  const pale = states.every((state) => state !== "front");
   return (
     <group>
       <mesh geometry={geometry} renderOrder={12}>
-        <meshBasicMaterial color={color} transparent opacity={0.22} side={THREE.DoubleSide} depthTest={false} depthWrite={false} />
+        <meshBasicMaterial color={color} transparent opacity={pale ? 0.08 : 0.22} side={THREE.DoubleSide} depthTest={false} depthWrite={false} />
       </mesh>
-      <GuideLine points={[...corners, corners[0]]} color={color} width={4} />
-      {corners.map((corner, index) => <Marker key={index} position={corner} color={color} />)}
-      {annotations.mode !== "hidden" && <GuideLabel position={centre}>{label}</GuideLabel>}
+      <GuideLine points={[...corners, corners[0]]} color={color} width={4} pale={pale} />
+      {corners.map((corner, index) => <Marker key={index} position={corner} color={color} pale={pale} />)}
+      {annotations.mode !== "hidden" && !pale && <GuideLabel position={centre}>{label}</GuideLabel>}
       {Array.from({ length: edgeCount }, (_, index) => {
         const entry = annotations.entries.get(`zone:${zoneIndex}:${index}`);
         const a = corners[index];
@@ -158,25 +179,23 @@ function ZonePolygon({ corners, color, label, zoneIndex, edgeCount, annotations 
   );
 }
 
-/** Labels and zones of the active pack view. */
-export function PackOverlay({ view, snap, annotations }: { view: PackView; snap: Snapper | null; annotations: AnnotationProps }) {
+/** Labels and zones of the active pack view (the pins draw the dots of the labels themselves). */
+export function PackOverlay({ view, snap, annotations, store }: { view: PackView; snap: Snapper | null; annotations: AnnotationProps; store: PinStore }) {
+  const zones = useMemo(
+    () => (view.zones ?? []).map((zone) => ({ zone, corners: zone.corners.map((corner) => resolveAnchored(corner, snap)).filter((c): c is Landmark => Boolean(c)) })),
+    [view.zones, snap],
+  );
   return (
     <group>
-      {view.zones?.map((zone, zoneIndex) => {
-        const corners = zone.corners.map((corner) => resolveAnchored(corner, snap)).filter((c): c is Landmark => Boolean(c));
-        return corners.length >= 3 ? <ZonePolygon key={zone.label} corners={corners} color={zone.color} label={zone.label} zoneIndex={zoneIndex} edgeCount={zone.edgeLabels?.length ?? 0} annotations={annotations} /> : null;
-      })}
-      {view.labels?.map((label, index) => {
-        const position = resolveAnchored(label, snap);
-        const entry = annotations.entries.get(`label:${index}`);
-        if (!position || !entry) return null;
-        return (
-          <group key={entry.key}>
-            {annotations.mode !== "hidden" && <Marker position={position} color="#221C20" />}
-            <Annotation position={position} entry={entry} stack={index % 3} annotations={annotations} />
-          </group>
-        );
-      })}
+      {zones.map(({ zone, corners }, zoneIndex) =>
+        corners.length >= 3 ? <ZonePolygon key={zone.label} corners={corners} color={zone.color} label={zone.label} zoneIndex={zoneIndex} edgeCount={zone.edgeLabels?.length ?? 0} annotations={annotations} store={store} /> : null,
+      )}
+      {annotations.mode === "names" &&
+        view.labels?.map((label, index) => {
+          const position = resolveAnchored(label, snap);
+          const entry = annotations.entries.get(`label:${index}`);
+          return position && entry ? <Annotation key={entry.key} position={position} entry={entry} stack={index % 3} annotations={annotations} /> : null;
+        })}
     </group>
   );
 }

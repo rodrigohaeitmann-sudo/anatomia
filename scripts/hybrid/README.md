@@ -6,19 +6,23 @@ Nenhuma estrutura anatômica é modelada à mão: vasos, nervos, músculos, osso
 
 | Camada | Fonte | Malhas | Triângulos |
 |---|---|---:|---:|
-| Pele do tronco, mamas (gordura, lobos, ductos, seios lactíferos, ligamentos de Cooper, mamilo, aréola, tubérculos) | HRA / NIH – Visible Human Female v1.3 | 17 | 660 mil |
-| Parede torácica, músculos, **todos os vasos e nervos nomeados** da axila, parede torácica, dorso e braço proximal | BodyParts3D 4.3 (DBCLS) | 191 | 1,10 milhão |
-| Grande dorsal (ausente no 4.x) | BodyParts3D 3.0 (DBCLS), FMA13359 | 1 | 227 mil |
-| Linfonodos axilares e paraesternais, fáscias peitoral/clavipeitoral/toracolombar/deltoidea, nervo peitoral lateral | Z-Anatomy | 14 | 21 mil |
+| Pele (tronco e braços), mamas (gordura, lobos, ductos, seios lactíferos, ligamentos de Cooper, mamilo, aréola, tubérculos) | HRA / NIH – Visible Human Female v1.3 | 26 | 760 mil |
+| Esqueleto, músculos, **todos os vasos e nervos nomeados** da axila, das paredes do tórax e do abdome, do dorso e do braço | BodyParts3D 4.3 (DBCLS) | 310 | 1,18 milhão |
+| Grande dorsal (ausente no 4.x), dos dois lados | BodyParts3D 3.0 (DBCLS), FMA13359 | 2 | 79 mil |
+| Linfonodos axilares e paraesternais, fáscias, músculos do pescoço e da parede abdominal, rádio e ulna, C6 e cóccix, nervos intercostais, supraescapular, axilar e peitoral lateral | Z-Anatomy | 77 | 260 mil |
+
+São 415 malhas em 66 estruturas. A anatomia profunda completa é a do lado operado; a do outro lado é o espelho dela, com menos triângulos, em estruturas próprias (`contralateral-*`).
 
 ## Como as referências anatômicas são preservadas
 
-1. **BodyParts3D fica intacto.** As malhas 4.3 e 3.0 estão no mesmo referencial nativo (mm, mesmo indivíduo). Elas não são escaladas, deformadas nem remodeladas. As relações entre vasos, nervos, músculos e ossos são as da fonte.
-2. **Z-Anatomy entra com uma única transformação de similaridade.** Ela é estimada por ICP sobre o serrátil anterior e o grande dorsal, presentes nas duas fontes. Erro: RMS de 2,0 mm, p95 de 4,4 mm.
-3. **A pele e as mamas do HRA entram com uma única transformação rígida, em escala real.** Ela vem do ICP pele-a-pele no tronco. Resultado: 99,94% dos pontos da anatomia profunda ficam dentro da pele feminina.
-4. **Única alteração de forma: a base posterior da mama.** Ela é comprimida em profundidade, coluna a coluna, para repousar anteriormente à parede torácica (espaço retromamário de 2 mm). A superfície anterior, o mamilo e a aréola ficam fixos. Lobos e ductos seguem o mesmo mapeamento monotônico, sem dobras. A magnitude fica registrada em `registration.breastConformation` no manifesto: avanço máximo de 25 mm e razão mínima de profundidade de 0,36.
-5. **Lado operatório.** O BodyParts3D 4.3 só tem os ramos do plexo braquial (toracodorsal, torácico longo, peitorais, intercostobraquial) no lado **esquerdo**. Por isso o modelo é montado com o lado esquerdo da fonte, e o conjunto inteiro é refletido como um corpo único para ser apresentado como **direito**, como no roteiro cirúrgico. A reflexão global preserva todas as distâncias e relações espaciais.
-6. **Referencial do viewer.** O modelo é colocado no mesmo referencial do modelo Z-Anatomy anterior. Assim, câmeras e anotações das 30 etapas continuam válidas. Os marcos anatômicos usados pelos guias cirúrgicos (mamilo, sulco inframamário, borda anterior do grande dorsal, ângulo inferior da escápula, crista ilíaca, origem do pedículo toracodorsal etc.) são calculados a partir das malhas e gravados em `landmarks`.
+1. **BodyParts3D é um corpo só, num referencial só.** As malhas 4.3 e 3.0 são do mesmo indivíduo (mm). Nada é escalado nem remodelado peça a peça.
+2. **Z-Anatomy entra com uma única transformação de similaridade**, estimada por ICP sobre o serrátil anterior e o grande dorsal, dos dois lados. Erro: RMS de 2,2 mm, p95 de 5,7 mm.
+3. **A pele e as mamas do HRA entram com uma única transformação rígida, em escala real** (ICP pele a pele no tronco, depois o plano de simetria da doadora sobre a linha média). Elas nunca mudam de forma, a não ser a face posterior da mama (item 6).
+4. **O corpo profundo toma a forma do corpo da doadora** (`body_fit.py`). A fonte dele é masculina; antes, a pelve saía pelas costas da pele feminina e a escápula ficava 45 mm abaixo dela. Um único mapa suave e invertível do espaço, o mesmo para todos os tecidos, leva ossos, músculos, vasos e nervos juntos, então as relações entre eles se mantêm. Os alvos são a profundidade esperada em cada altura e direção, a base da mama, a pelve feminina, as pontas dos processos espinhosos no sulco mediano e a cintura escapular; as vértebras giram com a curva da coluna. O braço vai de articulação a articulação até os braços da doadora, abduzidos cerca de 20°.
+5. **O que a fonte traz errado é corrigido no lugar** (`body_local.py`), com mapas suaves de alcance curto: torácica interna a 10–19 mm da borda do esterno, veias companheiras dos retalhos junto das artérias, hilo do grande dorsal, origem do peitoral maior no esterno, grande dorsal na crista ilíaca, torácico longo na linha axilar média, feixe do braço medial ao coracobraquial e musculocutâneo atravessando esse músculo. No fim, nada profundo fica a menos de 2,5 a 4 mm da pele.
+6. **A base posterior da mama** é comprimida em profundidade, coluna a coluna, para repousar sobre a parede torácica (espaço retromamário de 2 mm). A superfície anterior, o mamilo e a aréola ficam fixos. A magnitude está em `registration.breastConformation` no manifesto: avanço máximo de 16 mm e razão mínima de profundidade de 0,39.
+7. **Lado operatório.** O BodyParts3D 4.3 só tem os ramos do plexo braquial (toracodorsal, torácico longo, peitorais, intercostobraquial) no lado **esquerdo**. Por isso o modelo é montado com o lado esquerdo da fonte, e o conjunto inteiro é refletido como um corpo único para ser apresentado como **direito**, como no roteiro cirúrgico. A reflexão global preserva todas as distâncias e relações espaciais.
+8. **Referencial do viewer** (`frame.py`): os eixos do corpo, uma escala uniforme e uma translação. Os marcos anatômicos usados pelos guias cirúrgicos (mamilo, sulco inframamário, borda anterior do grande dorsal, ângulo inferior da escápula, crista ilíaca, origem do pedículo toracodorsal etc.) são calculados a partir das malhas e gravados em `landmarks`.
 
 Cada malha do GLB tem nó próprio. Os `extras` do nó registram a fonte, o nome original, o ID FMA e a licença. O manifesto repete isso em `meshes`.
 
@@ -30,9 +34,11 @@ npm run fetch:hybrid   # baixa as fontes (~140 MB) em assets/source/hybrid/ e ex
 npm run build:hybrid   # registra, monta, gera o manifesto e comprime com meshopt (gltfpack)
 ```
 
-A pele do HRA é recortada por uma superfície lisa, com um aro de 3 mm para dentro nas bordas (`SKIN_CROP`, `SKIN_RIM_MM`). O GLB do celular sai do próprio pipeline, simplificado por tecido (`MOBILE_KEEP`: pele, aréola e mamilo inteiros).
+Os alvos do ajuste do corpo ficam em `body-fit.json` (versionado, para o modelo sair igual em qualquer máquina); `python3 scripts/hybrid/body_fit.py` os resolve de novo.
 
-Ordem completa, depois de mudar o modelo: `build:hybrid` → `layers:hybrid` → `breast:hybrid` → `habitus:hybrid` → `mammaplasty:hybrid` → `poses:hybrid`.
+**Pele** (`body_skin.py`). Da pele inteira da doadora ficam o tronco, com a base do pescoço e a raiz das coxas, e os dois braços com as mãos. Tronco e braço são cortados na mesma linha, da axila ao alto do ombro, e aparecem contínuos quando estão os dois na tela. Cada corte tem uma tampa lisa (`hra_closure-*`), que não é anatomia: o app a mostra só com a pele opaca, para esconder o interior oco. A pele escaneada não tem axila, porque o braço encosta no tórax; as duas faces que se tocam ali são modeladas (`hra_axilla-*`) e só aparecem com o braço levantado. O GLB do celular sai do próprio pipeline, simplificado por tecido (`MOBILE_KEEP`: pele, aréola e mamilo inteiros).
+
+Ordem completa, depois de mudar o modelo: `build:hybrid` → `layers:hybrid` → `breast:hybrid` → `habitus:hybrid` → `mammaplasty:hybrid` → `flaps:hybrid` → `poses:hybrid` → `npm run check`.
 
 `select_bp3d43.py` regenera `bp3d43-selection.json`, a lista curada de malhas do 4.3 com regras explícitas por nome. Rode-o só para mudar a seleção. O arquivo versionado garante builds idênticos.
 
@@ -89,8 +95,9 @@ Gera, por caso (`CASES`: ptose I, II e III, G3, G4), `src/data/mammaplasty<-caso
 | Mama a operar | Ptose grau II com hipertrofia moderada (estado `ptose-2` de `build_breast.py`), G3 ou G4, em pé |
 | Desenho das mamas grandes | `design_for`: pedículo afinado por trás até a fração do resultado que tem na ptose II (nunca menos de 20 mm, nunca abaixo da camada dos seus vasos nem do plano do septo) e retalhos de pele em volta do padrão afinados até o volume final do caso (mínimo de 15 mm, 10 mm a mais acima de A, um corredor de 12 mm preservado em volta dos vasos do pedículo); o volume vem das peças medidas, por bissecção |
 | Carta da pele em pé | A pele do estado é desenrolada (X através da mama, s ao longo do meridiano a partir do ponto A); cada ponto guarda a pré-imagem em repouso (`pilot_mammaplasty.Standing`) |
+| Marcação vertical | Os ramos ficam a pelo menos 2 cm do sulco (`LIMB_MARGIN`) e terminam 3 cm acima dele (`VERTICAL_STOP`): o sulco sobe para o esterno, então o ramo medial é menos largo nas mamas menores |
 | Marcação | Ponto A = projeção do sulco no meridiano. Linhas traçadas com comprimento verdadeiro (a mais reta a partir de um ponto, com rumo e comprimento). A abertura para a aréola (fechadura do Wise, cúpula da vertical) mede 14 cm sobre a pele em pé em todas as mamas (`DOME_ARC`). Saem como linhas de centro em repouso; o app as leva à mama em pé |
-| Peças | Tecido atrás de uma região da mama vista de frente, da pele reto para trás: até a parede (face posterior do corpo adiposo), até a pele da face inferior onde a mama pende, ou até uma espessura de retalho. Malhas fechadas construídas na mama em pé e invertidas para o repouso (Newton sobre o mapa da mama) |
+| Peças | Tecido atrás de uma região da mama vista de frente, da pele reto para trás: até a parede (face posterior do corpo adiposo), até a pele da face inferior onde a mama pende, ou até uma espessura de retalho. Malhas fechadas construídas na mama em pé e invertidas para o repouso (Newton sobre o mapa da mama); o que ficaria no ar, no contorno da mama e na face inferior da bolsa, vai ao ponto mais próximo sob a pele (`Inverse.within`) |
 | Pedículo inteiro | Além da parte sob a pele desepitelizada, uma haste em volta das artérias de origem (`PEDICLE_SOURCES`), de onde saem da parede até a parte desepitelizada: espessura total sobre a parede, sob 5 mm de gordura, de 12 mm de cada lado das artérias a 28 mm junto ao pedículo (`Planner.stalk`); o desenho das mamas grandes afina só o pedículo propriamente dito |
 | Volume e peso | Volume da malha na mama em pé × 0,95 g/mL |
 | Conserva × secciona | Cada vaso e nervo de `breastAnatomy.json` é seguido até o mamilo: seccionado se passa pela peça ressecada ou se cruza a linha da marcação ainda superficial, fora da base do pedículo |
@@ -109,15 +116,15 @@ Gera, por caso, `src/data/mammaplastySteps<-caso>.json` (os quadros de cada téc
 | Etapa | Como (`mammaplasty_result.py`) |
 |---|---|
 | Carta de trabalho | A pele da mama operada na carta em repouso, isotrópica em torno do mamilo: ((u − u<sub>m</sub>)·κ, v), κ = raio da pele no mamilo / 170 (`Rest`) |
-| Malha | Delaunay conforme sobre a área toda (contorno da mama + saia de 15 mm; 25 mm em G3 e G4), com as linhas da marcação como arestas; triângulos rotulados: fica, ressecada, derme do pedículo, aréola (`SkinPatch`) |
-| Fechamento | Destinos nas bordas de sutura (ramos na linha vertical, ramos horizontais no sulco, abertura da aréola em volta de A); harmônico (valor médio) perto das bordas e polar em volta do mamilo, misturados de 30 a 55 mm (`Closure`) |
-| Forma do resultado | Novo estado do mapa da mama: descida que deixa o mamilo 15 mm acima do sulco, crescimento até o volume que restou e polo inferior redondo, com altura de 0,72 da projeção (`result_state` e `Technique.solve_result`, por bissecção) |
+| Malha | Delaunay conforme sobre a área toda (contorno da mama + saia de 15 mm; 25 mm em G3 e G4), com as linhas da marcação como arestas; triângulos rotulados: fica, ressecada, derme do pedículo, aréola (`SkinPatch`). Depois do fechamento, a malha é refinada onde não acompanha a superfície, em pé ou no resultado (`REFINE`, `Technique.refine_skin`): arestas cortadas ao meio e diagonais trocadas pelo critério de Delaunay medido nos dois estados (`swap_edges`). Sem isso, a última fileira de triângulos acima do sulco, que vira toda a face inferior da mama, aparecia como uma serra |
+| Fechamento | Destinos nas bordas de sutura (ramos na linha vertical, ramos horizontais no sulco, abertura da aréola em volta de A); harmônico (valor médio) perto das bordas e polar em volta do mamilo, misturados de 30 a 55 mm, os dois distribuídos sobre a pele em pé, não sobre a carta (`Closure`) |
+| Forma do resultado | Novo estado do mapa da mama: descida que deixa o mamilo 15 mm acima do sulco, crescimento até o volume que restou e polo inferior redondo, com altura de 0,72 da projeção (`result_state` e `Technique.solve_result`, por bissecção). O estado da última construção é reaproveitado enquanto ainda satisfaz volume, altura do mamilo e forma; `--solve` resolve de novo |
 | Tecido profundo | Pedículo e pilares seguem a pele por um campo harmônico; o pedículo fica 15 mm sob a pele, menos sob a aréola. A base do pedículo (a haste, a raiz do inferior e, no central, a camada profunda) fica presa à parede: não segue o campo, não gira na transposição e fica na posição da mama em pé; o tecido sobre ela acompanha a forma da mama, mais quanto mais superficial (`Technique.anchor_of`) |
 | Quadros-chave | Marcação, incisão (mesma geometria), ressecção (pele e peça saem 30 mm para a frente, 65 mm medial, 95 mm para baixo), transposição (complexo areolopapilar e um colar de pedículo (12 mm, ou 22% do caminho do mamilo) na posição final; o resto do pedículo gira sobre a base, em arco, com dois quadros intermediários) e as etapas do fechamento de cada técnica (a primeira com um quadro intermediário; pilares em arco sobre a base); cicatrizes como tubos sobre a pele final |
 | Aréola por cima | Em todos os quadros, pedículo, derme, anel da aréola, pilares, vasos e nervos ficam ao menos 0,6 mm atrás do disco da aréola, empurrados ao longo da normal dele, de forma suave até 10 mm além da borda (`keep_behind`); os triângulos longos que ainda cruzam a frente dela são achados por raios lançados da aréola e empurrados para trás ao longo do raio (`clear_front`, `Writer.settle`) |
 | Etapas do fechamento | Cada etapa dá a fração fechada de cada grupo (ponto em T, vertical, sulco, aréola, pontos profundos) e a da pele em geral; a diferença nas linhas é espalhada por um mapa harmônico sobre a pele que fica (`staged_skin`) |
 | Pontos | Pares tirados do fechamento: fração a fração nos ramos verticais, ramo horizontal com o ponto do sulco aonde vai, B e C com o meio do sulco, abertura com a borda da aréola no mesmo ângulo, pilares onde se tocam no resultado; fios e bordas seguem as pontas em todos os quadros (`sutures`) |
-| Aréola | Disco de 5,6 cm (7,5 em G3, 9,0 em G4) na pele em pé com o areolótomo de 4,2 cm; o anel externo segue a derme do pedículo, o disco interno vai ao círculo da carta que o resultado mostra com 4,2 cm (`Technique.areola_radius`) |
+| Aréola | Disco de 5,6 cm (7,5 em G3, 9,0 em G4) na pele em pé com o areolótomo de 4,2 cm; o anel externo segue a derme do pedículo, o disco interno vai à linha da carta que o resultado mostra como um círculo de 4,2 cm, medido na aréola pronta (`Technique.areola_rim`): na carta ela não é um círculo, porque a pele fecha mais num sentido que no outro |
 | Vasos e nervos | Todos os ramos da camada esquemática, trecho a trecho: o que está na ressecção (ou superficial sob a pele ressecada) sai com a peça e se recolhe, cortando o ramo; o que fica segue pedículo, pilares ou o resto da mama, com a origem na parede fixa. Cor viva para os ramos que o pedículo conserva (regra de `build_mammaplasty.neurovascular`) (`neurovascular_tracks`); os que chegam ao mamilo e os cortados são estruturas separadas (`arteries`, `arteries-cut`, `nerves`, `nerves-cut`), para as vistas depois da ressecção mostrarem só os primeiros. Peças opacas, pedículo translúcido (62%) |
 | Resultado | Mamilo 1,5 cm acima do sulco (`NIPPLE_ABOVE_FOLD`); comprimento do polo inferior resolvido (secante) para um pilar vertical de 5 cm (`PILLAR`), limitado a 40% (12% em G3 e G4, `MIN_LOWER_POLE`) |
 | Setas | Para cada quadro, de onde a onde vão a peça, o complexo areolopapilar, os pilares e as bordas de cada sutura que fecha nele (`arrows` no JSON) |
@@ -129,7 +136,7 @@ O script imprime, por técnica, quantos triângulos do fechamento invertem (só 
 ## Mastectomia e reconstrução com retalhos (grande dorsal e TRAM)
 
 ```bash
-npm run flaps:hybrid   # decode_model.mjs → build_flap_sources.py → build_flaps.py → check:flaps (~1 min ao todo)
+npm run flaps:hybrid   # decode_model.mjs → build_flaps.py → check:flaps (~15 min as três sequências)
 python3 scripts/hybrid/build_flaps.py --only tram --figures DIR   # uma sequência só; renders de todos os quadros
 ```
 
@@ -137,7 +144,6 @@ Plano e resultados: [docs/plano-retalhos-miocutaneos.md](../../docs/plano-retalh
 
 | Script | O que faz |
 |---|---|
-| `build_flap_sources.py` | Traz a parede abdominal que o tronco não tem: retos, piramidais, linha alba, oblíquos e fáscia do Z-Anatomy, vasos epigástricos e ilíacos e osso do quadril do BodyParts3D (`flap-sources.json`) e a pele do tronco inferior do HRA, com as mesmas transformações do modelo (refeitas aqui, a 0,01 mm do GLB). Acomoda a parede abdominal masculina sob a pele feminina: um campo radial suave a desloca para a frente, deixando 31–40 mm de subcutâneo do epigástrio ao abdome inferior, e se apaga nas inserções do reto e nos flancos (`CONFORM`). Grava `assets/build/flap-meshes/` |
 | `flap_geometry.py` | Carta do tronco (a da mama, estendida ao dorso e ao abdome, sem costura na linha média posterior do lado operado), campos de raio da pele e da parede, plano desenrolado (σ = comprimento de arco sobre a parede suavizada, τ = altura, h = altura sobre a parede), malha de Delaunay conforme no plano, blocos fechados (pele + gordura), dobra em página (`curl`), linha central de vasos e curva de pedículo com comprimento fixo |
 | `build_flaps.py` | As três sequências no formato dos passos da mamoplastia: `src/data/reconstructionSteps.json` e `public/models/hybrid/reconstruction-<mastectomia\|grande-dorsal\|tram>.bin`. Cada técnica traz os contornos onde a pele do tronco se abre (`holes`: mama, dorso, abdome) e o que do tronco ela substitui (`replaces`) |
 | `check_flaps.py` | Pedículo do grande dorsal nunca mais longo que o livre; pele deitada no corpo com ≤ 1% de triângulos invertidos; borda da ilha na borda do defeito (p95 ≤ 2 mm); tecido do retalho dentro da pele da mama, o reto do TRAM sob a pele posta sobre ele e o implante fora da parede (`npm run check:flaps`) |
@@ -145,7 +151,7 @@ Plano e resultados: [docs/plano-retalhos-miocutaneos.md](../../docs/plano-retalh
 Como as peças se movem:
 
 - Mastectomia: retalhos levantados girando em volta dos limites (38°), peça rígida para fora, leito = parede + 6 mm (o coxim retromamário sai), fechamento por mapa harmônico com a cicatriz 12 mm além das pontas.
-- Grande dorsal: a ilha é um fuso transverso na linha do sutiã (3,5 cm abaixo da ponta da escápula, sobre o músculo), do tamanho do defeito na pele; a transposição é uma rotação no plano que leva o centro do fuso ao centro do defeito e põe o hilo na direção da origem do pedículo; o músculo é tomado na medida da loja; dobra em página para mostrar o pedículo; túnel = giro em volta do ponto fixo da transposição, recolhido pela metade no meio do caminho e sob a pele fora da loja; o tendão fica no úmero. O fuso chega inclinado e, na inserção, gira sobre o músculo em volta do centro (o segundo arco da ilha, pontas descoladas no quadro `insercao:1`) e é levado ao defeito por um mapa afim; o músculo é moldado à loja por spline de placa fina. Perfurantes esquemáticas no terço central da ilha. O implante é o espaço que sobra no envelope da mama em repouso descontadas as coberturas.
+- Grande dorsal: a ilha é um fuso transverso na linha do sutiã (5 cm abaixo da ponta da escápula, sobre o músculo e fora da linha onde a pele do braço começa), do tamanho do defeito na pele; a transposição é uma rotação no plano que leva o centro do fuso ao centro do defeito e põe o hilo na direção da origem do pedículo; o músculo é tomado na medida da loja; dobra em página para mostrar o pedículo; túnel = giro em volta do ponto fixo da transposição, recolhido pela metade no meio do caminho e sob a pele fora da loja; o tendão fica no úmero. O fuso chega inclinado e, na inserção, gira sobre o músculo em volta do centro (o segundo arco da ilha, pontas descoladas no quadro `insercao:1`) e é levado ao defeito por um mapa afim; o músculo é moldado à loja por spline de placa fina. Perfurantes esquemáticas no terço central da ilha. O implante é o espaço que sobra no envelope da mama em repouso descontadas as coberturas.
 - TRAM: ilha em lente da prega suprapúbica a 15 mm acima do umbigo, de espinha a espinha; zonas por linha média e bordas dos retos; o retalho sobe pelo túnel do lado da mama girando 180° no caminho (4 quadros intermediários; centro num caminho curvo para a linha média, que cruza o rebordo no túnel; estreitado à metade no meio), com as peles do abdome e da mama sobre ele; a gordura enche o envelope da mama por fração da espessura. O reto entre o rebordo e a ilha (mais longo que o caminho) fica no leito, dobra-se e volta por cima com meia torção, estreitando-se como um feixe; no último 30% segue o mapa do retalho. A pele do abdome e a da mama são postas sobre a dobra (o abaulamento epigástrico). Os vasos epigástricos são tubos refeitos em cada quadro ao longo da linha central das malhas. A bainha anterior fica logo acima da aponeurose do oblíquo externo; aberta, suas folhas se afastam até as bordas do leito, onde aparecem a bainha posterior e, abaixo da linha arqueada (a um terço do caminho do umbigo ao púbis), a fáscia transversal. O oblíquo externo é cortado na linha semilunar. Fechamento do abdome coluna a coluna (o retalho superior estica até a incisão suprapúbica).
 
 ## Posições do membro superior
@@ -163,6 +169,7 @@ Gera `src/data/armPoses.json` (posições, cinemática, matrizes dos ossos por q
 | Pesos | Campo harmônico na superfície de cada músculo entre os ossos de origem e inserção; vasos, nervos, linfonodos e fáscias herdam dos músculos e ossos vizinhos |
 | Deformação | Quatérnios duais; fibras alongadas recolocadas na corda entre as extremidades (peitoral maior, grande dorsal, redondo maior); volume muscular; deslizamento sobre o tórax; colisão com os ossos |
 | Vasos e nervos | Pesos dos vizinhos misturados só dentro do mesmo tecido, suavizados ao longo da malha e por difusão de calor na superfície (10 mm); do braço para baixo, as estruturas do membro acompanham o úmero; vasos das costelas ficam com o tórax; deslizamento e colisão aplicados por secção transversal e espalhados ao longo do vaso |
+| Pele | Tronco, braço e as duas faces da axila são uma superfície só (`pose_skin.py`): o tórax segura as mamas e o abdome, o úmero segura o braço, e entre eles a pele segue os músculos e ossos de baixo, alisada como uma placa fina. A axila se abre numa cavidade; onde algo profundo ainda sairia, a pele cede sobre ele |
 
 ## Mama: carta e ptose
 
@@ -184,7 +191,7 @@ Gera `src/data/breastModel.json` (carta dos dois lados, curvas do sulco, parâme
 
 `--figures DIR` grava os perfis de cada estado no meridiano da mama, para revisão.
 
-O mapa é suave e limitado (`docs/plano-pele-habito-vasos.md`, fase C): transições C² (`smootherstep`) nas velocidades e nas faixas medial (55 mm) e lateral (50 mm), escaladas pela largura do sulco de cada mama (`TAPER_REFERENCE_MM`); base, curvas e espessura interpoladas por Catmull–Rom; altura da pele sobre a base suavizada acima do sulco (`SKIN_LAYER`); crescimento em profundidade apagado onde o monte tem menos de 8 mm (`GROWTH.fadeMm`); nada se move fora da janela nem mais de 120 mm abaixo da dobradiça (`GATE`). A mama contralateral tem fatores de profundidade próprios (`SIDE_DEPTH`), para os dois lados terem o mesmo volume em cada estado.
+O mapa é suave e limitado (`docs/plano-pele-habito-vasos.md`, fase C): transições C² (`smootherstep`) nas velocidades e nas faixas medial (55 mm) e lateral (50 mm), escaladas pela largura do sulco de cada mama (`TAPER_REFERENCE_MM`); base, curvas e espessura interpoladas por Catmull–Rom; altura da pele sobre a base suavizada acima do sulco (`SKIN_LAYER`); crescimento em profundidade apagado onde o monte tem menos de 8 mm (`GROWTH.fadeMm`); a bolsa pendente é redonda (o meridiano de cada coluna é um arco, sem quina no polo inferior); nada se move fora da janela nem mais de 120 mm abaixo da dobradiça (`GATE`). A mama contralateral tem fatores de profundidade próprios (`SIDE_DEPTH`), para os dois lados terem o mesmo volume em cada estado.
 
 ## Hábito corporal
 
@@ -200,31 +207,43 @@ Gera `src/data/habitusModel.json`, `public/models/hybrid/habitus.bin` (≈ 0,2 M
 | Por célula | Raio da pele em repouso; espessura subcutânea (pele até músculo, osso ou cartilagem; 25 mm no abdome, sem parede próxima); normal da pele suavizada (20 mm); máscara dos montes das mamas (σ = 15 mm), onde manda o mapa da mama |
 | Deslocamento | Para fora, por estado: pesos por região (abdome, flancos, rolos lateral e dorsal, axila, infraclavicular), suavizados por 25 mm e escalados até o perímetro da cintura chegar ao alvo; nulo nas aberturas dos braços |
 | Contato | O abdome fica pelo menos 1 mm atrás da face de trás da bolsa de cada mama: o sulco de contato da paciente obesa em pé |
-| No app | `src/lib/habitusMap.ts` avalia o campo em cada vértice. A pele recebe o deslocamento inteiro. Vasos, nervos, linfonodos e fáscias recebem a fração da sua profundidade na tela subcutânea (nada na fáscia profunda) e nada fora da pele do tronco. Músculos, ossos e as estruturas do braço não se movem |
+| No app | `src/lib/habitusMap.ts` avalia o campo em cada vértice. A pele do tronco recebe o deslocamento inteiro; a do braço, nenhum (os braços não engrossam com o hábito). Vasos, nervos, linfonodos e fáscias recebem a fração da sua profundidade na tela subcutânea (nada na fáscia profunda) e nada fora da pele do tronco. Músculos, ossos e as estruturas do braço não se movem |
 
 O passo a passo da mamoplastia (`build_mammaplasty_steps.py`) soma o hábito do caso às malhas que grava.
 
 ## Conferências
 
+Todas de uma vez, em paralelo (cerca de 1 min):
+
+```bash
+npm run check                    # lint, tipos e todas as conferências do modelo
+npm run check -- pele poses      # só algumas (npm run check -- --list mostra os nomes)
+```
+
+O CI roda as mesmas conferências sobre o modelo publicado em cada pull request (`.github/workflows/ci.yml`).
+
 | Comando | O que confere |
 |---|---|
+| `npm run check:landmarks` | 73 medidas do corpo contra as faixas da literatura: níveis vertebrais, linha média, mama sobre o tórax, abdome e pelve, nervos e vasos contra osso e músculo, músculos nas áreas de fixação, partes moles sobre os marcos palpáveis; pele fechada e nada através dela além dos mamilos (`check_landmarks.py`) |
 | `npm run check:breast` | O mapa da mama do app (`breastMap.ts`) contra o pipeline, nos vetores de teste (≤ 0,02 mm) |
-| `npm run check:habitus` | O hábito do app contra o pipeline (`check_habitus_map.mjs`), os perímetros, a folga entre bolsa e abdome e quanto o hábito move vasos, nervos e fáscias (`check_habitus.py`) |
+| `npm run check:habitus` | O hábito do app contra o pipeline (`check_habitus_map.mjs`), os perímetros, a folga entre bolsa e abdome, faces que o hábito viraria e quanto ele move vasos, nervos e fáscias (`check_habitus.py`) |
 | `npm run check:skin` | Vincos do mapa, pele movida fora da mama, arestas e bordas do recorte (`check_skin.py`); refinamento e normais da pele como o app os faz, no desktop e no celular (`check_skin_app.mjs`) |
-| `npm run check:poses` | Vasos e nervos nas posições do braço: estiramento das arestas, trechos parados além do cotovelo e raiz dos ramos esquemáticos no vaso de origem (`check_pose_followers.py`) |
+| `npm run check:steps` | Passos da mamoplastia: arestas longas e dobras da pele, borda parada no tronco, retalhos e pedículo dentro da pele fechada, medidas do resultado (`check_steps.py`) |
 | `npm run check:flaps` | Mastectomia e retalhos: pedículo, pele deitada no corpo, encaixe da ilha, tecido dentro da pele e da parede (`check_flaps.py`) |
+| `npm run check:poses` | Vasos e nervos nas posições do braço: estiramento das arestas, trechos parados além do cotovelo e raiz dos ramos esquemáticos no vaso de origem (`check_pose_followers.py`); pele sem frestas e nada através dela em cada quadro (`check_pose_skin.py`) |
 
-Todas falham quando um limite é excedido. As de pele, poses e hábito em Python gravam `assets/build/checks/*.json` e, com `--report`, só relatam.
+Todas falham quando um limite é excedido. As que leem o modelo precisam das malhas decodificadas (`node scripts/hybrid/decode_model.mjs`, com e sem `--mobile`; `npm run check` decodifica sozinho). As de marcos, pele, poses e hábito gravam `assets/build/checks/*.json` e, com `--report`, só relatam.
 
 `pilot_mammaplasty.py` é o piloto das fases 2 e 3 do plano (marcação de Wise e volumes de pedículo e de ressecção sobre a mama ptótica). Não gera dados para o app: imprime medidas e volumes, grava `assets/build/mammaplasty-pilot.json` e, com `--figures DIR`, as figuras.
 
 ## Limitações conhecidas
 
-- A musculatura e o esqueleto são de um indivíduo masculino (BodyParts3D). A pele e as mamas são de uma mulher de outra fonte (Visible Human Female). O encaixe foi medido, mas não validado por anatomista.
-- O braço da pele do HRA está abduzido e o do BodyParts3D, pendente. Por isso a pele foi recortada no tronco, e úmero, deltoide e vasos/nervos do braço ficam sem cobertura cutânea.
+- A musculatura e o esqueleto são de um homem (BodyParts3D), deformados para o corpo de uma mulher de outra fonte (Visible Human Female). As medidas ficam nas faixas da literatura, mas o encaixe não foi validado por anatomista.
+- O lado contralateral é o espelho do operado: não traz as variações que um corpo real teria.
+- A axila é modelada (a pele escaneada não a tem), e a pele em volta dela estica mais que a de verdade quando o braço sobe.
 - As fáscias toracolombares do Z-Anatomy são superfícies de baixa resolução (160–313 triângulos), mantidas como estão na fonte.
 - A ptose é um modelo geométrico (fluxo com volume preservado), não uma simulação física, e parte de uma única mama, de cadáver em decúbito.
-- O hábito obeso é um campo geométrico sobre o tronco do modelo: espessa a tela subcutânea por região, mas não muda músculos nem ossos e não modela o braço, que não tem pele.
+- O hábito obeso é um campo geométrico sobre o tronco do modelo: espessa a tela subcutânea por região, mas não muda músculos nem ossos, e os braços não engrossam.
 - Os linfonodos do Z-Anatomy representam grupos (anterior, posterior, lateral, central, apical, interpeitoral, paraesternal), não linfonodos individuais.
-- A parede abdominal masculina fica ~10 cm atrás da pele feminina; nos passos do TRAM ela é acomodada sob a pele (`build_flap_sources.py`), o que muda a forma dos retos e oblíquos. Na região lombar, o grande dorsal atravessa a pele em até 20 mm e é recolhido para dentro dela nos passos do grande dorsal.
+- Nas poses do braço, nervos e vasos ainda esticam mais do que deveriam (na realidade eles deslizam); o pior é o nervo toracodorsal na abdução de 130°.
 - Os retalhos se movem por mapas suaves, não por simulação de tecidos: a dobra do reto no TRAM estica parte dos triângulos do músculo. No TRAM, as zonas I a III (mais de 3 vezes a mama nesta paciente) são comprimidas no envelope da mama em vez de aparadas.

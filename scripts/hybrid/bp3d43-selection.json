@@ -1908,5 +1908,265 @@
   "category": "vessel",
   "faces": 206,
   "bytes": 11393
+ },
+ {
+  "file": "meshes/FJ3161_BP23693_FMA12521_Third cervical vertebra.obj",
+  "fj": "FJ3161",
+  "fma": "FMA12521",
+  "name": "Third cervical vertebra",
+  "structure": "spine",
+  "category": "bone",
+  "faces": 2030,
+  "bytes": 139208
+ },
+ {
+  "file": "meshes/FJ3164_BP23757_FMA12522_Fourth cervical vertebra.obj",
+  "fj": "FJ3164",
+  "fma": "FMA12522",
+  "name": "Fourth cervical vertebra",
+  "structure": "spine",
+  "category": "bone",
+  "faces": 2410,
+  "bytes": 161128
+ },
+ {
+  "file": "meshes/FJ3167_BP23524_FMA12523_Fifth cervical vertebra.obj",
+  "fj": "FJ3167",
+  "fma": "FMA12523",
+  "name": "Fifth cervical vertebra",
+  "structure": "spine",
+  "category": "bone",
+  "faces": 2196,
+  "bytes": 158493
+ },
+ {
+  "file": "meshes/FJ3172_BP23626_FMA12525_Seventh cervical vertebra.obj",
+  "fj": "FJ3172",
+  "fma": "FMA12525",
+  "name": "Seventh cervical vertebra",
+  "structure": "spine",
+  "category": "bone",
+  "faces": 1820,
+  "bytes": 132995
+ },
+ {
+  "file": "meshes/FJ3162_BP23454_FMA13074_Third lumbar vertebra.obj",
+  "fj": "FJ3162",
+  "fma": "FMA13074",
+  "name": "Third lumbar vertebra",
+  "structure": "spine",
+  "category": "bone",
+  "faces": 3272,
+  "bytes": 213996
+ },
+ {
+  "file": "meshes/FJ3165_BP23680_FMA13075_Fourth lumbar vertebra.obj",
+  "fj": "FJ3165",
+  "fma": "FMA13075",
+  "name": "Fourth lumbar vertebra",
+  "structure": "spine",
+  "category": "bone",
+  "faces": 3512,
+  "bytes": 229439
+ },
+ {
+  "file": "meshes/FJ3168_BP23617_FMA13076_Fifth lumbar vertebra.obj",
+  "fj": "FJ3168",
+  "fma": "FMA13076",
+  "name": "Fifth lumbar vertebra",
+  "structure": "spine",
+  "category": "bone",
+  "faces": 3892,
+  "bytes": 251770
+ },
+ {
+  "file": "meshes/FJ3393_BP22840_FMA16202_Sacrum.obj",
+  "fj": "FJ3393",
+  "fma": "FMA16202",
+  "name": "Sacrum",
+  "structure": "spine",
+  "category": "bone",
+  "faces": 9922,
+  "bytes": 654514
+ },
+ {
+  "file": "meshes/FJ3152_BP23294_FMA16586_Right hip bone.obj",
+  "fj": "FJ3152",
+  "fma": "FMA16586",
+  "name": "Right hip bone",
+  "structure": "iliac-crest",
+  "category": "bone",
+  "faces": 2374,
+  "bytes": 149023
+ },
+ {
+  "file": "meshes/FJ3511_BP22007_FMA20689_Left inferior epigastric artery.obj",
+  "fj": "FJ3511",
+  "fma": "FMA20689",
+  "name": "Left inferior epigastric artery",
+  "structure": "epigastric-vessels",
+  "category": "vessel",
+  "faces": 6824,
+  "bytes": 431223
+ },
+ {
+  "file": "meshes/FJ3512_BP20837_FMA21164_Left inferior epigastric vein.obj",
+  "fj": "FJ3512",
+  "fma": "FMA21164",
+  "name": "Left inferior epigastric vein",
+  "structure": "epigastric-vessels",
+  "category": "vessel",
+  "faces": 7466,
+  "bytes": 473375
+ },
+ {
+  "file": "meshes/FJ3529_BP23984_FMA20736_Left superficial epigastric artery.obj",
+  "fj": "FJ3529",
+  "fma": "FMA20736",
+  "name": "Left superficial epigastric artery",
+  "structure": "epigastric-vessels",
+  "category": "vessel",
+  "faces": 2622,
+  "bytes": 162482
+ },
+ {
+  "file": "meshes/FJ2122_BP21197_FMA44341_Left superficial epigastric vein.obj",
+  "fj": "FJ2122",
+  "fma": "FMA44341",
+  "name": "Left superficial epigastric vein",
+  "structure": "epigastric-vessels",
+  "category": "vessel",
+  "faces": 1470,
+  "bytes": 91702
+ },
+ {
+  "file": "meshes/FJ3466_BP23478_FMA69391_Trunk proper of left external iliac artery.obj",
+  "fj": "FJ3466",
+  "fma": "FMA69391",
+  "name": "Trunk proper of left external iliac artery",
+  "structure": "epigastric-vessels",
+  "category": "vessel",
+  "faces": 462,
+  "bytes": 26656
+ },
+ {
+  "file": "meshes/FJ3484_BP23965_FMA18886_Left external iliac vein.obj",
+  "fj": "FJ3484",
+  "fma": "FMA18886",
+  "name": "Left external iliac vein",
+  "structure": "epigastric-vessels",
+  "category": "vessel",
+  "faces": 670,
+  "bytes": 41162
+ },
+ {
+  "file": "meshes/FJ3522_BP23965_FMA18886_Left external iliac vein.obj",
+  "fj": "FJ3522",
+  "fma": "FMA18886",
+  "name": "Left external iliac vein",
+  "structure": "epigastric-vessels",
+  "category": "vessel",
+  "faces": 168,
+  "bytes": 10061
+ },
+ {
+  "file": "meshes/FJ3523_BP23965_FMA18886_Left external iliac vein.obj",
+  "fj": "FJ3523",
+  "fma": "FMA18886",
+  "name": "Left external iliac vein",
+  "structure": "epigastric-vessels",
+  "category": "vessel",
+  "faces": 186,
+  "bytes": 10527
+ },
+ {
+  "file": "meshes/FJ3524_BP23965_FMA18886_Left external iliac vein.obj",
+  "fj": "FJ3524",
+  "fma": "FMA18886",
+  "name": "Left external iliac vein",
+  "structure": "epigastric-vessels",
+  "category": "vessel",
+  "faces": 112,
+  "bytes": 8056
+ },
+ {
+  "file": "meshes/FJ3604_BP22048_FMA20688_Right inferior epigastric artery.obj",
+  "fj": "FJ3604",
+  "fma": "FMA20688",
+  "name": "Right inferior epigastric artery",
+  "structure": "epigastric-vessels",
+  "category": "vessel",
+  "faces": 6888,
+  "bytes": 438803
+ },
+ {
+  "file": "meshes/FJ3605_BP20785_FMA21163_Right inferior epigastric vein.obj",
+  "fj": "FJ3605",
+  "fma": "FMA21163",
+  "name": "Right inferior epigastric vein",
+  "structure": "epigastric-vessels",
+  "category": "vessel",
+  "faces": 7790,
+  "bytes": 498458
+ },
+ {
+  "file": "meshes/FJ1936_BP21309_FMA3988_Right superior epigastric artery.obj",
+  "fj": "FJ1936",
+  "fma": "FMA3988",
+  "name": "Right superior epigastric artery",
+  "structure": "epigastric-vessels",
+  "category": "vessel",
+  "faces": 2252,
+  "bytes": 136585
+ },
+ {
+  "file": "meshes/FJ3615_BP21143_FMA4771_Right superior epigastric vein.obj",
+  "fj": "FJ3615",
+  "fma": "FMA4771",
+  "name": "Right superior epigastric vein",
+  "structure": "epigastric-vessels",
+  "category": "vessel",
+  "faces": 3142,
+  "bytes": 198008
+ },
+ {
+  "file": "meshes/FJ3567_BP23461_FMA69390_Trunk proper of right external iliac artery.obj",
+  "fj": "FJ3567",
+  "fma": "FMA69390",
+  "name": "Trunk proper of right external iliac artery",
+  "structure": "epigastric-vessels",
+  "category": "vessel",
+  "faces": 396,
+  "bytes": 23687
+ },
+ {
+  "file": "meshes/FJ3568_BP22755_FMA18885_Right external iliac vein.obj",
+  "fj": "FJ3568",
+  "fma": "FMA18885",
+  "name": "Right external iliac vein",
+  "structure": "epigastric-vessels",
+  "category": "vessel",
+  "faces": 724,
+  "bytes": 44178
+ },
+ {
+  "file": "meshes/FJ7211_BP29441_FMA21965_Left inguinal ligament.obj",
+  "fj": "FJ7211",
+  "fma": "FMA21965",
+  "name": "Left inguinal ligament",
+  "structure": "abdominal-fascia",
+  "category": "ligament",
+  "faces": 5932,
+  "bytes": 396136
+ },
+ {
+  "file": "meshes/FJ7307_BP29444_FMA21964_Right inguinal ligament.obj",
+  "fj": "FJ7307",
+  "fma": "FMA21964",
+  "name": "Right inguinal ligament",
+  "structure": "abdominal-fascia",
+  "category": "ligament",
+  "faces": 5932,
+  "bytes": 397800
  }
 ]

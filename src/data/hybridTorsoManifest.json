@@ -15,153 +15,250 @@
   },
   "registration": {
     "zAnatomyToBodyParts3D": {
-      "method": "trimmed similarity ICP on left serratus anterior + latissimus dorsi",
-      "rmsMm": 2.0,
-      "medianMm": 2.14,
-      "p95Mm": 4.35,
-      "scale": 9.3303
+      "method": "trimmed similarity ICP on serratus anterior + latissimus dorsi, with their mirror images",
+      "rmsMm": 2.16,
+      "medianMm": 2.29,
+      "p95Mm": 5.7,
+      "scale": 9.4476
     },
     "hraToBodyParts3D": {
-      "method": "rigid ICP, true scale, torso skin (T10-C7 band)",
-      "rmsMm": 7.06
+      "method": "rigid ICP, true scale, torso skin (T10-C7 band); then the symmetry plane of the donor on the midline",
+      "rmsMm": 7.06,
+      "midlineTurnDeg": 0.16,
+      "midlineShiftMm": 1.09
     },
-    "deepAnatomyOutsideSkinPct": 0.06,
-    "deepAnatomyMaxOutsideMm": 8.45,
+    "bodyFit": {
+      "method": "radial basis displacement field from control points, joint-to-joint map of the arm (body_fit.py)",
+      "controls": 682
+    },
+    "localCorrections": {
+      "companionVeins": {
+        "internalThoracicMm": 168,
+        "medialToArteryMm": 5.2
+      },
+      "internalThoracic": {
+        "shiftMm": [
+          -2.2,
+          30.2
+        ],
+        "behindCartilageMm": 10.3
+      },
+      "pectoralOrigin": {
+        "forwardMm": 10.7
+      },
+      "latissimusCrest": {
+        "moveMm": 22.5
+      },
+      "thoracodorsal": {
+        "arteryEndMm": 3.8,
+        "veinMm": 55.3
+      },
+      "longThoracic": {
+        "moveMm": 57.8,
+        "behindMidAxillaryLineMm": 6.0
+      },
+      "coracobrachialis": {
+        "lateralMm": 7.3,
+        "thinnerMm": 8.4,
+        "bundleMm": {
+          "artery": 6.8,
+          "median": 7.6,
+          "vein": 12.2
+        }
+      },
+      "musculocutaneous": {
+        "moveMm": 17.8,
+        "entryHeight": 1282,
+        "fromCoracoidMm": 56.0
+      },
+      "skinClearance": {
+        "largestPushMm": 4.2,
+        "meshes": {
+          "Left cephalic vein": 0.2,
+          "Left basilic vein": 1.4,
+          "Transverse part of left trapezius": 3.2,
+          "Left ulnar nerve": 2.6,
+          "Left musculocutaneous nerve": 0.4,
+          "Left radial nerve": 3.3,
+          "Left latissimus dorsi": 0.1,
+          "Left ulna": 1.6,
+          "Right cephalic vein": 0.5,
+          "Right basilic vein": 2.0,
+          "Right radial nerve": 4.2,
+          "Right ulnar nerve": 1.7,
+          "Right latissimus dorsi": 0.4,
+          "Right ulna": 2.5
+        }
+      }
+    },
     "breastConformation": {
       "left": {
-        "minDepthRatio": 0.358,
-        "maxPosteriorAdvanceMm": 24.7,
-        "columnsCompressedPct": 61.3,
-        "chestWallPointsInsideFatBefore": 5675,
-        "chestWallPointsInsideFatAfter": 451
+        "minDepthRatio": 0.539,
+        "maxPosteriorAdvanceMm": 12.4,
+        "columnsCompressedPct": 49.2,
+        "chestWallPointsInsideFatBefore": 1336,
+        "chestWallPointsInsideFatAfter": 204
       },
       "right": {
-        "minDepthRatio": 0.354,
-        "maxPosteriorAdvanceMm": 27.6,
-        "columnsCompressedPct": 64.0,
-        "chestWallPointsInsideFatBefore": 5880,
-        "chestWallPointsInsideFatAfter": 325
+        "minDepthRatio": 0.386,
+        "maxPosteriorAdvanceMm": 16.4,
+        "columnsCompressedPct": 50.5,
+        "chestWallPointsInsideFatBefore": 1952,
+        "chestWallPointsInsideFatAfter": 45
       }
     }
   },
-  "totalTriangles": 2016152,
+  "totalTriangles": 2276406,
   "landmarks": {
-    "frame": "viewer (old Z-Anatomy torso frame); operative side presented as right",
+    "frame": "viewer (frame.py): y cranial, z anterior; operative side presented as right, at negative x",
     "nipple": [
-      -0.516,
-      -0.0791,
-      0.9017
+      -0.473,
+      -0.093,
+      0.9345
     ],
     "breastCenter": [
-      -0.4249,
-      0.013,
-      0.6202
+      -0.3936,
+      0.003,
+      0.6237
     ],
     "breastBounds": {
       "min": [
-        -0.7426,
-        -0.4424,
-        0.0343
+        -0.7173,
+        -0.4519,
+        0.085
       ],
       "max": [
-        0.1459,
-        0.771,
-        0.889
+        0.1738,
+        0.7693,
+        0.9154
       ]
     },
     "inframammaryFold": [
-      -0.3827,
-      -0.4424,
-      0.5792
+      -0.3552,
+      -0.4519,
+      0.5832
     ],
     "latissimusCenter": [
-      -0.2737,
-      -0.4837,
-      -0.7333
+      -0.356,
+      -0.4863,
+      -0.6813
     ],
     "latissimusBounds": {
       "min": [
-        -0.9461,
-        -2.083,
-        -1.0654
+        -0.9942,
+        -2.1338,
+        -1.104
       ],
       "max": [
-        0.3272,
-        0.6839,
-        -0.4109
+        0.2965,
+        0.7028,
+        -0.3145
       ]
     },
     "latissimusAnteriorBorder": [
       [
-        -0.8893,
-        0.6839,
-        -0.4383
+        -0.9507,
+        0.5962,
+        -0.3281
       ],
       [
-        -0.6573,
-        -0.4054,
-        -0.4493
+        -0.7341,
+        -0.4051,
+        -0.4094
       ]
     ],
     "latissimusInferior": [
-      0.2647,
-      -2.083,
-      -0.7851
+      0.2408,
+      -2.1338,
+      -0.5615
     ],
     "scapulaInferiorAngle": [
-      -0.3368,
-      -0.0333,
-      -0.9056
+      -0.4387,
+      -0.0467,
+      -1.0153
     ],
     "trapeziusInferiorBorder": [
-      0.3206,
-      -0.9335,
-      -0.724
+      0.2965,
+      -0.9112,
+      -0.7263
     ],
     "iliacCrestTop": [
-      -0.4242,
-      -1.598,
-      -0.5051
+      -0.4902,
+      -1.6426,
+      -0.2783
     ],
     "thoracodorsalArteryOrigin": [
-      -0.6074,
-      0.6462,
-      -0.3486
+      -0.6187,
+      0.6556,
+      -0.3454
     ],
     "thoracodorsalArteryDistal": [
-      -0.6583,
-      0.0884,
-      -0.5099
+      -0.7366,
+      0.0909,
+      -0.5406
     ],
     "thoracodorsalNerveDistal": [
-      -0.4405,
-      -0.8328,
-      -0.5999
+      -0.4693,
+      -0.8244,
+      -0.5837
     ],
     "axillaryArteryCenter": [
-      -0.5433,
-      0.8185,
-      -0.3243
+      -0.5576,
+      0.83,
+      -0.3013
     ],
     "skinPaddleCenter": [
-      -0.6733,
-      -0.3836,
-      -0.8814
+      -0.6913,
+      -0.387,
+      -0.86
     ],
     "unitsPerMm": 0.006953
   },
   "structures": {
     "skin": {
-      "label": "Pele (HRA feminino)",
+      "label": "Pele do tronco",
       "group": "Superfície",
       "visible": true,
       "labelAnchor": [
-        0.339,
-        -0.4646,
-        -0.9106
+        0.3082,
+        -1.0678,
+        -0.8704
       ],
       "meshNames": [
         "hra_VH_F_skin"
+      ]
+    },
+    "arm-skin": {
+      "label": "Pele do braço e da mão",
+      "group": "Superfície",
+      "visible": true,
+      "labelAnchor": [
+        -1.1578,
+        -0.9091,
+        -0.1132
+      ],
+      "meshNames": [
+        "hra_axilla-left-chest",
+        "hra_axilla-left-arm",
+        "hra_arm-left",
+        "hra_arm-right"
+      ]
+    },
+    "skin-closures": {
+      "label": "Fechamento dos cortes da pele",
+      "group": "Superfície",
+      "visible": true,
+      "labelAnchor": [
+        1.4167,
+        -0.2817,
+        -0.372
+      ],
+      "meshNames": [
+        "hra_closure-thigh-right",
+        "hra_closure-thigh-left",
+        "hra_closure-armhole-right",
+        "hra_closure-neck",
+        "hra_closure-armhole-left"
       ]
     },
     "breast": {
@@ -169,9 +266,9 @@
       "group": "Mama",
       "visible": true,
       "labelAnchor": [
-        -0.4461,
-        -0.0598,
-        0.711
+        -0.4129,
+        -0.0735,
+        0.7081
       ],
       "meshNames": [
         "hra_VH_F_main_lactiferous_sinuses_L",
@@ -184,9 +281,9 @@
       "group": "Mama",
       "visible": true,
       "labelAnchor": [
-        -0.4115,
-        0.0075,
-        0.6481
+        -0.3793,
+        0.0014,
+        0.6295
       ],
       "meshNames": [
         "hra_VH_F_fat_L"
@@ -197,9 +294,9 @@
       "group": "Mama",
       "visible": false,
       "labelAnchor": [
-        -0.5227,
-        -0.0189,
-        0.8221
+        -0.4844,
+        -0.0295,
+        0.8533
       ],
       "meshNames": [
         "hra_VH_F_suspensory_ligaments_L"
@@ -210,9 +307,9 @@
       "group": "Mama",
       "visible": true,
       "labelAnchor": [
-        -0.517,
-        -0.0667,
-        0.8978
+        -0.4742,
+        -0.0806,
+        0.9309
       ],
       "meshNames": [
         "hra_VH_F_areola_L",
@@ -225,9 +322,9 @@
       "group": "Mama",
       "visible": true,
       "labelAnchor": [
-        0.956,
-        -0.0406,
-        0.7846
+        1.0249,
+        -0.0565,
+        0.7261
       ],
       "meshNames": [
         "hra_VH_F_suspensory_ligaments_R",
@@ -245,9 +342,9 @@
       "group": "Músculos",
       "visible": true,
       "labelAnchor": [
-        -0.2942,
-        -0.4886,
-        -0.8289
+        -0.4355,
+        -0.5423,
+        -0.6928
       ],
       "meshNames": [
         "bp30_FMA13359"
@@ -258,9 +355,9 @@
       "group": "Músculos",
       "visible": false,
       "labelAnchor": [
-        -0.571,
-        0.2917,
-        -0.4836
+        -0.5967,
+        0.3274,
+        -0.5097
       ],
       "meshNames": [
         "bp43_FJ1459M"
@@ -271,9 +368,9 @@
       "group": "Músculos",
       "visible": false,
       "labelAnchor": [
-        -0.3705,
-        0.4094,
-        0.1574
+        -0.3528,
+        0.405,
+        0.1238
       ],
       "meshNames": [
         "bp43_FJ1464M",
@@ -286,9 +383,9 @@
       "group": "Músculos",
       "visible": false,
       "labelAnchor": [
-        -0.4523,
-        0.4701,
-        -0.0169
+        -0.4441,
+        0.4699,
+        -0.0332
       ],
       "meshNames": [
         "bp43_FJ1456M"
@@ -299,9 +396,9 @@
       "group": "Músculos",
       "visible": false,
       "labelAnchor": [
-        -0.2015,
-        0.9715,
-        -0.1729
+        -0.203,
+        0.9918,
+        -0.1403
       ],
       "meshNames": [
         "bp43_FJ1460M"
@@ -312,9 +409,9 @@
       "group": "Músculos",
       "visible": false,
       "labelAnchor": [
-        -0.025,
-        0.9328,
-        -0.9477
+        0.0005,
+        0.8219,
+        -1.0219
       ],
       "meshNames": [
         "bp43_FJ1520M",
@@ -327,9 +424,9 @@
       "group": "Músculos",
       "visible": false,
       "labelAnchor": [
-        0.1036,
-        0.7539,
-        -0.8818
+        0.0722,
+        0.7758,
+        -0.9572
       ],
       "meshNames": [
         "bp43_FJ1536M",
@@ -341,9 +438,9 @@
       "group": "Músculos",
       "visible": false,
       "labelAnchor": [
-        -0.0036,
-        1.3365,
-        -0.5911
+        -0.0759,
+        1.2525,
+        -0.6899
       ],
       "meshNames": [
         "bp43_FJ1532M"
@@ -354,9 +451,9 @@
       "group": "Músculos",
       "visible": false,
       "labelAnchor": [
-        -0.6299,
-        0.4086,
-        -0.644
+        -0.7125,
+        0.4089,
+        -0.6255
       ],
       "meshNames": [
         "bp43_FJ1507M"
@@ -367,9 +464,9 @@
       "group": "Músculos",
       "visible": false,
       "labelAnchor": [
-        -0.6281,
-        0.601,
-        -0.665
+        -0.6738,
+        0.6282,
+        -0.6827
       ],
       "meshNames": [
         "bp43_FJ1508M"
@@ -380,9 +477,9 @@
       "group": "Músculos",
       "visible": false,
       "labelAnchor": [
-        -0.3873,
-        0.5829,
-        -0.6987
+        -0.4286,
+        0.6164,
+        -0.7665
       ],
       "meshNames": [
         "bp43_FJ1504M"
@@ -393,9 +490,9 @@
       "group": "Músculos",
       "visible": false,
       "labelAnchor": [
-        -0.6229,
-        0.7273,
-        -0.6878
+        -0.5906,
+        0.7251,
+        -0.7141
       ],
       "meshNames": [
         "bp43_FJ1500M"
@@ -406,9 +503,9 @@
       "group": "Músculos",
       "visible": false,
       "labelAnchor": [
-        -0.6527,
-        0.9317,
-        -0.5857
+        -0.629,
+        0.9628,
+        -0.5691
       ],
       "meshNames": [
         "bp43_FJ1506M"
@@ -419,9 +516,9 @@
       "group": "Músculos",
       "visible": false,
       "labelAnchor": [
-        -0.962,
-        0.8327,
-        -0.6391
+        -0.9958,
+        0.8397,
+        -0.5752
       ],
       "meshNames": [
         "bp43_FJ1468M",
@@ -434,9 +531,9 @@
       "group": "Músculos",
       "visible": false,
       "labelAnchor": [
-        -0.9945,
-        -0.0053,
-        -0.3449
+        -1.0924,
+        0.098,
+        -0.2069
       ],
       "meshNames": [
         "bp43_FJ1512M",
@@ -449,9 +546,9 @@
       "group": "Músculos",
       "visible": false,
       "labelAnchor": [
-        -1.0497,
-        -0.257,
-        -0.6399
+        -1.2294,
+        -0.1566,
+        -0.4394
       ],
       "meshNames": [
         "bp43_FJ1477M",
@@ -459,17 +556,75 @@
         "bp43_FJ1480M"
       ]
     },
+    "neck-muscles": {
+      "label": "Esternocleidomastóideo e escalenos",
+      "group": "Músculos",
+      "visible": false,
+      "labelAnchor": [
+        0.0544,
+        1.29,
+        -0.2298
+      ],
+      "meshNames": [
+        "za_Sternocleidomastoid_musclel",
+        "za_Scalenus_anterior_musclel",
+        "za_Scalenus_medius_musclel",
+        "za_Scalenus_posterior_musclel"
+      ]
+    },
     "external-oblique": {
       "label": "Oblíquo externo",
       "group": "Músculos",
       "visible": false,
       "labelAnchor": [
-        -0.2423,
-        -1.2324,
-        0.3718
+        -0.3404,
+        -1.2241,
+        0.5084
       ],
       "meshNames": [
         "bp43_FJ1452M"
+      ]
+    },
+    "internal-oblique": {
+      "label": "Oblíquo interno",
+      "group": "Músculos",
+      "visible": false,
+      "labelAnchor": [
+        -0.1752,
+        -1.2884,
+        0.4604
+      ],
+      "meshNames": [
+        "za_Internal_abdominal_oblique_musclel"
+      ]
+    },
+    "transversus-abdominis": {
+      "label": "Transverso do abdome",
+      "group": "Músculos",
+      "visible": false,
+      "labelAnchor": [
+        -0.3702,
+        -1.144,
+        0.0573
+      ],
+      "meshNames": [
+        "za_Transversus_abdominis_musclel"
+      ]
+    },
+    "rectus-abdominis": {
+      "label": "Retos do abdome e piramidais",
+      "group": "Músculos",
+      "visible": false,
+      "labelAnchor": [
+        0.3604,
+        -0.9509,
+        0.6105
+      ],
+      "meshNames": [
+        "za_Rectus_abdominis_musclel",
+        "za_Rectus_abdominis_muscler",
+        "za_Pyramidalis_musclel",
+        "za_Pyramidalis_muscler"
       ]
     },
     "serratus-posterior": {
@@ -477,9 +632,9 @@
       "group": "Músculos",
       "visible": false,
       "labelAnchor": [
-        -0.1413,
-        -0.5325,
-        -0.8842
+        -0.1025,
+        -0.5512,
+        -0.8802
       ],
       "meshNames": [
         "bp43_FJ1541M",
@@ -491,9 +646,9 @@
       "group": "Músculos",
       "visible": false,
       "labelAnchor": [
-        0.109,
-        -0.1281,
-        -0.7244
+        0.4966,
+        -0.1279,
+        -0.7345
       ],
       "meshNames": [
         "bp43_FJ1451M",
@@ -509,9 +664,9 @@
       "group": "Músculos",
       "visible": false,
       "labelAnchor": [
-        0.9489,
-        0.4509,
-        0.1469
+        0.9973,
+        0.4393,
+        0.0768
       ],
       "meshNames": [
         "bp43_FJ1456",
@@ -520,14 +675,70 @@
         "bp43_FJ1446"
       ]
     },
+    "contralateral-superficial-muscles": {
+      "label": "Músculos superficiais contralaterais",
+      "group": "Músculos",
+      "visible": false,
+      "labelAnchor": [
+        1.0865,
+        -0.462,
+        -0.6223
+      ],
+      "meshNames": [
+        "mirror_bp43_FJ1452M",
+        "mirror_bp43_FJ1520M",
+        "mirror_bp43_FJ1521M",
+        "mirror_bp43_FJ1554M",
+        "mirror_bp43_FJ1468M",
+        "mirror_bp43_FJ1513M",
+        "mirror_bp43_FJ1467M",
+        "mirror_bp30_FMA13359"
+      ]
+    },
+    "contralateral-deep-muscles": {
+      "label": "Músculos profundos contralaterais",
+      "group": "Músculos",
+      "visible": false,
+      "labelAnchor": [
+        1.0988,
+        -0.3668,
+        -0.274
+      ],
+      "meshNames": [
+        "mirror_bp43_FJ1459M",
+        "mirror_bp43_FJ1541M",
+        "mirror_bp43_FJ1542M",
+        "mirror_bp43_FJ1536M",
+        "mirror_bp43_FJ1532M",
+        "mirror_bp43_FJ1477M",
+        "mirror_bp43_FJ1537M",
+        "mirror_bp43_FJ1504M",
+        "mirror_bp43_FJ1512M",
+        "mirror_bp43_FJ1460M",
+        "mirror_bp43_FJ1479M",
+        "mirror_bp43_FJ1478M",
+        "mirror_bp43_FJ1507M",
+        "mirror_bp43_FJ1506M",
+        "mirror_bp43_FJ1500M",
+        "mirror_bp43_FJ1480M",
+        "mirror_bp43_FJ1508M",
+        "mirror_bp43_FJ1488M",
+        "mirror_za_Internal_abdominal_oblique_musclel",
+        "mirror_za_Transversus_abdominis_musclel",
+        "mirror_za_Sternocleidomastoid_musclel",
+        "mirror_za_Scalenus_anterior_musclel",
+        "mirror_za_Scalenus_medius_musclel",
+        "mirror_za_Scalenus_posterior_musclel"
+      ]
+    },
     "pectoral-fascia": {
       "label": "Fáscias peitoral e clavipeitoral",
       "group": "Fáscias",
       "visible": false,
       "labelAnchor": [
-        -0.3487,
-        0.501,
-        0.0939
+        -0.2981,
+        0.5204,
+        0.0819
       ],
       "meshNames": [
         "za_Pectoral_fascial",
@@ -539,9 +750,9 @@
       "group": "Fáscias",
       "visible": false,
       "labelAnchor": [
-        0.0065,
-        -1.4076,
-        -0.6658
+        -0.0153,
+        -1.4161,
+        -0.6043
       ],
       "meshNames": [
         "za_Anterior_layer_of_thoracolumbar_fascial",
@@ -554,12 +765,47 @@
       "group": "Fáscias",
       "visible": false,
       "labelAnchor": [
-        -0.9587,
-        0.6778,
-        -0.5442
+        -0.9832,
+        0.7317,
+        -0.4573
       ],
       "meshNames": [
         "za_Deltoid_fascial"
+      ]
+    },
+    "abdominal-fascia": {
+      "label": "Fáscia do abdome, linha alba e ligamentos inguinais",
+      "group": "Fáscias",
+      "visible": false,
+      "labelAnchor": [
+        0.2903,
+        -1.4162,
+        -0.7022
+      ],
+      "meshNames": [
+        "bp43_FJ7211",
+        "bp43_FJ7307",
+        "za_Linea_alba",
+        "za_Investing_abdominal_fascial",
+        "za_Investing_abdominal_fasciar"
+      ]
+    },
+    "contralateral-fasciae": {
+      "label": "Fáscias contralaterais",
+      "group": "Fáscias",
+      "visible": false,
+      "labelAnchor": [
+        1.1761,
+        0.4488,
+        -0.1508
+      ],
+      "meshNames": [
+        "mirror_za_Pectoral_fascial",
+        "mirror_za_Clavipectoral_fascial",
+        "mirror_za_Anterior_layer_of_thoracolumbar_fascial",
+        "mirror_za_Middle_layer_of_thoracolumbar_fascial",
+        "mirror_za_Posterior_layer_of_thoracolumbar_fascial",
+        "mirror_za_Deltoid_fascial"
       ]
     },
     "axillary-vessels": {
@@ -567,9 +813,9 @@
       "group": "Vasos",
       "visible": false,
       "labelAnchor": [
-        -0.5948,
-        0.8541,
-        -0.3061
+        -0.617,
+        0.8328,
+        -0.2274
       ],
       "meshNames": [
         "bp43_FJ2217",
@@ -581,9 +827,9 @@
       "group": "Vasos",
       "visible": false,
       "labelAnchor": [
-        -0.1067,
-        1.0548,
-        -0.2025
+        -0.1017,
+        1.0921,
+        -0.2015
       ],
       "meshNames": [
         "bp43_FJ3479",
@@ -595,9 +841,9 @@
       "group": "Vasos",
       "visible": false,
       "labelAnchor": [
-        0.938,
-        0.8551,
-        -0.1559
+        0.9456,
+        0.8729,
+        -0.1924
       ],
       "meshNames": [
         "bp43_FJ2361",
@@ -615,9 +861,9 @@
       "group": "Vasos",
       "visible": false,
       "labelAnchor": [
-        -0.5697,
-        0.2422,
-        -0.0323
+        -0.5743,
+        0.2308,
+        -0.0429
       ],
       "meshNames": [
         "bp43_FJ2233",
@@ -629,9 +875,9 @@
       "group": "Vasos",
       "visible": false,
       "labelAnchor": [
-        -0.6717,
-        0.727,
-        -0.3836
+        -0.6841,
+        0.7327,
+        -0.3629
       ],
       "meshNames": [
         "bp43_FJ2222",
@@ -645,9 +891,9 @@
       "group": "Vasos",
       "visible": true,
       "labelAnchor": [
-        -0.6109,
-        0.4819,
-        -0.4106
+        -0.6559,
+        0.4427,
+        -0.4337
       ],
       "meshNames": [
         "bp43_FJ2253",
@@ -659,9 +905,9 @@
       "group": "Vasos",
       "visible": false,
       "labelAnchor": [
-        -0.9024,
-        0.7124,
-        -0.3311
+        -0.9085,
+        0.7273,
+        -0.2719
       ],
       "meshNames": [
         "bp43_FJ2212",
@@ -675,9 +921,9 @@
       "group": "Vasos",
       "visible": false,
       "labelAnchor": [
-        -1.0225,
-        -0.5703,
-        -0.3145
+        -1.2171,
+        -0.438,
+        -0.1861
       ],
       "meshNames": [
         "bp43_FJ2220",
@@ -692,16 +938,17 @@
       "group": "Vasos",
       "visible": false,
       "labelAnchor": [
-        -0.124,
-        -0.5962,
-        0.4248
+        -0.0538,
+        -0.2138,
+        0.3678
       ],
       "meshNames": [
         "bp43_FJ1972",
         "bp43_FJ1988",
         "bp43_FJ3530",
         "bp43_FJ1979",
-        "bp43_FJ1971"
+        "bp43_FJ1971",
+        "derived_internal_thoracic_vein"
       ]
     },
     "intercostal-vessels": {
@@ -709,9 +956,9 @@
       "group": "Vasos",
       "visible": false,
       "labelAnchor": [
-        0.2674,
-        -0.1913,
-        -0.3509
+        0.1139,
+        -0.1826,
+        -0.4092
       ],
       "meshNames": [
         "bp43_FJ1994",
@@ -735,9 +982,9 @@
       "group": "Vasos",
       "visible": false,
       "labelAnchor": [
-        -0.2868,
-        0.937,
-        -0.6876
+        -0.316,
+        1.0089,
+        -0.7391
       ],
       "meshNames": [
         "bp43_FJ2232",
@@ -747,14 +994,98 @@
         "bp43_FJ2257"
       ]
     },
+    "epigastric-vessels": {
+      "label": "Vasos epigástricos e ilíacos externos",
+      "group": "Vasos",
+      "visible": false,
+      "labelAnchor": [
+        0.0065,
+        -1.7638,
+        0.479
+      ],
+      "meshNames": [
+        "bp43_FJ3511",
+        "bp43_FJ3512",
+        "bp43_FJ3529",
+        "bp43_FJ2122",
+        "bp43_FJ3466",
+        "bp43_FJ3484",
+        "bp43_FJ3522",
+        "bp43_FJ3523",
+        "bp43_FJ3524",
+        "bp43_FJ3604",
+        "bp43_FJ3605",
+        "bp43_FJ1936",
+        "bp43_FJ3615",
+        "bp43_FJ3567",
+        "bp43_FJ3568"
+      ]
+    },
+    "contralateral-vessels": {
+      "label": "Vasos e linfonodos contralaterais",
+      "group": "Vasos",
+      "visible": false,
+      "labelAnchor": [
+        1.5253,
+        0.0515,
+        -0.2701
+      ],
+      "meshNames": [
+        "mirror_bp43_FJ2220",
+        "mirror_bp43_FJ2218",
+        "mirror_bp43_FJ2232",
+        "mirror_bp43_FJ1972",
+        "mirror_bp43_FJ2233",
+        "mirror_bp43_FJ2219",
+        "mirror_bp43_FJ2212",
+        "mirror_bp43_FJ1988",
+        "mirror_bp43_FJ2213",
+        "mirror_bp43_FJ2313",
+        "mirror_bp43_FJ1974",
+        "mirror_bp43_FJ1979",
+        "mirror_bp43_FJ2225",
+        "mirror_bp43_FJ1976",
+        "mirror_bp43_FJ2217",
+        "mirror_bp43_FJ2253",
+        "mirror_bp43_FJ2250",
+        "mirror_bp43_FJ2251",
+        "mirror_bp43_FJ2216",
+        "mirror_bp43_FJ2254",
+        "mirror_bp43_FJ1973",
+        "mirror_bp43_FJ1977",
+        "mirror_bp43_FJ1987",
+        "mirror_bp43_FJ2239",
+        "mirror_bp43_FJ2222",
+        "mirror_bp43_FJ2246",
+        "mirror_bp43_FJ1986",
+        "mirror_bp43_FJ2221",
+        "mirror_bp43_FJ2240",
+        "mirror_bp43_FJ2256",
+        "mirror_bp43_FJ3479",
+        "mirror_bp43_FJ2247",
+        "mirror_bp43_FJ3486",
+        "mirror_bp43_FJ2257",
+        "mirror_bp43_FJ1970",
+        "mirror_bp43_FJ3529",
+        "mirror_bp43_FJ2122",
+        "mirror_za_Anterior_axillary_nodesl",
+        "mirror_za_Posterior_axillary_nodesl",
+        "mirror_za_Lateral_axillary_nodesl",
+        "mirror_za_Central_axillary_nodesl",
+        "mirror_za_Apical_axillary_nodesl",
+        "mirror_za_Interpectoral_nodesl",
+        "mirror_za_Parasternal_nodesl",
+        "mirror_derived_internal_thoracic_vein"
+      ]
+    },
     "thoracodorsal-nerve": {
       "label": "Nervo toracodorsal",
       "group": "Nervos",
       "visible": true,
       "labelAnchor": [
-        -0.4962,
-        -0.2324,
-        -0.7168
+        -0.5583,
+        -0.2709,
+        -0.7376
       ],
       "meshNames": [
         "bp43_FJ4256"
@@ -765,9 +1096,9 @@
       "group": "Nervos",
       "visible": false,
       "labelAnchor": [
-        -0.2966,
-        0.7079,
-        -0.0308
+        -0.4516,
+        0.7438,
+        -0.3096
       ],
       "meshNames": [
         "bp43_FJ4222"
@@ -778,9 +1109,9 @@
       "group": "Nervos",
       "visible": false,
       "labelAnchor": [
-        -0.4379,
-        0.3662,
-        0.0689
+        -0.3278,
+        0.4436,
+        0.0904
       ],
       "meshNames": [
         "bp43_FJ4223",
@@ -792,9 +1123,9 @@
       "group": "Nervos",
       "visible": false,
       "labelAnchor": [
-        -0.8038,
-        0.5266,
-        -0.4095
+        -0.834,
+        0.5489,
+        -0.3643
       ],
       "meshNames": [
         "bp43_FJ4185"
@@ -805,9 +1136,9 @@
       "group": "Nervos",
       "visible": false,
       "labelAnchor": [
-        -0.0237,
-        0.7866,
-        0.0382
+        -0.5635,
+        -0.0581,
+        -0.1143
       ],
       "meshNames": [
         "bp43_FJ4197",
@@ -816,17 +1147,26 @@
         "bp43_FJ4209",
         "bp43_FJ4174",
         "bp43_FJ4159",
-        "bp43_FJ4163"
+        "bp43_FJ4163",
+        "za_Intercostal_nerve_3l",
+        "za_Intercostal_nerve_4l",
+        "za_Intercostal_nerve_5l",
+        "za_Intercostal_nerve_6l",
+        "za_Intercostal_nerve_7l",
+        "za_Intercostal_nerve_8l",
+        "za_Intercostal_nerve_9l",
+        "za_Intercostal_nerve_10l",
+        "za_Intercostal_nerve_11l"
       ]
     },
     "brachial-plexus": {
-      "label": "Plexo braquial (troncos, fascículos, ramos)",
+      "label": "Plexo braquial (troncos, fascículos, ramos) e supraescapular",
       "group": "Nervos",
       "visible": false,
       "labelAnchor": [
-        -0.0516,
-        1.2074,
-        -0.4001
+        -0.229,
+        1.1819,
+        -0.4834
       ],
       "meshNames": [
         "bp43_FJ4264",
@@ -842,7 +1182,8 @@
         "bp43_FJ4276",
         "bp43_FJ4274",
         "bp43_FJ4245",
-        "bp43_FJ4273"
+        "bp43_FJ4273",
+        "za_Suprascapular_nervel"
       ]
     },
     "arm-nerves": {
@@ -850,18 +1191,73 @@
       "group": "Nervos",
       "visible": false,
       "labelAnchor": [
-        -0.9861,
-        -0.5492,
-        -0.3535
+        -1.1157,
+        -0.3272,
+        -0.2263
       ],
       "meshNames": [
         "bp43_FJ4240",
         "bp43_FJ4258",
         "bp43_FJ4224",
         "bp43_FJ4225",
-        "bp43_FJ4171",
         "bp43_FJ4172",
-        "bp43_FJ4243"
+        "za_Axillary_nervel",
+        "za_Muscular_branches_of_axillary_nervel"
+      ]
+    },
+    "contralateral-nerves": {
+      "label": "Nervos contralaterais",
+      "group": "Nervos",
+      "visible": false,
+      "labelAnchor": [
+        1.1066,
+        0.2031,
+        -0.1838
+      ],
+      "meshNames": [
+        "mirror_bp43_FJ4240",
+        "mirror_bp43_FJ4258",
+        "mirror_bp43_FJ4224",
+        "mirror_bp43_FJ4225",
+        "mirror_bp43_FJ4223",
+        "mirror_bp43_FJ4256",
+        "mirror_bp43_FJ4264",
+        "mirror_bp43_FJ4275",
+        "mirror_bp43_FJ4244",
+        "mirror_bp43_FJ4185",
+        "mirror_bp43_FJ4222",
+        "mirror_bp43_FJ4197",
+        "mirror_bp43_FJ4178",
+        "mirror_bp43_FJ4280",
+        "mirror_bp43_FJ4265",
+        "mirror_bp43_FJ4267",
+        "mirror_bp43_FJ4266",
+        "mirror_bp43_FJ4242",
+        "mirror_bp43_FJ4213",
+        "mirror_bp43_FJ4209",
+        "mirror_bp43_FJ4174",
+        "mirror_bp43_FJ4159",
+        "mirror_bp43_FJ4172",
+        "mirror_bp43_FJ4241",
+        "mirror_bp43_FJ4163",
+        "mirror_bp43_FJ4290",
+        "mirror_bp43_FJ4276",
+        "mirror_bp43_FJ4274",
+        "mirror_bp43_FJ4245",
+        "mirror_bp43_FJ4273",
+        "mirror_za_Lateral_pectoral_nervel",
+        "mirror_za_Intercostal_nerve_3l",
+        "mirror_za_Intercostal_nerve_4l",
+        "mirror_za_Intercostal_nerve_5l",
+        "mirror_za_Intercostal_nerve_6l",
+        "mirror_za_Intercostal_nerve_7l",
+        "mirror_za_Intercostal_nerve_8l",
+        "mirror_za_Intercostal_nerve_9l",
+        "mirror_za_Intercostal_nerve_10l",
+        "mirror_za_Intercostal_nerve_11l",
+        "mirror_za_Suprascapular_nervel",
+        "mirror_za_Axillary_nervel",
+        "mirror_za_Muscular_branches_of_axillary_nervel"
       ]
     },
     "axillary-lymph-nodes": {
@@ -869,9 +1265,9 @@
       "group": "Linfáticos",
       "visible": false,
       "labelAnchor": [
-        -0.4794,
-        0.5385,
-        -0.0665
+        -0.499,
+        0.4708,
+        -0.0769
       ],
       "meshNames": [
         "za_Anterior_axillary_nodesl",
@@ -884,13 +1280,13 @@
       ]
     },
     "chest-wall": {
-      "label": "Costelas, esterno e vértebras",
+      "label": "Costelas, esterno, coluna e sacro",
       "group": "Esqueleto",
       "visible": true,
       "labelAnchor": [
-        0.3034,
-        0.1023,
-        -0.4369
+        0.2915,
+        -0.0288,
+        -0.4491
       ],
       "meshNames": [
         "bp43_FJ3233",
@@ -933,7 +1329,17 @@
         "bp43_FJ3163",
         "bp43_FJ3160",
         "bp43_FJ3158",
-        "bp43_FJ3153"
+        "bp43_FJ3153",
+        "bp43_FJ3161",
+        "bp43_FJ3164",
+        "bp43_FJ3167",
+        "bp43_FJ3172",
+        "bp43_FJ3162",
+        "bp43_FJ3165",
+        "bp43_FJ3168",
+        "bp43_FJ3393",
+        "za_Vertebra_C6",
+        "za_Coccyx"
       ]
     },
     "costal-cartilages": {
@@ -941,9 +1347,9 @@
       "group": "Esqueleto",
       "visible": true,
       "labelAnchor": [
-        0.4003,
-        -0.2268,
-        0.52
+        0.4322,
+        -0.2382,
+        0.4635
       ],
       "meshNames": [
         "bp43_FJ3345",
@@ -973,29 +1379,47 @@
       "group": "Esqueleto",
       "visible": true,
       "labelAnchor": [
-        -0.0863,
-        0.8042,
-        -0.8451
+        -0.0989,
+        0.8596,
+        -0.9526
       ],
       "meshNames": [
         "bp43_FJ3279",
         "bp43_FJ3384",
         "bp43_FJ3262",
         "bp43_FJ3237",
-        "bp43_FJ3362"
+        "bp43_FJ3362",
+        "mirror_bp43_FJ3262"
       ]
     },
-    "iliac-crest": {
-      "label": "Osso do quadril (crista ilíaca)",
+    "forearm-bones": {
+      "label": "Rádio e ulna",
       "group": "Esqueleto",
       "visible": false,
       "labelAnchor": [
-        -0.1447,
-        -2.3397,
-        -0.3784
+        -1.3462,
+        -0.9509,
+        -0.2083
       ],
       "meshNames": [
-        "bp43_FJ3288"
+        "za_Radiusl",
+        "za_Ulnal",
+        "mirror_za_Radiusl",
+        "mirror_za_Ulnal"
+      ]
+    },
+    "iliac-crest": {
+      "label": "Ossos do quadril (crista ilíaca)",
+      "group": "Esqueleto",
+      "visible": false,
+      "labelAnchor": [
+        0.6219,
+        -2.2842,
+        -0.2799
+      ],
+      "meshNames": [
+        "bp43_FJ3288",
+        "bp43_FJ3152"
       ]
     }
   },
@@ -1009,7 +1433,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA13337",
       "sourceId": "FJ1452M",
-      "triangles": 111826
+      "triangles": 44730
     },
     {
       "name": "bp43_FJ1451M",
@@ -1086,7 +1510,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA13399",
       "sourceId": "FJ1459M",
-      "triangles": 49212
+      "triangles": 24606
     },
     {
       "name": "bp43_FJ1994",
@@ -1471,7 +1895,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA33587",
       "sourceId": "FJ1521M",
-      "triangles": 7108
+      "triangles": 5142
     },
     {
       "name": "bp43_FJ3225",
@@ -1548,7 +1972,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA32541",
       "sourceId": "FJ1532M",
-      "triangles": 4718
+      "triangles": 3394
     },
     {
       "name": "bp43_FJ3178",
@@ -1724,6 +2148,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA37066",
       "sourceId": "FJ4225",
+      "derived": "Trajeto refeito no braço: atravessa o coracobraquial e segue sob o bíceps (na fonte ele passa por dentro do bíceps).",
       "triangles": 3264
     },
     {
@@ -1779,7 +2204,8 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA4785",
       "sourceId": "FJ3530",
-      "triangles": 2938
+      "derived": "Trajeto refeito ao longo da artéria que ela acompanha (a fonte não traz esta veia no lugar certo).",
+      "triangles": 1464
     },
     {
       "name": "bp43_FJ2313",
@@ -2175,7 +2601,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA24105",
       "sourceId": "FJ4264",
-      "triangles": 1926
+      "triangles": 1794
     },
     {
       "name": "bp43_FJ1513M",
@@ -2263,7 +2689,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA65416",
       "sourceId": "FJ4244",
-      "triangles": 1698
+      "triangles": 1680
     },
     {
       "name": "bp43_FJ2254",
@@ -2274,6 +2700,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA71215",
       "sourceId": "FJ2254",
+      "derived": "Trajeto distal refeito ao lado da artéria toracodorsal (na fonte ela desce sobre o serrátil, longe do grande dorsal).",
       "triangles": 1688
     },
     {
@@ -2340,6 +2767,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA79667",
       "sourceId": "FJ4222",
+      "derived": "Trajeto recuado para a linha axilar média, sobre o serrátil (na fonte ele desce à frente dos vasos torácicos laterais).",
       "triangles": 1560
     },
     {
@@ -2827,17 +3255,6 @@
       "triangles": 658
     },
     {
-      "name": "bp43_FJ4171",
-      "structure": "arm-nerves",
-      "tissue": "nerve",
-      "source": "BodyParts3D 4.3",
-      "sourceName": "Left axillary nerve",
-      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
-      "fma": "FMA37074",
-      "sourceId": "FJ4171",
-      "triangles": 654
-    },
-    {
       "name": "bp43_FJ3337",
       "structure": "costal-cartilages",
       "tissue": "cartilage",
@@ -3036,17 +3453,6 @@
       "triangles": 366
     },
     {
-      "name": "bp43_FJ4243",
-      "structure": "arm-nerves",
-      "tissue": "nerve",
-      "source": "BodyParts3D 4.3",
-      "sourceName": "Left axillary nerve",
-      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
-      "fma": "FMA37074",
-      "sourceId": "FJ4243",
-      "triangles": 360
-    },
-    {
       "name": "bp43_FJ4276",
       "structure": "brachial-plexus",
       "tissue": "nerve",
@@ -3102,6 +3508,293 @@
       "triangles": 206
     },
     {
+      "name": "bp43_FJ3161",
+      "structure": "chest-wall",
+      "tissue": "bone",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Third cervical vertebra",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "fma": "FMA12521",
+      "sourceId": "FJ3161",
+      "triangles": 250
+    },
+    {
+      "name": "bp43_FJ3164",
+      "structure": "chest-wall",
+      "tissue": "bone",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Fourth cervical vertebra",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "fma": "FMA12522",
+      "sourceId": "FJ3164",
+      "triangles": 680
+    },
+    {
+      "name": "bp43_FJ3167",
+      "structure": "chest-wall",
+      "tissue": "bone",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Fifth cervical vertebra",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "fma": "FMA12523",
+      "sourceId": "FJ3167",
+      "triangles": 2214
+    },
+    {
+      "name": "bp43_FJ3172",
+      "structure": "chest-wall",
+      "tissue": "bone",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Seventh cervical vertebra",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "fma": "FMA12525",
+      "sourceId": "FJ3172",
+      "triangles": 1820
+    },
+    {
+      "name": "bp43_FJ3162",
+      "structure": "chest-wall",
+      "tissue": "bone",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Third lumbar vertebra",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "fma": "FMA13074",
+      "sourceId": "FJ3162",
+      "triangles": 3272
+    },
+    {
+      "name": "bp43_FJ3165",
+      "structure": "chest-wall",
+      "tissue": "bone",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Fourth lumbar vertebra",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "fma": "FMA13075",
+      "sourceId": "FJ3165",
+      "triangles": 3512
+    },
+    {
+      "name": "bp43_FJ3168",
+      "structure": "chest-wall",
+      "tissue": "bone",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Fifth lumbar vertebra",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "fma": "FMA13076",
+      "sourceId": "FJ3168",
+      "triangles": 3892
+    },
+    {
+      "name": "bp43_FJ3393",
+      "structure": "chest-wall",
+      "tissue": "bone",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Sacrum",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "fma": "FMA16202",
+      "sourceId": "FJ3393",
+      "triangles": 9922
+    },
+    {
+      "name": "bp43_FJ3152",
+      "structure": "iliac-crest",
+      "tissue": "bone",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right hip bone",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "fma": "FMA16586",
+      "sourceId": "FJ3152",
+      "triangles": 2374
+    },
+    {
+      "name": "bp43_FJ3511",
+      "structure": "epigastric-vessels",
+      "tissue": "artery",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Left inferior epigastric artery",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "fma": "FMA20689",
+      "sourceId": "FJ3511",
+      "triangles": 6824
+    },
+    {
+      "name": "bp43_FJ3512",
+      "structure": "epigastric-vessels",
+      "tissue": "vein",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Left inferior epigastric vein",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "fma": "FMA21164",
+      "sourceId": "FJ3512",
+      "triangles": 7466
+    },
+    {
+      "name": "bp43_FJ3529",
+      "structure": "epigastric-vessels",
+      "tissue": "artery",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Left superficial epigastric artery",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "fma": "FMA20736",
+      "sourceId": "FJ3529",
+      "triangles": 2622
+    },
+    {
+      "name": "bp43_FJ2122",
+      "structure": "epigastric-vessels",
+      "tissue": "vein",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Left superficial epigastric vein",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "fma": "FMA44341",
+      "sourceId": "FJ2122",
+      "triangles": 1470
+    },
+    {
+      "name": "bp43_FJ3466",
+      "structure": "epigastric-vessels",
+      "tissue": "artery",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Trunk proper of left external iliac artery",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "fma": "FMA69391",
+      "sourceId": "FJ3466",
+      "triangles": 462
+    },
+    {
+      "name": "bp43_FJ3484",
+      "structure": "epigastric-vessels",
+      "tissue": "vein",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Left external iliac vein",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "fma": "FMA18886",
+      "sourceId": "FJ3484",
+      "triangles": 670
+    },
+    {
+      "name": "bp43_FJ3522",
+      "structure": "epigastric-vessels",
+      "tissue": "vein",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Left external iliac vein",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "fma": "FMA18886",
+      "sourceId": "FJ3522",
+      "triangles": 168
+    },
+    {
+      "name": "bp43_FJ3523",
+      "structure": "epigastric-vessels",
+      "tissue": "vein",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Left external iliac vein",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "fma": "FMA18886",
+      "sourceId": "FJ3523",
+      "triangles": 186
+    },
+    {
+      "name": "bp43_FJ3524",
+      "structure": "epigastric-vessels",
+      "tissue": "vein",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Left external iliac vein",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "fma": "FMA18886",
+      "sourceId": "FJ3524",
+      "triangles": 112
+    },
+    {
+      "name": "bp43_FJ3604",
+      "structure": "epigastric-vessels",
+      "tissue": "artery",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right inferior epigastric artery",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "fma": "FMA20688",
+      "sourceId": "FJ3604",
+      "triangles": 6888
+    },
+    {
+      "name": "bp43_FJ3605",
+      "structure": "epigastric-vessels",
+      "tissue": "vein",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right inferior epigastric vein",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "fma": "FMA21163",
+      "sourceId": "FJ3605",
+      "triangles": 7790
+    },
+    {
+      "name": "bp43_FJ1936",
+      "structure": "epigastric-vessels",
+      "tissue": "artery",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right superior epigastric artery",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "fma": "FMA3988",
+      "sourceId": "FJ1936",
+      "triangles": 2252
+    },
+    {
+      "name": "bp43_FJ3615",
+      "structure": "epigastric-vessels",
+      "tissue": "vein",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right superior epigastric vein",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "fma": "FMA4771",
+      "sourceId": "FJ3615",
+      "derived": "Trajeto refeito ao longo da artéria que ela acompanha (a fonte não traz esta veia no lugar certo).",
+      "triangles": 1464
+    },
+    {
+      "name": "bp43_FJ3567",
+      "structure": "epigastric-vessels",
+      "tissue": "artery",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Trunk proper of right external iliac artery",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "fma": "FMA69390",
+      "sourceId": "FJ3567",
+      "triangles": 396
+    },
+    {
+      "name": "bp43_FJ3568",
+      "structure": "epigastric-vessels",
+      "tissue": "vein",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right external iliac vein",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "fma": "FMA18885",
+      "sourceId": "FJ3568",
+      "triangles": 724
+    },
+    {
+      "name": "bp43_FJ7211",
+      "structure": "abdominal-fascia",
+      "tissue": "ligament",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Left inguinal ligament",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "fma": "FMA21965",
+      "sourceId": "FJ7211",
+      "triangles": 5932
+    },
+    {
+      "name": "bp43_FJ7307",
+      "structure": "abdominal-fascia",
+      "tissue": "ligament",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right inguinal ligament",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "fma": "FMA21964",
+      "sourceId": "FJ7307",
+      "triangles": 5932
+    },
+    {
       "name": "bp30_FMA13359",
       "structure": "latissimus-dorsi",
       "tissue": "muscle",
@@ -3110,14 +3803,14 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA13359",
       "sourceId": "FMA13359",
-      "triangles": 227390
+      "triangles": 56846
     },
     {
       "name": "za_Pectoral_fascial",
       "structure": "pectoral-fascia",
       "tissue": "fascia",
       "source": "Z-Anatomy",
-      "sourceName": "Pectoral fascial",
+      "sourceName": "Left pectoral fascia",
       "license": "CC BY-SA 4.0",
       "triangles": 2709
     },
@@ -3126,7 +3819,7 @@
       "structure": "pectoral-fascia",
       "tissue": "fascia",
       "source": "Z-Anatomy",
-      "sourceName": "Clavipectoral fascial",
+      "sourceName": "Left clavipectoral fascia",
       "license": "CC BY-SA 4.0",
       "triangles": 1280
     },
@@ -3135,7 +3828,7 @@
       "structure": "thoracolumbar-fascia",
       "tissue": "fascia",
       "source": "Z-Anatomy",
-      "sourceName": "Anterior layer of thoracolumbar fascial",
+      "sourceName": "Anterior layer of left thoracolumbar fascia",
       "license": "CC BY-SA 4.0",
       "triangles": 176
     },
@@ -3144,7 +3837,7 @@
       "structure": "thoracolumbar-fascia",
       "tissue": "fascia",
       "source": "Z-Anatomy",
-      "sourceName": "Middle layer of thoracolumbar fascial",
+      "sourceName": "Middle layer of left thoracolumbar fascia",
       "license": "CC BY-SA 4.0",
       "triangles": 160
     },
@@ -3153,7 +3846,7 @@
       "structure": "thoracolumbar-fascia",
       "tissue": "fascia",
       "source": "Z-Anatomy",
-      "sourceName": "Posterior layer of thoracolumbar fascial",
+      "sourceName": "Posterior layer of left thoracolumbar fascia",
       "license": "CC BY-SA 4.0",
       "triangles": 313
     },
@@ -3162,7 +3855,7 @@
       "structure": "deltoid-fascia",
       "tissue": "fascia",
       "source": "Z-Anatomy",
-      "sourceName": "Deltoid fascial",
+      "sourceName": "Left deltoid fascia",
       "license": "CC BY-SA 4.0",
       "triangles": 3541
     },
@@ -3171,7 +3864,7 @@
       "structure": "axillary-lymph-nodes",
       "tissue": "lymph-node",
       "source": "Z-Anatomy",
-      "sourceName": "Anterior axillary nodesl",
+      "sourceName": "Left anterior axillary nodes",
       "license": "CC BY-SA 4.0",
       "triangles": 1008
     },
@@ -3180,7 +3873,7 @@
       "structure": "axillary-lymph-nodes",
       "tissue": "lymph-node",
       "source": "Z-Anatomy",
-      "sourceName": "Posterior axillary nodesl",
+      "sourceName": "Left posterior axillary nodes",
       "license": "CC BY-SA 4.0",
       "triangles": 1008
     },
@@ -3189,7 +3882,7 @@
       "structure": "axillary-lymph-nodes",
       "tissue": "lymph-node",
       "source": "Z-Anatomy",
-      "sourceName": "Lateral axillary nodesl",
+      "sourceName": "Left lateral axillary nodes",
       "license": "CC BY-SA 4.0",
       "triangles": 336
     },
@@ -3198,7 +3891,7 @@
       "structure": "axillary-lymph-nodes",
       "tissue": "lymph-node",
       "source": "Z-Anatomy",
-      "sourceName": "Central axillary nodesl",
+      "sourceName": "Left central axillary nodes",
       "license": "CC BY-SA 4.0",
       "triangles": 336
     },
@@ -3207,7 +3900,7 @@
       "structure": "axillary-lymph-nodes",
       "tissue": "lymph-node",
       "source": "Z-Anatomy",
-      "sourceName": "Apical axillary nodesl",
+      "sourceName": "Left apical axillary nodes",
       "license": "CC BY-SA 4.0",
       "triangles": 336
     },
@@ -3216,7 +3909,7 @@
       "structure": "axillary-lymph-nodes",
       "tissue": "lymph-node",
       "source": "Z-Anatomy",
-      "sourceName": "Interpectoral nodesl",
+      "sourceName": "Left interpectoral nodes",
       "license": "CC BY-SA 4.0",
       "triangles": 840
     },
@@ -3225,7 +3918,7 @@
       "structure": "axillary-lymph-nodes",
       "tissue": "lymph-node",
       "source": "Z-Anatomy",
-      "sourceName": "Parasternal nodesl",
+      "sourceName": "Left parasternal nodes",
       "license": "CC BY-SA 4.0",
       "triangles": 1344
     },
@@ -3234,9 +3927,1774 @@
       "structure": "pectoral-nerves",
       "tissue": "nerve",
       "source": "Z-Anatomy",
-      "sourceName": "Lateral pectoral nervel",
+      "sourceName": "Left lateral pectoral nerve",
       "license": "CC BY-SA 4.0",
       "triangles": 7200
+    },
+    {
+      "name": "za_Rectus_abdominis_musclel",
+      "structure": "rectus-abdominis",
+      "tissue": "muscle",
+      "source": "Z-Anatomy",
+      "sourceName": "Left rectus abdominis",
+      "license": "CC BY-SA 4.0",
+      "triangles": 20604
+    },
+    {
+      "name": "za_Rectus_abdominis_muscler",
+      "structure": "rectus-abdominis",
+      "tissue": "muscle",
+      "source": "Z-Anatomy",
+      "sourceName": "Right rectus abdominis",
+      "license": "CC BY-SA 4.0",
+      "triangles": 20604
+    },
+    {
+      "name": "za_Pyramidalis_musclel",
+      "structure": "rectus-abdominis",
+      "tissue": "muscle",
+      "source": "Z-Anatomy",
+      "sourceName": "Left pyramidalis",
+      "license": "CC BY-SA 4.0",
+      "triangles": 1112
+    },
+    {
+      "name": "za_Pyramidalis_muscler",
+      "structure": "rectus-abdominis",
+      "tissue": "muscle",
+      "source": "Z-Anatomy",
+      "sourceName": "Right pyramidalis",
+      "license": "CC BY-SA 4.0",
+      "triangles": 1112
+    },
+    {
+      "name": "za_Internal_abdominal_oblique_musclel",
+      "structure": "internal-oblique",
+      "tissue": "muscle",
+      "source": "Z-Anatomy",
+      "sourceName": "Left internal oblique",
+      "license": "CC BY-SA 4.0",
+      "triangles": 28869
+    },
+    {
+      "name": "za_Transversus_abdominis_musclel",
+      "structure": "transversus-abdominis",
+      "tissue": "muscle",
+      "source": "Z-Anatomy",
+      "sourceName": "Left transversus abdominis",
+      "license": "CC BY-SA 4.0",
+      "triangles": 34328
+    },
+    {
+      "name": "za_Linea_alba",
+      "structure": "abdominal-fascia",
+      "tissue": "fascia",
+      "source": "Z-Anatomy",
+      "sourceName": "Linea alba",
+      "license": "CC BY-SA 4.0",
+      "triangles": 338
+    },
+    {
+      "name": "za_Investing_abdominal_fascial",
+      "structure": "abdominal-fascia",
+      "tissue": "fascia",
+      "source": "Z-Anatomy",
+      "sourceName": "Left investing abdominal fascia",
+      "license": "CC BY-SA 4.0",
+      "triangles": 11106
+    },
+    {
+      "name": "za_Investing_abdominal_fasciar",
+      "structure": "abdominal-fascia",
+      "tissue": "fascia",
+      "source": "Z-Anatomy",
+      "sourceName": "Right investing abdominal fascia",
+      "license": "CC BY-SA 4.0",
+      "triangles": 11106
+    },
+    {
+      "name": "za_Sternocleidomastoid_musclel",
+      "structure": "neck-muscles",
+      "tissue": "muscle",
+      "source": "Z-Anatomy",
+      "sourceName": "Left sternocleidomastoid",
+      "license": "CC BY-SA 4.0",
+      "triangles": 3278
+    },
+    {
+      "name": "za_Scalenus_anterior_musclel",
+      "structure": "neck-muscles",
+      "tissue": "muscle",
+      "source": "Z-Anatomy",
+      "sourceName": "Left scalenus anterior",
+      "license": "CC BY-SA 4.0",
+      "triangles": 1320
+    },
+    {
+      "name": "za_Scalenus_medius_musclel",
+      "structure": "neck-muscles",
+      "tissue": "muscle",
+      "source": "Z-Anatomy",
+      "sourceName": "Left scalenus medius",
+      "license": "CC BY-SA 4.0",
+      "triangles": 1792
+    },
+    {
+      "name": "za_Scalenus_posterior_musclel",
+      "structure": "neck-muscles",
+      "tissue": "muscle",
+      "source": "Z-Anatomy",
+      "sourceName": "Left scalenus posterior",
+      "license": "CC BY-SA 4.0",
+      "triangles": 1326
+    },
+    {
+      "name": "za_Vertebra_C6",
+      "structure": "chest-wall",
+      "tissue": "bone",
+      "source": "Z-Anatomy",
+      "sourceName": "Sixth cervical vertebra",
+      "license": "CC BY-SA 4.0",
+      "triangles": 2304
+    },
+    {
+      "name": "za_Coccyx",
+      "structure": "chest-wall",
+      "tissue": "bone",
+      "source": "Z-Anatomy",
+      "sourceName": "Coccyx",
+      "license": "CC BY-SA 4.0",
+      "triangles": 1166
+    },
+    {
+      "name": "za_Radiusl",
+      "structure": "forearm-bones",
+      "tissue": "bone",
+      "source": "Z-Anatomy",
+      "sourceName": "Left radius",
+      "license": "CC BY-SA 4.0",
+      "triangles": 784
+    },
+    {
+      "name": "za_Ulnal",
+      "structure": "forearm-bones",
+      "tissue": "bone",
+      "source": "Z-Anatomy",
+      "sourceName": "Left ulna",
+      "license": "CC BY-SA 4.0",
+      "triangles": 904
+    },
+    {
+      "name": "za_Intercostal_nerve_3l",
+      "structure": "intercostal-nerves",
+      "tissue": "nerve",
+      "source": "Z-Anatomy",
+      "sourceName": "Trunk of left third intercostal nerve",
+      "license": "CC BY-SA 4.0",
+      "triangles": 4032
+    },
+    {
+      "name": "za_Intercostal_nerve_4l",
+      "structure": "intercostal-nerves",
+      "tissue": "nerve",
+      "source": "Z-Anatomy",
+      "sourceName": "Trunk of left fourth intercostal nerve",
+      "license": "CC BY-SA 4.0",
+      "triangles": 4896
+    },
+    {
+      "name": "za_Intercostal_nerve_5l",
+      "structure": "intercostal-nerves",
+      "tissue": "nerve",
+      "source": "Z-Anatomy",
+      "sourceName": "Trunk of left fifth intercostal nerve",
+      "license": "CC BY-SA 4.0",
+      "triangles": 4896
+    },
+    {
+      "name": "za_Intercostal_nerve_6l",
+      "structure": "intercostal-nerves",
+      "tissue": "nerve",
+      "source": "Z-Anatomy",
+      "sourceName": "Trunk of left sixth intercostal nerve",
+      "license": "CC BY-SA 4.0",
+      "triangles": 4608
+    },
+    {
+      "name": "za_Intercostal_nerve_7l",
+      "structure": "intercostal-nerves",
+      "tissue": "nerve",
+      "source": "Z-Anatomy",
+      "sourceName": "Trunk of left seventh intercostal nerve",
+      "license": "CC BY-SA 4.0",
+      "triangles": 4608
+    },
+    {
+      "name": "za_Intercostal_nerve_8l",
+      "structure": "intercostal-nerves",
+      "tissue": "nerve",
+      "source": "Z-Anatomy",
+      "sourceName": "Trunk of left eighth intercostal nerve",
+      "license": "CC BY-SA 4.0",
+      "triangles": 4896
+    },
+    {
+      "name": "za_Intercostal_nerve_9l",
+      "structure": "intercostal-nerves",
+      "tissue": "nerve",
+      "source": "Z-Anatomy",
+      "sourceName": "Trunk of left ninth intercostal nerve",
+      "license": "CC BY-SA 4.0",
+      "triangles": 5472
+    },
+    {
+      "name": "za_Intercostal_nerve_10l",
+      "structure": "intercostal-nerves",
+      "tissue": "nerve",
+      "source": "Z-Anatomy",
+      "sourceName": "Trunk of left tenth intercostal nerve",
+      "license": "CC BY-SA 4.0",
+      "triangles": 5472
+    },
+    {
+      "name": "za_Intercostal_nerve_11l",
+      "structure": "intercostal-nerves",
+      "tissue": "nerve",
+      "source": "Z-Anatomy",
+      "sourceName": "Trunk of left eleventh intercostal nerve",
+      "license": "CC BY-SA 4.0",
+      "triangles": 5184
+    },
+    {
+      "name": "za_Suprascapular_nervel",
+      "structure": "brachial-plexus",
+      "tissue": "nerve",
+      "source": "Z-Anatomy",
+      "sourceName": "Left suprascapular nerve",
+      "license": "CC BY-SA 4.0",
+      "triangles": 4896
+    },
+    {
+      "name": "za_Axillary_nervel",
+      "structure": "arm-nerves",
+      "tissue": "nerve",
+      "source": "Z-Anatomy",
+      "sourceName": "Left axillary nerve",
+      "license": "CC BY-SA 4.0",
+      "triangles": 1152
+    },
+    {
+      "name": "za_Muscular_branches_of_axillary_nervel",
+      "structure": "arm-nerves",
+      "tissue": "nerve",
+      "source": "Z-Anatomy",
+      "sourceName": "Muscular branches of left axillary nerve",
+      "license": "CC BY-SA 4.0",
+      "triangles": 1152
+    },
+    {
+      "name": "derived_internal_thoracic_vein",
+      "structure": "internal-thoracic-vessels",
+      "tissue": "vein",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Left internal thoracic vein",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "derived": "Trajeto refeito ao longo da artéria que ela acompanha (a fonte não traz esta veia no lugar certo).",
+      "triangles": 1896
+    },
+    {
+      "name": "mirror_bp43_FJ1452M",
+      "structure": "contralateral-superficial-muscles",
+      "tissue": "muscle",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right external oblique",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 11406
+    },
+    {
+      "name": "mirror_bp43_FJ1459M",
+      "structure": "contralateral-deep-muscles",
+      "tissue": "muscle",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right serratus anterior",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 4182
+    },
+    {
+      "name": "mirror_bp43_FJ2220",
+      "structure": "contralateral-vessels",
+      "tissue": "vein",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right cephalic vein",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 6862
+    },
+    {
+      "name": "mirror_bp43_FJ2218",
+      "structure": "contralateral-vessels",
+      "tissue": "vein",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right basilic vein",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 5500
+    },
+    {
+      "name": "mirror_bp43_FJ1541M",
+      "structure": "contralateral-deep-muscles",
+      "tissue": "muscle",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right serratus posterior inferior",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 2236
+    },
+    {
+      "name": "mirror_bp43_FJ1520M",
+      "structure": "contralateral-superficial-muscles",
+      "tissue": "muscle",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Ascending part of right trapezius",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 9062
+    },
+    {
+      "name": "mirror_bp43_FJ1542M",
+      "structure": "contralateral-deep-muscles",
+      "tissue": "muscle",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right serratus posterior superior",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 1540
+    },
+    {
+      "name": "mirror_bp43_FJ1536M",
+      "structure": "contralateral-deep-muscles",
+      "tissue": "muscle",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right rhomboid major",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 1224
+    },
+    {
+      "name": "mirror_bp43_FJ1521M",
+      "structure": "contralateral-superficial-muscles",
+      "tissue": "muscle",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Descending part of right trapezius",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 926
+    },
+    {
+      "name": "mirror_bp43_FJ1532M",
+      "structure": "contralateral-deep-muscles",
+      "tissue": "muscle",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right levator scapulae",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 636
+    },
+    {
+      "name": "mirror_bp43_FJ2232",
+      "structure": "contralateral-vessels",
+      "tissue": "artery",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right dorsal scapular artery",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 1358
+    },
+    {
+      "name": "mirror_bp43_FJ4240",
+      "structure": "contralateral-nerves",
+      "tissue": "nerve",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right radial nerve",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 1788
+    },
+    {
+      "name": "mirror_bp43_FJ1554M",
+      "structure": "contralateral-superficial-muscles",
+      "tissue": "muscle",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Transverse part of right trapezius",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 1136
+    },
+    {
+      "name": "mirror_bp43_FJ4258",
+      "structure": "contralateral-nerves",
+      "tissue": "nerve",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right ulnar nerve",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 1762
+    },
+    {
+      "name": "mirror_bp43_FJ4224",
+      "structure": "contralateral-nerves",
+      "tissue": "nerve",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right median nerve",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 1748
+    },
+    {
+      "name": "mirror_bp43_FJ3262",
+      "structure": "axilla",
+      "tissue": "bone",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right humerus",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 1536
+    },
+    {
+      "name": "mirror_bp43_FJ1972",
+      "structure": "contralateral-vessels",
+      "tissue": "artery",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Trunk of right internal thoracic artery",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 1092
+    },
+    {
+      "name": "mirror_bp43_FJ2233",
+      "structure": "contralateral-vessels",
+      "tissue": "vein",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right lateral thoracic vein",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 1092
+    },
+    {
+      "name": "mirror_bp43_FJ2219",
+      "structure": "contralateral-vessels",
+      "tissue": "artery",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right brachial artery",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 1040
+    },
+    {
+      "name": "mirror_bp43_FJ2212",
+      "structure": "contralateral-vessels",
+      "tissue": "artery",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right anterior circumflex humeral artery",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 980
+    },
+    {
+      "name": "mirror_bp43_FJ4225",
+      "structure": "contralateral-nerves",
+      "tissue": "nerve",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right musculocutaneous nerve",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "derived": "Trajeto refeito no braço: atravessa o coracobraquial e segue sob o bíceps (na fonte ele passa por dentro do bíceps).",
+      "triangles": 1304
+    },
+    {
+      "name": "mirror_bp43_FJ1988",
+      "structure": "contralateral-vessels",
+      "tissue": "vein",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right musculophrenic vein",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 970
+    },
+    {
+      "name": "mirror_bp43_FJ2213",
+      "structure": "contralateral-vessels",
+      "tissue": "vein",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right anterior circumflex humeral vein",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 912
+    },
+    {
+      "name": "mirror_bp43_FJ2313",
+      "structure": "contralateral-vessels",
+      "tissue": "vein",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right medial brachial vein",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 854
+    },
+    {
+      "name": "mirror_bp43_FJ1974",
+      "structure": "contralateral-vessels",
+      "tissue": "artery",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right second posterior intercostal artery",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 816
+    },
+    {
+      "name": "mirror_bp43_FJ1477M",
+      "structure": "contralateral-deep-muscles",
+      "tissue": "muscle",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Lateral head of right triceps brachii",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 442
+    },
+    {
+      "name": "mirror_bp43_FJ1979",
+      "structure": "contralateral-vessels",
+      "tissue": "artery",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right musculophrenic artery",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 768
+    },
+    {
+      "name": "mirror_bp43_FJ2225",
+      "structure": "contralateral-vessels",
+      "tissue": "artery",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right deep brachial artery",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 750
+    },
+    {
+      "name": "mirror_bp43_FJ1976",
+      "structure": "contralateral-vessels",
+      "tissue": "artery",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right lateral thoracic artery",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 704
+    },
+    {
+      "name": "mirror_bp43_FJ4223",
+      "structure": "contralateral-nerves",
+      "tissue": "nerve",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right medial pectoral nerve",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 920
+    },
+    {
+      "name": "mirror_bp43_FJ1468M",
+      "structure": "contralateral-superficial-muscles",
+      "tissue": "muscle",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Clavicular part of right deltoid",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 1264
+    },
+    {
+      "name": "mirror_bp43_FJ1537M",
+      "structure": "contralateral-deep-muscles",
+      "tissue": "muscle",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right rhomboid minor",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 374
+    },
+    {
+      "name": "mirror_bp43_FJ2217",
+      "structure": "contralateral-vessels",
+      "tissue": "vein",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right axillary vein",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 632
+    },
+    {
+      "name": "mirror_bp43_FJ2253",
+      "structure": "contralateral-vessels",
+      "tissue": "artery",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right thoracodorsal artery",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 630
+    },
+    {
+      "name": "mirror_bp43_FJ1504M",
+      "structure": "contralateral-deep-muscles",
+      "tissue": "muscle",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right subscapularis",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 1198
+    },
+    {
+      "name": "mirror_bp43_FJ4256",
+      "structure": "contralateral-nerves",
+      "tissue": "nerve",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right thoracodorsal nerve",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 826
+    },
+    {
+      "name": "mirror_bp43_FJ2250",
+      "structure": "contralateral-vessels",
+      "tissue": "vein",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right suprascapular vein",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 592
+    },
+    {
+      "name": "mirror_bp43_FJ2251",
+      "structure": "contralateral-vessels",
+      "tissue": "artery",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right suprascapular artery",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 578
+    },
+    {
+      "name": "mirror_bp43_FJ4264",
+      "structure": "contralateral-nerves",
+      "tissue": "nerve",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Trunk of right fifth cervical nerve",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 814
+    },
+    {
+      "name": "mirror_bp43_FJ1513M",
+      "structure": "contralateral-superficial-muscles",
+      "tissue": "muscle",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Spinal part of right deltoid",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 726
+    },
+    {
+      "name": "mirror_bp43_FJ1512M",
+      "structure": "contralateral-deep-muscles",
+      "tissue": "muscle",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Short head of right biceps brachii",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 1064
+    },
+    {
+      "name": "mirror_bp43_FJ2216",
+      "structure": "contralateral-vessels",
+      "tissue": "artery",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right axillary artery",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 540
+    },
+    {
+      "name": "mirror_bp43_FJ4275",
+      "structure": "contralateral-nerves",
+      "tissue": "nerve",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Medial cord of right brachial nerve plexus",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 682
+    },
+    {
+      "name": "mirror_bp43_FJ4244",
+      "structure": "contralateral-nerves",
+      "tissue": "nerve",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right supraclavicular nerve",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 690
+    },
+    {
+      "name": "mirror_bp43_FJ2254",
+      "structure": "contralateral-vessels",
+      "tissue": "vein",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right thoracodorsal vein",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "derived": "Trajeto distal refeito ao lado da artéria toracodorsal (na fonte ela desce sobre o serrátil, longe do grande dorsal).",
+      "triangles": 506
+    },
+    {
+      "name": "mirror_bp43_FJ1460M",
+      "structure": "contralateral-deep-muscles",
+      "tissue": "muscle",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right subclavius",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 278
+    },
+    {
+      "name": "mirror_bp43_FJ1479M",
+      "structure": "contralateral-deep-muscles",
+      "tissue": "muscle",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Long head of right triceps brachii",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 268
+    },
+    {
+      "name": "mirror_bp43_FJ4185",
+      "structure": "contralateral-nerves",
+      "tissue": "nerve",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right second intercostobrachial nerve",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 626
+    },
+    {
+      "name": "mirror_bp43_FJ4222",
+      "structure": "contralateral-nerves",
+      "tissue": "nerve",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Trunk of right long thoracic nerve",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "derived": "Trajeto recuado para a linha axilar média, sobre o serrátil (na fonte ele desce à frente dos vasos torácicos laterais).",
+      "triangles": 624
+    },
+    {
+      "name": "mirror_bp43_FJ1973",
+      "structure": "contralateral-vessels",
+      "tissue": "artery",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right first posterior intercostal artery",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 460
+    },
+    {
+      "name": "mirror_bp43_FJ1478M",
+      "structure": "contralateral-deep-muscles",
+      "tissue": "muscle",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Long head of right biceps brachii",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 362
+    },
+    {
+      "name": "mirror_bp43_FJ1977",
+      "structure": "contralateral-vessels",
+      "tissue": "artery",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right subcostal artery",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 400
+    },
+    {
+      "name": "mirror_bp43_FJ1467M",
+      "structure": "contralateral-superficial-muscles",
+      "tissue": "muscle",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Acromial part of right deltoid",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 220
+    },
+    {
+      "name": "mirror_bp43_FJ4197",
+      "structure": "contralateral-nerves",
+      "tissue": "nerve",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Lateral cutaneous branch of right first intercostal nerve",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 474
+    },
+    {
+      "name": "mirror_bp43_FJ4178",
+      "structure": "contralateral-nerves",
+      "tissue": "nerve",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Trunk of right second intercostal nerve",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 452
+    },
+    {
+      "name": "mirror_bp43_FJ4280",
+      "structure": "contralateral-nerves",
+      "tissue": "nerve",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Posterior cord of right brachial nerve plexus",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 452
+    },
+    {
+      "name": "mirror_bp43_FJ4265",
+      "structure": "contralateral-nerves",
+      "tissue": "nerve",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Trunk of right sixth cervical nerve",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 442
+    },
+    {
+      "name": "mirror_bp43_FJ1507M",
+      "structure": "contralateral-deep-muscles",
+      "tissue": "muscle",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right teres major",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 264
+    },
+    {
+      "name": "mirror_bp43_FJ1987",
+      "structure": "contralateral-vessels",
+      "tissue": "vein",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right subcostal vein",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 292
+    },
+    {
+      "name": "mirror_bp43_FJ2239",
+      "structure": "contralateral-vessels",
+      "tissue": "artery",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right posterior circumflex humeral artery",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 292
+    },
+    {
+      "name": "mirror_bp43_FJ4267",
+      "structure": "contralateral-nerves",
+      "tissue": "nerve",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Trunk of right eighth cervical nerve",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 388
+    },
+    {
+      "name": "mirror_bp43_FJ4266",
+      "structure": "contralateral-nerves",
+      "tissue": "nerve",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Trunk of right seventh cervical nerve",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 382
+    },
+    {
+      "name": "mirror_bp43_FJ2222",
+      "structure": "contralateral-vessels",
+      "tissue": "vein",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right circumflex scapular vein",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 284
+    },
+    {
+      "name": "mirror_bp43_FJ4242",
+      "structure": "contralateral-nerves",
+      "tissue": "nerve",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right superior subscapular nerve",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 366
+    },
+    {
+      "name": "mirror_bp43_FJ1506M",
+      "structure": "contralateral-deep-muscles",
+      "tissue": "muscle",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right supraspinatus",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 334
+    },
+    {
+      "name": "mirror_bp43_FJ1500M",
+      "structure": "contralateral-deep-muscles",
+      "tissue": "muscle",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right infraspinatus",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 496
+    },
+    {
+      "name": "mirror_bp43_FJ1480M",
+      "structure": "contralateral-deep-muscles",
+      "tissue": "muscle",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Medial head of right triceps brachii",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 212
+    },
+    {
+      "name": "mirror_bp43_FJ4213",
+      "structure": "contralateral-nerves",
+      "tissue": "nerve",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Anterior cutaneous branch of right second intercostal nerve",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 328
+    },
+    {
+      "name": "mirror_bp43_FJ2246",
+      "structure": "contralateral-vessels",
+      "tissue": "artery",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Trunk of right subscapular artery",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 236
+    },
+    {
+      "name": "mirror_bp43_FJ1986",
+      "structure": "contralateral-vessels",
+      "tissue": "vein",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right superior intercostal vein",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 234
+    },
+    {
+      "name": "mirror_bp43_FJ4209",
+      "structure": "contralateral-nerves",
+      "tissue": "nerve",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Anterior cutaneous branch of right first intercostal nerve",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 310
+    },
+    {
+      "name": "mirror_bp43_FJ4174",
+      "structure": "contralateral-nerves",
+      "tissue": "nerve",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Trunk of right first intercostal nerve",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 308
+    },
+    {
+      "name": "mirror_bp43_FJ2221",
+      "structure": "contralateral-vessels",
+      "tissue": "artery",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right circumflex scapular artery",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 228
+    },
+    {
+      "name": "mirror_bp43_FJ2240",
+      "structure": "contralateral-vessels",
+      "tissue": "artery",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right posterior circumflex humeral artery",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 206
+    },
+    {
+      "name": "mirror_bp43_FJ2256",
+      "structure": "contralateral-vessels",
+      "tissue": "artery",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right superficial cervical artery",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 192
+    },
+    {
+      "name": "mirror_bp43_FJ3479",
+      "structure": "contralateral-vessels",
+      "tissue": "artery",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Trunk of right subclavian artery",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 192
+    },
+    {
+      "name": "mirror_bp43_FJ4159",
+      "structure": "contralateral-nerves",
+      "tissue": "nerve",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Anterior cutaneous branch of right first intercostal nerve",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 248
+    },
+    {
+      "name": "mirror_bp43_FJ4172",
+      "structure": "contralateral-nerves",
+      "tissue": "nerve",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right radial nerve",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 230
+    },
+    {
+      "name": "mirror_bp43_FJ2247",
+      "structure": "contralateral-vessels",
+      "tissue": "vein",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right subscapular vein",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 156
+    },
+    {
+      "name": "mirror_bp43_FJ1508M",
+      "structure": "contralateral-deep-muscles",
+      "tissue": "muscle",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right teres minor",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 128
+    },
+    {
+      "name": "mirror_bp43_FJ4241",
+      "structure": "contralateral-nerves",
+      "tissue": "nerve",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Trunk of right subclavian nerve",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 194
+    },
+    {
+      "name": "mirror_bp43_FJ4163",
+      "structure": "contralateral-nerves",
+      "tissue": "nerve",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Anterior cutaneous branch of right second intercostal nerve",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 178
+    },
+    {
+      "name": "mirror_bp43_FJ1488M",
+      "structure": "contralateral-deep-muscles",
+      "tissue": "muscle",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right coracobrachialis",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 74
+    },
+    {
+      "name": "mirror_bp43_FJ3486",
+      "structure": "contralateral-vessels",
+      "tissue": "vein",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right subclavian vein",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 130
+    },
+    {
+      "name": "mirror_bp43_FJ4290",
+      "structure": "contralateral-nerves",
+      "tissue": "nerve",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Superior trunk of right brachial nerve plexus",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 170
+    },
+    {
+      "name": "mirror_bp43_FJ2257",
+      "structure": "contralateral-vessels",
+      "tissue": "artery",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Trunk of right transverse cervical artery",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 108
+    },
+    {
+      "name": "mirror_bp43_FJ4276",
+      "structure": "contralateral-nerves",
+      "tissue": "nerve",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Middle trunk of right brachial nerve plexus",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 140
+    },
+    {
+      "name": "mirror_bp43_FJ4274",
+      "structure": "contralateral-nerves",
+      "tissue": "nerve",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Lateral cord of right brachial nerve plexus",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 138
+    },
+    {
+      "name": "mirror_bp43_FJ4245",
+      "structure": "contralateral-nerves",
+      "tissue": "nerve",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Trunk of right first thoracic nerve",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 136
+    },
+    {
+      "name": "mirror_bp43_FJ4273",
+      "structure": "contralateral-nerves",
+      "tissue": "nerve",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Inferior trunk of right brachial nerve plexus",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 132
+    },
+    {
+      "name": "mirror_bp43_FJ1970",
+      "structure": "contralateral-vessels",
+      "tissue": "artery",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right superior intercostal artery",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 60
+    },
+    {
+      "name": "mirror_bp43_FJ3529",
+      "structure": "contralateral-vessels",
+      "tissue": "artery",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right superficial epigastric artery",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 786
+    },
+    {
+      "name": "mirror_bp43_FJ2122",
+      "structure": "contralateral-vessels",
+      "tissue": "vein",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right superficial epigastric vein",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 440
+    },
+    {
+      "name": "mirror_bp30_FMA13359",
+      "structure": "contralateral-superficial-muscles",
+      "tissue": "muscle",
+      "source": "BodyParts3D 3.0",
+      "sourceName": "Right latissimus dorsi",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 21742
+    },
+    {
+      "name": "mirror_za_Pectoral_fascial",
+      "structure": "contralateral-fasciae",
+      "tissue": "fascia",
+      "source": "Z-Anatomy",
+      "sourceName": "Right pectoral fascia",
+      "license": "CC BY-SA 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 2709
+    },
+    {
+      "name": "mirror_za_Clavipectoral_fascial",
+      "structure": "contralateral-fasciae",
+      "tissue": "fascia",
+      "source": "Z-Anatomy",
+      "sourceName": "Right clavipectoral fascia",
+      "license": "CC BY-SA 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 1280
+    },
+    {
+      "name": "mirror_za_Anterior_layer_of_thoracolumbar_fascial",
+      "structure": "contralateral-fasciae",
+      "tissue": "fascia",
+      "source": "Z-Anatomy",
+      "sourceName": "Anterior layer of right thoracolumbar fascia",
+      "license": "CC BY-SA 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 176
+    },
+    {
+      "name": "mirror_za_Middle_layer_of_thoracolumbar_fascial",
+      "structure": "contralateral-fasciae",
+      "tissue": "fascia",
+      "source": "Z-Anatomy",
+      "sourceName": "Middle layer of right thoracolumbar fascia",
+      "license": "CC BY-SA 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 160
+    },
+    {
+      "name": "mirror_za_Posterior_layer_of_thoracolumbar_fascial",
+      "structure": "contralateral-fasciae",
+      "tissue": "fascia",
+      "source": "Z-Anatomy",
+      "sourceName": "Posterior layer of right thoracolumbar fascia",
+      "license": "CC BY-SA 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 313
+    },
+    {
+      "name": "mirror_za_Deltoid_fascial",
+      "structure": "contralateral-fasciae",
+      "tissue": "fascia",
+      "source": "Z-Anatomy",
+      "sourceName": "Right deltoid fascia",
+      "license": "CC BY-SA 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 3541
+    },
+    {
+      "name": "mirror_za_Anterior_axillary_nodesl",
+      "structure": "contralateral-vessels",
+      "tissue": "lymph-node",
+      "source": "Z-Anatomy",
+      "sourceName": "Right anterior axillary nodes",
+      "license": "CC BY-SA 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 504
+    },
+    {
+      "name": "mirror_za_Posterior_axillary_nodesl",
+      "structure": "contralateral-vessels",
+      "tissue": "lymph-node",
+      "source": "Z-Anatomy",
+      "sourceName": "Right posterior axillary nodes",
+      "license": "CC BY-SA 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 504
+    },
+    {
+      "name": "mirror_za_Lateral_axillary_nodesl",
+      "structure": "contralateral-vessels",
+      "tissue": "lymph-node",
+      "source": "Z-Anatomy",
+      "sourceName": "Right lateral axillary nodes",
+      "license": "CC BY-SA 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 168
+    },
+    {
+      "name": "mirror_za_Central_axillary_nodesl",
+      "structure": "contralateral-vessels",
+      "tissue": "lymph-node",
+      "source": "Z-Anatomy",
+      "sourceName": "Right central axillary nodes",
+      "license": "CC BY-SA 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 168
+    },
+    {
+      "name": "mirror_za_Apical_axillary_nodesl",
+      "structure": "contralateral-vessels",
+      "tissue": "lymph-node",
+      "source": "Z-Anatomy",
+      "sourceName": "Right apical axillary nodes",
+      "license": "CC BY-SA 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 168
+    },
+    {
+      "name": "mirror_za_Interpectoral_nodesl",
+      "structure": "contralateral-vessels",
+      "tissue": "lymph-node",
+      "source": "Z-Anatomy",
+      "sourceName": "Right interpectoral nodes",
+      "license": "CC BY-SA 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 420
+    },
+    {
+      "name": "mirror_za_Parasternal_nodesl",
+      "structure": "contralateral-vessels",
+      "tissue": "lymph-node",
+      "source": "Z-Anatomy",
+      "sourceName": "Right parasternal nodes",
+      "license": "CC BY-SA 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 672
+    },
+    {
+      "name": "mirror_za_Lateral_pectoral_nervel",
+      "structure": "contralateral-nerves",
+      "tissue": "nerve",
+      "source": "Z-Anatomy",
+      "sourceName": "Right lateral pectoral nerve",
+      "license": "CC BY-SA 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 2880
+    },
+    {
+      "name": "mirror_za_Internal_abdominal_oblique_musclel",
+      "structure": "contralateral-deep-muscles",
+      "tissue": "muscle",
+      "source": "Z-Anatomy",
+      "sourceName": "Right internal oblique",
+      "license": "CC BY-SA 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 7360
+    },
+    {
+      "name": "mirror_za_Transversus_abdominis_musclel",
+      "structure": "contralateral-deep-muscles",
+      "tissue": "muscle",
+      "source": "Z-Anatomy",
+      "sourceName": "Right transversus abdominis",
+      "license": "CC BY-SA 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 5834
+    },
+    {
+      "name": "mirror_za_Sternocleidomastoid_musclel",
+      "structure": "contralateral-deep-muscles",
+      "tissue": "muscle",
+      "source": "Z-Anatomy",
+      "sourceName": "Right sternocleidomastoid",
+      "license": "CC BY-SA 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 930
+    },
+    {
+      "name": "mirror_za_Scalenus_anterior_musclel",
+      "structure": "contralateral-deep-muscles",
+      "tissue": "muscle",
+      "source": "Z-Anatomy",
+      "sourceName": "Right scalenus anterior",
+      "license": "CC BY-SA 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 242
+    },
+    {
+      "name": "mirror_za_Scalenus_medius_musclel",
+      "structure": "contralateral-deep-muscles",
+      "tissue": "muscle",
+      "source": "Z-Anatomy",
+      "sourceName": "Right scalenus medius",
+      "license": "CC BY-SA 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 352
+    },
+    {
+      "name": "mirror_za_Scalenus_posterior_musclel",
+      "structure": "contralateral-deep-muscles",
+      "tissue": "muscle",
+      "source": "Z-Anatomy",
+      "sourceName": "Right scalenus posterior",
+      "license": "CC BY-SA 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 338
+    },
+    {
+      "name": "mirror_za_Radiusl",
+      "structure": "forearm-bones",
+      "tissue": "bone",
+      "source": "Z-Anatomy",
+      "sourceName": "Right radius",
+      "license": "CC BY-SA 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 312
+    },
+    {
+      "name": "mirror_za_Ulnal",
+      "structure": "forearm-bones",
+      "tissue": "bone",
+      "source": "Z-Anatomy",
+      "sourceName": "Right ulna",
+      "license": "CC BY-SA 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 360
+    },
+    {
+      "name": "mirror_za_Intercostal_nerve_3l",
+      "structure": "contralateral-nerves",
+      "tissue": "nerve",
+      "source": "Z-Anatomy",
+      "sourceName": "Trunk of right third intercostal nerve",
+      "license": "CC BY-SA 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 1612
+    },
+    {
+      "name": "mirror_za_Intercostal_nerve_4l",
+      "structure": "contralateral-nerves",
+      "tissue": "nerve",
+      "source": "Z-Anatomy",
+      "sourceName": "Trunk of right fourth intercostal nerve",
+      "license": "CC BY-SA 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 1957
+    },
+    {
+      "name": "mirror_za_Intercostal_nerve_5l",
+      "structure": "contralateral-nerves",
+      "tissue": "nerve",
+      "source": "Z-Anatomy",
+      "sourceName": "Trunk of right fifth intercostal nerve",
+      "license": "CC BY-SA 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 1958
+    },
+    {
+      "name": "mirror_za_Intercostal_nerve_6l",
+      "structure": "contralateral-nerves",
+      "tissue": "nerve",
+      "source": "Z-Anatomy",
+      "sourceName": "Trunk of right sixth intercostal nerve",
+      "license": "CC BY-SA 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 1843
+    },
+    {
+      "name": "mirror_za_Intercostal_nerve_7l",
+      "structure": "contralateral-nerves",
+      "tissue": "nerve",
+      "source": "Z-Anatomy",
+      "sourceName": "Trunk of right seventh intercostal nerve",
+      "license": "CC BY-SA 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 1843
+    },
+    {
+      "name": "mirror_za_Intercostal_nerve_8l",
+      "structure": "contralateral-nerves",
+      "tissue": "nerve",
+      "source": "Z-Anatomy",
+      "sourceName": "Trunk of right eighth intercostal nerve",
+      "license": "CC BY-SA 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 1958
+    },
+    {
+      "name": "mirror_za_Intercostal_nerve_9l",
+      "structure": "contralateral-nerves",
+      "tissue": "nerve",
+      "source": "Z-Anatomy",
+      "sourceName": "Trunk of right ninth intercostal nerve",
+      "license": "CC BY-SA 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 2188
+    },
+    {
+      "name": "mirror_za_Intercostal_nerve_10l",
+      "structure": "contralateral-nerves",
+      "tissue": "nerve",
+      "source": "Z-Anatomy",
+      "sourceName": "Trunk of right tenth intercostal nerve",
+      "license": "CC BY-SA 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 2187
+    },
+    {
+      "name": "mirror_za_Intercostal_nerve_11l",
+      "structure": "contralateral-nerves",
+      "tissue": "nerve",
+      "source": "Z-Anatomy",
+      "sourceName": "Trunk of right eleventh intercostal nerve",
+      "license": "CC BY-SA 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 2073
+    },
+    {
+      "name": "mirror_za_Suprascapular_nervel",
+      "structure": "contralateral-nerves",
+      "tissue": "nerve",
+      "source": "Z-Anatomy",
+      "sourceName": "Right suprascapular nerve",
+      "license": "CC BY-SA 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 1957
+    },
+    {
+      "name": "mirror_za_Axillary_nervel",
+      "structure": "contralateral-nerves",
+      "tissue": "nerve",
+      "source": "Z-Anatomy",
+      "sourceName": "Right axillary nerve",
+      "license": "CC BY-SA 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 460
+    },
+    {
+      "name": "mirror_za_Muscular_branches_of_axillary_nervel",
+      "structure": "contralateral-nerves",
+      "tissue": "nerve",
+      "source": "Z-Anatomy",
+      "sourceName": "Muscular branches of right axillary nerve",
+      "license": "CC BY-SA 4.0",
+      "side": "right",
+      "mirrored": true,
+      "triangles": 459
+    },
+    {
+      "name": "mirror_derived_internal_thoracic_vein",
+      "structure": "contralateral-vessels",
+      "tissue": "vein",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Right internal thoracic vein",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "derived": "Trajeto refeito ao longo da artéria que ela acompanha (a fonte não traz esta veia no lugar certo).",
+      "triangles": 568
+    },
+    {
+      "name": "hra_closure-thigh-right",
+      "structure": "skin-closures",
+      "tissue": "closure",
+      "source": "HRA",
+      "sourceName": "Closure of the cut skin (thigh, right)",
+      "license": "CC BY 4.0",
+      "side": "right",
+      "triangles": 3201
+    },
+    {
+      "name": "hra_closure-thigh-left",
+      "structure": "skin-closures",
+      "tissue": "closure",
+      "source": "HRA",
+      "sourceName": "Closure of the cut skin (thigh, left)",
+      "license": "CC BY 4.0",
+      "side": "left",
+      "triangles": 3254
+    },
+    {
+      "name": "hra_closure-armhole-right",
+      "structure": "skin-closures",
+      "tissue": "closure",
+      "source": "HRA",
+      "sourceName": "Closure of the cut skin (armhole, right)",
+      "license": "CC BY 4.0",
+      "side": "right",
+      "triangles": 2148
+    },
+    {
+      "name": "hra_closure-neck",
+      "structure": "skin-closures",
+      "tissue": "closure",
+      "source": "HRA",
+      "sourceName": "Closure of the cut skin (neck)",
+      "license": "CC BY 4.0",
+      "triangles": 1306
+    },
+    {
+      "name": "hra_closure-armhole-left",
+      "structure": "skin-closures",
+      "tissue": "closure",
+      "source": "HRA",
+      "sourceName": "Closure of the cut skin (armhole, left)",
+      "license": "CC BY 4.0",
+      "side": "left",
+      "triangles": 2124
+    },
+    {
+      "name": "hra_axilla-left-chest",
+      "structure": "arm-skin",
+      "tissue": "skin",
+      "source": "HRA",
+      "sourceName": "Left axilla, side of the chest",
+      "license": "CC BY 4.0",
+      "side": "left",
+      "derived": "Superfície modelada: no escaneamento o braço está encostado no tórax. Só aparece com o braço elevado.",
+      "triangles": 912
+    },
+    {
+      "name": "hra_axilla-left-arm",
+      "structure": "arm-skin",
+      "tissue": "skin",
+      "source": "HRA",
+      "sourceName": "Left axilla, side of the arm",
+      "license": "CC BY 4.0",
+      "side": "left",
+      "derived": "Superfície modelada: no escaneamento o braço está encostado no tórax. Só aparece com o braço elevado.",
+      "triangles": 912
     },
     {
       "name": "hra_VH_F_skin",
@@ -3245,7 +5703,27 @@
       "source": "HRA",
       "sourceName": "VH_F_skin (trunk region)",
       "license": "CC BY 4.0",
-      "triangles": 108117
+      "triangles": 133171
+    },
+    {
+      "name": "hra_arm-left",
+      "structure": "arm-skin",
+      "tissue": "skin",
+      "source": "HRA",
+      "sourceName": "VH_F_skin (left arm)",
+      "license": "CC BY 4.0",
+      "side": "left",
+      "triangles": 26252
+    },
+    {
+      "name": "hra_arm-right",
+      "structure": "arm-skin",
+      "tissue": "skin",
+      "source": "HRA",
+      "sourceName": "VH_F_skin (right arm)",
+      "license": "CC BY 4.0",
+      "side": "right",
+      "triangles": 25850
     },
     {
       "name": "hra_VH_F_suspensory_ligaments_L",
