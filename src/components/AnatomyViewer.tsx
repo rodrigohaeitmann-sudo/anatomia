@@ -875,6 +875,7 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
               fadeMs={view.surgery ? 650 : 0}
               hiddenMeshes={replacedMeshes}
               posed={Boolean(pose || settledPose || poseAnimating)}
+              opened={stepFrame > 0}
               onReady={handleReady}
               onPick={(structure, info) => {
                 // a tap within 9 mm of a shown landmark picks the landmark (rulers and quizzes still get the point)

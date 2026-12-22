@@ -6,6 +6,10 @@ import * as THREE from "three";
  * shadow test of three.js for every material; importing this module is enough.
  *
  * `light.shadow.radius` carries the size of the lamp in units of the shadow map: see `lampRadius`.
+ *
+ * The point tested is moved a little off the surface, towards the lamp, whichever way the triangles face: three.js moves
+ * it along the normal, and a mesh turned inwards (the skin patches of the operations, some muscles and fasciae of
+ * Z-Anatomy) fell behind itself, into its own shadow.
  */
 const LAMP = 0.13; // tangent of the angle under which a point of the skin sees half the lamp
 const COVER_SAMPLES = 12;
@@ -54,3 +58,7 @@ const END = "return mix( 1.0, shadow, shadowIntensity );";
 const from = chunk.indexOf("float getShadow(");
 const to = chunk.indexOf("}", chunk.indexOf(END)) + 1;
 if (from > 0 && chunk.includes(END)) THREE.ShaderChunk.shadowmap_pars_fragment = chunk.slice(0, from) + SHADOW + chunk.slice(to);
+
+const OFFSET = "shadowWorldNormal * directionalLightShadows[ i ].shadowNormalBias";
+const AWAY = "dot( vec3( directionalShadowMatrix[ i ][ 0 ].z, directionalShadowMatrix[ i ][ 1 ].z, directionalShadowMatrix[ i ][ 2 ].z ), shadowWorldNormal )";
+THREE.ShaderChunk.shadowmap_vertex = THREE.ShaderChunk.shadowmap_vertex.replace(OFFSET, `( ${AWAY} > 0.0 ? - 1.0 : 1.0 ) * ${OFFSET}`);

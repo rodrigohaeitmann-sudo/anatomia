@@ -13,6 +13,10 @@ declare global {
       /** turns the camera from the framing of the view: degrees to its right and up, and a factor of the distance */
       orbit: (right: number, up: number, distance: number) => void;
       pins: () => { key: string; state: string; visible: boolean }[];
+      /** what is drawn, to be looked into by a check */
+      scene: THREE.Scene;
+      camera: THREE.Camera;
+      redraw: () => void;
     };
   }
 }
@@ -25,7 +29,7 @@ const STILL_MS = 600;
  * address. They place the camera at exact angles and wait for the picture instead of for a fixed time.
  */
 export function Inspector({ busy, store }: { busy: boolean; store: PinStore }) {
-  const { camera, controls, invalidate } = useThree();
+  const { camera, controls, invalidate, scene } = useThree();
   const last = useRef(0);
   const asked = useRef(0);
   const base = useRef<THREE.Vector3 | null>(null);
@@ -59,10 +63,16 @@ export function Inspector({ busy, store }: { busy: boolean; store: PinStore }) {
         invalidate();
       },
       pins: () => store.pins.map(({ key, state, visible }) => ({ key, state, visible })),
+      scene,
+      camera,
+      redraw: () => {
+        asked.current = performance.now();
+        invalidate();
+      },
     };
     return () => {
       delete window.__viewer;
     };
-  }, [camera, controls, invalidate, store]);
+  }, [camera, controls, invalidate, scene, store]);
   return null;
 }

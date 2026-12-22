@@ -362,7 +362,7 @@ class Technique:
         depth under the skin. The deep faces, inside the breast, stay as they are."""
         st, limits = self.st, (REFINE["chordMm"], REFINE["longestMm"], REFINE["shortestMm"])
         q, tri = piece.rest, piece.faces
-        k0, end = self.ch.to_model(piece.standing), self.final(q, "pillar")
+        k0, end = piece.model, self.final(q, "pillar")
         # vertices of the crease behind the pouch whose rest place is only that of their neighbours (Piece.rest)
         loose = np.linalg.norm(self.standing(q) - k0, axis=1) > 0.3
         for _ in range(REFINE["rounds"]):
@@ -1174,7 +1174,7 @@ def neurovascular_tracks(tech: Technique, item: dict, pillar_pieces: dict, anato
         pts, push = dense[:, :3], dense[:, 3:]
         q = ch.to_chart(pts)
         k0 = ch.to_model(bb.deform(breast, q, only=st.k)[st.k]) + push
-        standing = ch.to_chart(k0)
+        standing = st.model_to_seen(k0)
         uv = standing[:, :2]
         in_pattern = shapely.contains_xy(item["pattern"], uv[:, 0], uv[:, 1])
         on_pedicle = shapely.contains_xy(item["footprint"].buffer(1.0), uv[:, 0], uv[:, 1])
@@ -1372,7 +1372,7 @@ def build(kind: str, case: str, item: dict, st, front, inverse, rest, mound_ml: 
     w.add(f"mamo_{key}_step_skin", sid("skin"), "Pele que fica", COLORS["skin"], 1.0, "skin", patch.faces("stay", "skirt"), skin)
     nac_final = tech.skin_final(patch.rest_chart)
     excised_ids = np.unique(patch.faces("excised"))
-    res_k0 = ch.to_model(item["resection"].standing)
+    res_k0 = item["resection"].model
     # where the specimen is put aside (a periareolar pattern excises no skin: the wedge alone shows the way)
     out_dir = out_direction(ch, (k0[excised_ids] if len(excised_ids) else res_k0).mean(0), st, item["resection"].volume)
     if graft:
@@ -1430,7 +1430,7 @@ def build(kind: str, case: str, item: dict, st, front, inverse, rest, mound_ml: 
     ped, res = item["pedicle"], item["resection"]
     pedicle_frames = None
     if ped.volume > 0:
-        ped_k0 = ch.to_model(ped.standing)
+        ped_k0 = ped.model
         pedicle_frames = pedicle_like(ped.rest, ped_k0)
         held = tech.anchor_of(ped.rest) >= 0.95
         if held.any():

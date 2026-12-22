@@ -183,7 +183,8 @@ COLORS = {"marking": "#2536a8", "reference": "#111827", "pedicle": "#3fae6b", "r
 # the standing breast seen from the front
 # --------------------------------------------------------------------------------------------------
 class Front:
-    """Tissue column behind every cell of the standing chart (u, v): from `bottom` to the front skin."""
+    """Tissue column behind every cell of the standing chart (u, v), seen along the axis of the breast (Standing.seen): from
+    `bottom` to the front skin."""
 
     def __init__(self, st: Standing) -> None:
         self.st = st
@@ -195,7 +196,7 @@ class Front:
         t = np.linspace(0, 1, 1000)
         v = fold[:, None] + (top - fold)[:, None] * t[None]
         u = np.repeat(us[:, None], len(t), 1)
-        moved = st.to_state(np.stack([u, v, st.skin_r(u, v)], -1).reshape(-1, 3))
+        moved = st.seen(st.to_state(np.stack([u, v, st.skin_r(u, v)], -1).reshape(-1, 3)))
         # the grid reaches 20 mm below the lowest point of the standing breast (never above -160, as it always was)
         self.u0, self.v0, self.cell = lo - 40.0, min(-160.0, float(np.floor(moved[:, 1].min() / 2.0) * 2.0) - 20.0), 2.0
         nu, nv = int((hi + 40 - self.u0) / self.cell) + 1, int((170 - self.v0) / self.cell) + 1
@@ -262,7 +263,7 @@ class Front:
 
     def project(self, chart_xs: np.ndarray) -> np.ndarray:
         """Points of the unrolled skin chart seen from the front: standing chart (u, v)."""
-        return self.st.to_state(self.st.skin(chart_xs))[:, :2]
+        return self.st.seen(self.st.to_state(self.st.skin(chart_xs)))[:, :2]
 
     def contains(self, region: Polygon, top, bottom, standing_points: np.ndarray) -> np.ndarray:
         """Which standing chart points (u, v, r) lie inside the piece `region` x [bottom, top]."""
@@ -272,10 +273,12 @@ class Front:
 
 
 class Inverse:
-    """Standing chart -> rest chart: the breast map undone (build_breast.undo), finished by Newton iterations."""
+    """Standing chart, seen along the axis of the breast (Standing.seen) -> rest chart: the breast map undone
+    (build_breast.undo), finished by Newton iterations."""
 
-    def __init__(self, breast: bb.Breast, state: int) -> None:
-        self.b, self.k = breast, state
+    def __init__(self, st: Standing) -> None:
+        self.st, self.b, self.k = st, st.b, st.k
+        breast = st.b
         lo, hi = breast.fold_range
         u, v, d = np.meshgrid(np.arange(lo - 10, hi + 10.1, 5.0), np.arange(-70.0, 140.1, 5.0), np.array([0.5, 3, 7, 12, 20, 30, 45, 60, 80, 100.0]), indexing="ij")
         rest = np.stack([u.ravel(), v.ravel(), breast.base(u.ravel(), v.ravel()) + d.ravel()], 1)
@@ -285,14 +288,14 @@ class Inverse:
         self.skin = None
 
     def forward(self, q: np.ndarray) -> np.ndarray:
-        return bb.deform(self.b, q, only=self.k)[self.k]
+        return self.st.seen(bb.deform(self.b, q, only=self.k)[self.k])
 
-    def within(self, standing: np.ndarray, st: Standing) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    def within(self, standing: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """What a frontal design leaves in the air (the columns are 2 mm wide and smoothed: at the outline of the breast and
         on the underside of the hanging pouch they end up to 5 mm outside it), taken to the nearest point just under the
         skin. Returns the standing points, which ones moved, and the rest place of those: the skin it knows, where the
         map undone from the air gives a place far from the breast."""
-        ch = self.b.ch
+        ch, st = self.b.ch, self.st
         if self.skin is None:
             lo, hi = self.b.fold_range
             us = np.arange(lo - 8, hi + 8.01, 1.0)
@@ -300,14 +303,14 @@ class Inverse:
             v = fold[:, None] + (top - fold)[:, None] * np.linspace(0, 1, 800)[None]
             u = np.repeat(us[:, None], v.shape[1], 1)
             rest = np.stack([u, v, st.skin_r(u, v)], -1)
-            place = ch.to_model(self.forward(rest.reshape(-1, 3))).reshape(rest.shape)
+            place = st.seen_to_model(self.forward(rest.reshape(-1, 3))).reshape(rest.shape)
             normal = np.cross(np.gradient(place, axis=0), np.gradient(place, axis=1))
             normal /= np.maximum(np.linalg.norm(normal, axis=-1, keepdims=True), 1e-9)
-            deeper = ch.to_model(self.forward((rest - [0.0, 0.0, 1.0]).reshape(-1, 3))).reshape(rest.shape)
+            deeper = st.seen_to_model(self.forward((rest - [0.0, 0.0, 1.0]).reshape(-1, 3))).reshape(rest.shape)
             normal *= np.sign(((place - deeper) * normal).sum(-1, keepdims=True))
             self.skin = rest.reshape(-1, 3), place.reshape(-1, 3), normal.reshape(-1, 3), cKDTree(place.reshape(-1, 3))
         rest, place, normal, tree = self.skin
-        p = ch.to_model(standing)
+        p = st.seen_to_model(standing)
         near = tree.query(p)[1]
         out = ((p - place[near]) * normal[near]).sum(1) > -0.3
         known = rest[near[out]] - [0.0, 0.0, UNDER_SKIN]
@@ -330,7 +333,7 @@ class Inverse:
         return q, np.linalg.norm(self.forward(q) - target, axis=1)
 
     def __call__(self, target: np.ndarray, iterations: int = 14) -> tuple[np.ndarray, np.ndarray]:
-        q = bb.undo(self.b, self.k, target)
+        q = bb.undo(self.b, self.k, self.st.unseen(target))
         residual = np.linalg.norm(self.forward(q) - target, axis=1)
         far = np.nonzero(residual > 1e-3)[0]
         if len(far):
@@ -545,14 +548,14 @@ class Piece:
             if group is self.parts:
                 self.core_vertices, core_faces = offset, sum(len(f) for f in faces)
         # `known`: the rest place of the vertices that were outside the breast (`outside`)
-        self.standing, self.outside, self.known = inverse.within(np.vstack(verts), front.st)
+        self.standing, self.outside, self.known = inverse.within(np.vstack(verts))
         self.faces = np.vstack(faces)
-        ch = front.st.b.ch
-        model = trimesh.Trimesh(ch.to_model(self.standing), self.faces, process=False)
+        self.model = front.st.seen_to_model(self.standing)  # mm, standing
+        model = trimesh.Trimesh(self.model, self.faces, process=False)
         _, uses = np.unique(np.sort(model.edges, axis=1), axis=0, return_counts=True)
         self.closed = bool((uses % 2 == 0).all())
         self.volume = abs(float(model.volume)) / 1000
-        core = trimesh.Trimesh(ch.to_model(self.standing[: self.core_vertices]), self.faces[:core_faces], process=False)
+        core = trimesh.Trimesh(self.model[: self.core_vertices], self.faces[:core_faces], process=False)
         self.core_volume = abs(float(core.volume)) / 1000
         self.stalk = unary_union([polygon for polygon, _, _ in self.stalk_parts]).buffer(0) if self.stalk_parts else Polygon()
         self.anchor = unary_union([self.stalk, *([anchor] if anchor is not None else [])]).buffer(0)
@@ -597,7 +600,7 @@ class EmptyPiece:
     def __init__(self) -> None:
         self.parts: list = []
         self.stalk_parts: list = []
-        self.standing = np.zeros((0, 3))
+        self.standing = self.model = np.zeros((0, 3))
         self.rest = np.zeros((0, 3))
         self.faces = np.zeros((0, 3), int)
         self.volume, self.closed, self.residual, self.lost = 0.0, True, 0.0, 0
@@ -1082,8 +1085,7 @@ def course_cut(standing: np.ndarray, item: dict, front: Front) -> tuple[float, i
     """How a course (standing chart) meets a technique: mm of it inside the resection, and the incisions it crosses
     while superficial outside the base of the pedicle (neurovascular). It is cut with 4 mm or more inside, or one
     incision crossed."""
-    ch = front.st.b.ch
-    step = np.r_[np.linalg.norm(np.diff(ch.to_model(standing), axis=0), axis=1), 0.0]
+    step = np.r_[np.linalg.norm(np.diff(front.st.seen_to_model(standing), axis=0), axis=1), 0.0]
     inside_mm = float(step[item["resection"].contains(standing)].sum())
     in_pattern = shapely.contains_xy(item["pattern"], standing[:, 0], standing[:, 1])
     crossings = 1 if item.get("graft") else 0
@@ -1138,14 +1140,14 @@ def resample_course(points: np.ndarray, step: float) -> np.ndarray:
 
 def standing_course(st: Standing, geometry: dict) -> np.ndarray:
     """A schematic tube (src/data/breastAnatomy.json) in the standing breast: its centre line carried by the map, plus the
-    push that keeps it under the skin in that state. Standing chart (u, v, r)."""
+    push that keeps it under the skin in that state. Standing chart (u, v, r), seen along the axis of the breast."""
     ch = st.b.ch
     rest = np.array(geometry["points"]).reshape(-1, 3) / MM
     standing = ch.to_model(st.to_state(ch.to_chart(rest)))
     state_id = bb.STATES[st.k]["id"]
     for index, *shift in geometry.get("clearance", {}).get(state_id, []):
         standing[index] += np.array(shift) / MM
-    return ch.to_chart(standing)
+    return st.model_to_seen(standing)
 
 
 def case_setup(case: str) -> tuple:
@@ -1153,7 +1155,7 @@ def case_setup(case: str) -> tuple:
     state = [s["id"] for s in bb.STATES].index(case)
     breast = bb.Breast("op", bb.trunk_axis())
     st = Standing(breast, state, min_rise=MIN_RISE)
-    return breast, st, Front(st), Inverse(breast, state), state
+    return breast, st, Front(st), Inverse(st), state
 
 
 def design_path(case: str) -> Path:
@@ -1339,12 +1341,12 @@ def figures(st: Standing, front: Front, plan: dict, out: Path) -> None:
         marks = [(*tube(st.model(st.skin(xs, lift=0.8)), radius=0.9), (0.1, 0.15, 0.7), 1.0) for name, xs in item["lines"].items()]
         surface = [(skin_pos, skin_idx, skin_color, 1.0)] + [(p, i, nac_color, 1.0) for p, i in nac]
         plt.imsave(out / f"mamoplastia-{key}-marcacao.png", np.hstack([splat(surface + marks, yaw, pitch, centre) for yaw, pitch in views]))
-        pieces = [(ch.to_model(item["pedicle"].standing), item["pedicle"].faces, (0.25, 0.68, 0.42), 1.0), (ch.to_model(item["resection"].standing), item["resection"].faces, (0.88, 0.54, 0.18), 1.0)]
+        pieces = [(item["pedicle"].model, item["pedicle"].faces, (0.25, 0.68, 0.42), 1.0), (item["resection"].model, item["resection"].faces, (0.88, 0.54, 0.18), 1.0)]
         layers = pieces + [(p, i, nac_color, 1.0) for p, i in nac] + marks + [(skin_pos, skin_idx, skin_color, 0.2)]
         plt.imsave(out / f"mamoplastia-{key}-pecas.png", np.hstack([splat(layers, yaw, pitch, centre) for yaw, pitch in views]))
         # the same pieces carried back by the app's map: rest positions pushed forward must land on the design
         again = ch.to_model(st.to_state(item["resection"].rest))
-        print(f"   {key}: ida e volta da ressecção, erro máximo {np.abs(again - ch.to_model(item['resection'].standing)).max():.3f} mm")
+        print(f"   {key}: ida e volta da ressecção, erro máximo {np.abs(again - item['resection'].model).max():.3f} mm")
     print(f"figures in {out}")
 
 

@@ -8,6 +8,7 @@
  */
 import * as THREE from "three";
 import { modelMeshes, type ModelMeshRecord, type Tissue } from "@/lib/modelConfig";
+import { withWindow } from "@/lib/skinWindow";
 
 const DEPTH: Record<Tissue, number> = {
   bone: 0,
@@ -47,11 +48,12 @@ type Hook = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Ca
 
 /**
  * Makes a see-through material draw only the surface nearest to the eye. The depth pass keeps the planes, the morph
- * targets and the sides of the material. Call it again on a clone: cloning leaves it out.
+ * targets, the sides and the opening (skinWindow.ts) of the material. Call it again on a clone: cloning leaves it out.
  */
 export function nearestFaceOnly<M extends THREE.Material>(material: M): M {
   const depth = new THREE.MeshBasicMaterial({ colorWrite: false, side: material.side, polygonOffset: true, polygonOffsetFactor: 0.5, polygonOffsetUnits: 2 });
   depth.clippingPlanes = material.clippingPlanes;
+  if (material.userData.window) withWindow(depth);
   material.forceSinglePass = true;
   material.depthWrite = false;
   (material as unknown as { onBeforeRender: Hook }).onBeforeRender = (renderer, scene, camera, geometry, object, group) => {

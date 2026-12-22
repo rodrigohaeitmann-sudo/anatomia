@@ -9,9 +9,10 @@ import { deltaUnit, influencesAt, loadPose, variantOf } from "@/lib/armPoses";
 import { buildSchematicMeshes, loadPlan, planPieceMeshes, schematicMeshNames, sheetVertices, tubeClearance, tubeFollow, tubeVertices, type SheetSpec, type TubeSpec } from "@/lib/breastAnatomy";
 import { breastDisplacements, breastMeasurements, breastMeshSides, breastSkinMesh, breastStates, loadBreastSides, type BreastSideId } from "@/lib/breastStates";
 import { applyCaps, applySurfaceLook, restAttributes, skinUniforms, type SurfaceLook } from "@/lib/skinShader";
+import { signedDistance, WINDOW_REACH, windowDepthMaterial, withWindow } from "@/lib/skinWindow";
 import { loadSteps, stepFramesOf, stepHolesOf, type StepHole } from "@/lib/mammaplastySteps";
 import { assetUrl } from "@/lib/assets";
-import { openBorder } from "@/lib/meshTopology";
+import { faceOutwards, openBorder } from "@/lib/meshTopology";
 import { layerOrder, nearestFaceOnly } from "@/lib/layerOrder";
 import { SKIN_REFINEMENT, carryToMidpoints, refineStretched, unrefinedCount } from "@/lib/subdivide";
 import { modelMeshes, tissueColors, tissueOpacity, type Tissue } from "@/lib/modelConfig";
@@ -182,20 +183,9 @@ function writeInfluences(mesh: THREE.Mesh, slot: MorphSlot, influences: number[]
 const breastMorphs = new WeakMap<THREE.BufferGeometry, MorphSet | null>();
 /** Key frames of the step meshes, per (shared) geometry, likewise. */
 const stepMorphs = new WeakMap<THREE.BufferGeometry, MorphSet>();
-/** Trunk skin with and without the triangles over the operated breast (step-by-step views), per geometry. */
-/** the trunk skin's own index and, per outline (one per case of the step sequences), the index with that patch cut out */
-const skinHoles = new WeakMap<THREE.BufferGeometry, { full: THREE.BufferAttribute; open: Map<StepHole[], THREE.BufferAttribute> }>();
+/** The trunk skin's own index and, per set of outlines (one per case of the step sequences), what opens it there (skinWindow.ts). */
+const skinHoles = new WeakMap<THREE.BufferGeometry, { full: THREE.BufferAttribute; open: Map<StepHole[], { index: THREE.BufferAttribute; window: THREE.BufferAttribute }> }>();
 
-/** Even-odd test of a point against a polygon. */
-function insidePolygon(x: number, y: number, polygon: [number, number][]) {
-  let inside = false;
-  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-    const [xi, yi] = polygon[i];
-    const [xj, yj] = polygon[j];
-    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
-  }
-  return inside;
-}
 const boxOf = (polygon: [number, number][]) => polygon.reduce((box, [u, v]) => [Math.min(box[0], u), Math.min(box[1], v), Math.max(box[2], u), Math.max(box[3], v)], [Infinity, Infinity, -Infinity, -Infinity]);
 
 /** tissues that follow the body habitus (by their depth in the subcutaneous layer), besides skin and breasts */
@@ -349,6 +339,8 @@ type Props = {
   hiddenMeshes?: Set<string> | null;
   /** the arm is in a surgical position, or on its way: the faces of the axilla part */
   posed?: boolean;
+  /** an operation has opened the skin: what lies under it can be seen, however opaque the skin */
+  opened?: boolean;
   onReady: (handle: ModelHandle) => void;
   onPick: (structure: string | null, info?: PickInfo) => void;
 };
@@ -364,6 +356,8 @@ const proximityTissues = new Set<Tissue>(["muscle", "fat", "fascia", "bone", "ca
 /** Tissues inside the breasts, and the structures they belong to (hidden behind an opaque skin, see the material loop). */
 const BREAST_INNER_TISSUES = new Set(["fat", "gland", "duct", "ligament"]);
 const BREAST_STRUCTURES = new Set(["breast", "breast-fat", "breast-ligaments", "contralateral-breast"]);
+/** What lies under the skin: behind an opaque skin that nothing opens it is not drawn. */
+const UNDER_SKIN = new Set<Tissue>(["muscle", "fascia", "bone", "cartilage", "ligament", "fat", "gland", "duct", "artery", "vein", "nerve", "lymph-node", "piece"]);
 export const superficialForCut = new Set(["skin", "arm-skin", "skin-closures", "breast-fat", "breast-ligaments", "contralateral-breast", "pectoral-fascia", "deltoid-fascia", "thoracolumbar-fascia", "abdominal-fascia", "contralateral-fasciae"]);
 const stepWindowStructures = new Set(["skin", "arm-skin", "skin-closures", "pectoral-fascia", "thoracolumbar-fascia", "deltoid-fascia", "abdominal-fascia", "contralateral-fasciae"]);
 
@@ -385,7 +379,7 @@ function ghostly(material: THREE.Material) {
   material.customProgramCacheKey = () => "ghost-skin";
 }
 
-function makeMaterial(tissue: Tissue, opts: { active: boolean; viewMode: ViewMode; selected: boolean; override?: string; emphasis: boolean; planes: THREE.Plane[]; lowPower: boolean; translucent: boolean; ghost?: boolean; solid: boolean; vertexColors: boolean; base?: string; baseOpacity?: number; cutting?: boolean }) {
+function makeMaterial(tissue: Tissue, opts: { active: boolean; viewMode: ViewMode; selected: boolean; override?: string; emphasis: boolean; planes: THREE.Plane[]; lowPower: boolean; translucent: boolean; ghost?: boolean; solid: boolean; vertexColors: boolean; base?: string; baseOpacity?: number; cutting?: boolean; window?: boolean }) {
   const color = new THREE.Color(opts.vertexColors ? "#ffffff" : opts.override ?? opts.base ?? tissueColors[tissue]);
   let opacity = opts.solid ? 1 : opts.baseOpacity ?? tissueOpacity[tissue] ?? 1;
   if (opts.translucent) opacity = Math.min(opacity, opts.ghost ? GHOST_OPACITY : 0.3);
@@ -432,6 +426,7 @@ function makeMaterial(tissue: Tissue, opts: { active: boolean; viewMode: ViewMod
   if (look) applySurfaceLook(material, look, mm, tissue === "skin" ? breastCentres : undefined);
   // the section tool fills the cut of closed meshes (the skin, fasciae and septa are open sheets)
   if (opts.cutting && CAP_TISSUES.has(tissue) && !opts.vertexColors) applyCaps(material);
+  if (opts.window) withWindow(material);
   return material.transparent ? nearestFaceOnly(material) : material;
 }
 
@@ -453,7 +448,7 @@ function fadeClone<M extends THREE.Material>(material: M): M {
 }
 
 export function HybridModel(props: Props) {
-  const { modelPath, visible, activeStructures, viewMode, planes, selected, highlight, emphasised, manipulation, retracted, lowPower, selectedMeshes = null, translucent, solid, proximity = null, fadeMs = 0, hiddenMeshes = null, posed = false, onReady, onPick } = props;
+  const { modelPath, visible, activeStructures, viewMode, planes, selected, highlight, emphasised, manipulation, retracted, lowPower, selectedMeshes = null, translucent, solid, proximity = null, fadeMs = 0, hiddenMeshes = null, posed = false, opened = false, onReady, onPick } = props;
   const gltf = useGLTF(assetUrl(modelPath), false, true);
   const scene = useMemo(() => {
     const clone = gltf.scene.clone(true);
@@ -473,7 +468,11 @@ export function HybridModel(props: Props) {
       if (record && LOOK_TISSUES.has(record.tissue)) restAttributes(object.geometry, object.matrixWorld, mm, record.name === breastSkinMesh ? (y) => !isArmLine(y) : null);
       // the trunk skin is whole again until a step-by-step view opens it
       const hole = skinHoles.get(object.geometry);
-      if (hole && object.geometry.index !== hole.full) object.geometry.setIndex(hole.full);
+      if (hole && object.geometry.index !== hole.full) {
+        object.geometry.setIndex(hole.full);
+        object.geometry.deleteAttribute("window");
+      }
+      if (record?.name === breastSkinMesh) object.customDepthMaterial = windowDepthMaterial();
     });
     return clone;
   }, [gltf.scene, lowPower]);
@@ -849,7 +848,7 @@ export function HybridModel(props: Props) {
       const geometry = mesh.geometry;
       let hole = skinHoles.get(geometry);
       // a geometry rebuilt meanwhile (refined, or the model reloaded) starts again
-      if (hole && geometry.index !== hole.full && ![...hole.open.values()].includes(geometry.index as THREE.BufferAttribute)) hole = undefined;
+      if (hole && geometry.index !== hole.full && ![...hole.open.values()].some((item) => item.index === geometry.index)) hole = undefined;
       if (!hole) {
         if (!on || !geometry.index) continue;
         hole = { full: geometry.index, open: new Map() };
@@ -859,37 +858,39 @@ export function HybridModel(props: Props) {
       if (on && !open) {
         const side = (await loadBreastSides()).op;
         if (!alive.current) return;
-        // a triangle goes when its three corners (rest pose) fall inside the outline of a patch, drawn in the chart of
-        // the operated breast slightly inside the patch: the skin that stays then overlaps the patch, never leaves a gap.
-        // The outline round the breast is tested in front of the base of the breast only; those of the back and the
-        // abdomen anywhere (u unwrapped past the posterior midline of the operated side, as build_flaps.py draws them)
+        // The distance of every vertex (rest pose) to the outlines, drawn in the chart of the operated breast slightly
+        // inside the patches: the skin is cut there (skinWindow.ts) and overlaps the patch by that little, never leaves a
+        // gap. The triangles wholly inside go. The outline round the breast is tested in front of the base of the breast
+        // only; those of the back and the abdomen anywhere (u unwrapped past the posterior midline of the operated side,
+        // as build_flaps.py draws them)
         const index = hole.full.array;
         const attribute = geometry.attributes.position;
         const toModel = restMatrix(mesh);
         const p = new THREE.Vector3();
-        const within = new Uint8Array(attribute.count);
+        const within = new Float32Array(attribute.count).fill(-WINDOW_REACH);
         const turn = 2 * Math.PI * 170;
         for (let i = 0; i < attribute.count; i++) {
           p.fromBufferAttribute(attribute, i).applyMatrix4(toModel);
           const [chartU, v, depth] = side.chart(p.x, p.y, p.z);
           const u = chartU < -360 ? chartU + turn : chartU;
-          within[i] = outlines.some((item, k) => {
+          outlines.forEach((item, k) => {
             const box = boxes[k];
-            if (item.depth && depth <= -30) return false;
-            return u > box[0] && u < box[2] && v > box[1] && v < box[3] && insidePolygon(u, v, item.outline);
-          })
-            ? 1
-            : 0;
+            if (item.depth && depth <= -30) return;
+            if (u < box[0] - WINDOW_REACH || u > box[2] + WINDOW_REACH || v < box[1] - WINDOW_REACH || v > box[3] + WINDOW_REACH) return;
+            within[i] = Math.max(within[i], signedDistance(u, v, item.outline));
+          });
         }
         const kept: number[] = [];
-        for (let f = 0; f < index.length; f += 3) if (!(within[index[f]] && within[index[f + 1]] && within[index[f + 2]])) kept.push(index[f], index[f + 1], index[f + 2]);
+        for (let f = 0; f < index.length; f += 3) if (!(within[index[f]] > 0 && within[index[f + 1]] > 0 && within[index[f + 2]] > 0)) kept.push(index[f], index[f + 1], index[f + 2]);
         const array = index instanceof Uint32Array ? Uint32Array.from(kept) : Uint16Array.from(kept);
-        open = new THREE.BufferAttribute(array, 1);
+        open = { index: new THREE.BufferAttribute(array, 1), window: new THREE.BufferAttribute(within, 1) };
         hole.open.set(outlines, open);
       }
-      const index = on && open ? open : hole.full;
+      const index = on && open ? open.index : hole.full;
       if (geometry.index !== index) {
         geometry.setIndex(index);
+        if (on && open) geometry.setAttribute("window", open.window);
+        else geometry.deleteAttribute("window");
         changed = true;
       }
     }
@@ -1030,6 +1031,9 @@ export function HybridModel(props: Props) {
     // long triangles (the skin is refined, they are not) cut through the skin where it is concave, so they are left out
     const skinFaded = viewMode === "surgical" && !activeStructures.has(TRUNK_SKIN) && selected !== TRUNK_SKIN && !highlight.has(TRUNK_SKIN) && !emphasised.has(TRUNK_SKIN);
     const skinClosed = visible(TRUNK_SKIN) && Boolean(solid?.has(TRUNK_SKIN)) && !translucent?.has(TRUNK_SKIN) && !skinFaded && !planes.skin && !planes.step;
+    // Nor does anything else under it: a muscle or a bone that goes on into an arm would come out through the flat face
+    // that closes the trunk where the arm is not shown
+    const covered = skinClosed && !opened && !planes.cut;
     // with a window in the skin of the trunk the arms are left out, as the window would cut them open
     const skinShown = { trunk: visible(TRUNK_SKIN), arms: visible(ARM_SKIN) && !planes.skin, closed: skinClosed, posed };
     scene.traverse((object) => {
@@ -1042,7 +1046,7 @@ export function HybridModel(props: Props) {
       const wasVisible = object.visible;
       const before = object.material as THREE.MeshStandardMaterial;
       const cutOpen = planes.cut !== null && (planes.cutScope === "all" || superficialForCut.has(record.structure));
-      const hidden = skinClosed && !cutOpen && BREAST_INNER_TISSUES.has(record.tissue) && BREAST_STRUCTURES.has(record.structure);
+      const hidden = (covered && UNDER_SKIN.has(record.tissue)) || (skinClosed && !cutOpen && BREAST_INNER_TISSUES.has(record.tissue) && BREAST_STRUCTURES.has(record.structure));
       const part = skinPartOf(record);
       const show = (part ? skinPartShown(part, skinShown) : visible(record.structure)) && !hidden && !hiddenMeshes?.has(record.name);
       // the arms and the closing faces look as the skin of the trunk does (opaque, see-through)
@@ -1081,13 +1085,16 @@ export function HybridModel(props: Props) {
         base: record.color,
         baseOpacity: record.opacity,
         cutting: planes.cut !== null && list.includes(planes.cut),
+        // the trunk skin opens where the skin of an operation takes its place
+        window: record.name === breastSkinMesh,
       };
-      const key = `${record.tissue}|${record.color ?? ""}|${record.opacity ?? ""}|${opts.active}|${viewMode}|${opts.selected}|${override}|${opts.emphasis}|${opts.translucent}|${opts.ghost}|${opts.solid}|${painted}|${list.includes(planes.cut as THREE.Plane)}${list.includes(planes.skin as THREE.Plane)}${list.includes(planes.step as THREE.Plane)}`;
+      const key = `${record.tissue}|${record.color ?? ""}|${record.opacity ?? ""}|${opts.active}|${viewMode}|${opts.selected}|${override}|${opts.emphasis}|${opts.translucent}|${opts.ghost}|${opts.solid}|${painted}|${list.includes(planes.cut as THREE.Plane)}${list.includes(planes.skin as THREE.Plane)}${list.includes(planes.step as THREE.Plane)}|${opts.window}`;
       let material = cache.get(key);
       if (!material) {
         material = makeMaterial(record.tissue, opts);
         cache.set(key, material);
       }
+      if (opts.cutting && CAP_TISSUES.has(record.tissue)) faceOutwards(object.geometry);
       const target = material as THREE.MeshStandardMaterial;
       if (fading && before?.color && target.color) {
         const from = wasVisible ? opacityOf(before) : 0;
@@ -1155,7 +1162,7 @@ export function HybridModel(props: Props) {
       cancelAnimationFrame(frame);
       cache.forEach((material) => material.dispose());
     };
-  }, [scene, visible, activeStructures, viewMode, planes, selected, selectedMeshes, translucent, solid, proximityKey, highlight, emphasised, lowPower, fadeMs, hiddenMeshes, posed, invalidate]);
+  }, [scene, visible, activeStructures, viewMode, planes, selected, selectedMeshes, translucent, solid, proximityKey, highlight, emphasised, lowPower, fadeMs, hiddenMeshes, posed, opened, invalidate]);
 
   function handleClick(event: ThreeEvent<MouseEvent>) {
     if (event.delta > 6) return;
