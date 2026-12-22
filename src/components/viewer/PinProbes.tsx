@@ -1,0 +1,149 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useFrame, useThree } from "@react-three/fiber";
+import * as THREE from "three";
+import type { Landmark } from "@/lib/modelConfig";
+import type { PinState, PinStore, ProjectedPin } from "@/lib/pinStore";
+import { mm } from "./shared";
+
+/**
+ * Pins know what covers their point. A few invisible triangles are drawn at the point, a little towards the viewer, and
+ * a second time NEAR_MM + FAR_MM towards the viewer; the graphics card answers (occlusion query) whether any of their
+ * pixels passed the depth test. So the answer is that of the image: with the arm raised, the breast in any state, the
+ * layers hidden, cut or see-through (what is see-through does not cover). It arrives a frame or two later, without
+ * stalling the drawing, and costs a few triangles per pin.
+ */
+const NEAR_MM = 4;
+const PROBE_MM = 2;
+/** a point deeper than this behind the nearest surface is on the other side of the body */
+const FAR_MM = 70;
+/** drawn after the opaque meshes and before the see-through ones, which may write depth */
+export const PROBE_ORDER = 1;
+/** a layer of their own: the contact shadow on the floor, drawn by another camera, does not see them */
+export const PROBE_LAYER = 1;
+
+type Probe = { mesh: THREE.Mesh; query: WebGLQuery | null; open: boolean; pending: boolean; passed: boolean };
+
+function makeProbe(gl: WebGL2RenderingContext, geometry: THREE.BufferGeometry, material: THREE.Material, camera: () => THREE.Camera, onIssued: () => void): Probe {
+  const mesh = new THREE.Mesh(geometry, material);
+  const probe: Probe = { mesh, query: gl.createQuery(), open: false, pending: false, passed: true };
+  mesh.renderOrder = PROBE_ORDER;
+  mesh.layers.set(PROBE_LAYER);
+  mesh.scale.setScalar(PROBE_MM * mm);
+  mesh.raycast = () => undefined;
+  mesh.onBeforeRender = (_renderer, _scene, by) => {
+    if (probe.pending || !probe.query || by !== camera()) return;
+    gl.beginQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE, probe.query);
+    probe.open = true;
+  };
+  mesh.onAfterRender = () => {
+    if (!probe.open) return;
+    gl.endQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE);
+    probe.open = false;
+    probe.pending = true;
+    onIssued();
+  };
+  return probe;
+}
+
+/** Projects the anchors to canvas pixels on every rendered frame and keeps the store's positions and states up to date. */
+export function PinProjector({ anchors, rotation, store }: { anchors: Map<string, Landmark>; rotation: THREE.Euler; store: PinStore }) {
+  const { gl: renderer, invalidate, camera } = useThree();
+  const cameraRef = useRef<THREE.Camera>(camera);
+  cameraRef.current = camera;
+  const [extraVersion, setExtraVersion] = useState(0);
+  useEffect(() => store.onProbes(() => setExtraVersion((value) => value + 1)), [store]);
+  const points = useMemo(() => {
+    const all = new Map<string, Landmark>(store.extraProbes());
+    anchors.forEach((point, key) => all.set(key, point));
+    return all;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [anchors, store, extraVersion]);
+
+  const timer = useRef(0);
+  const probes = useRef(new Map<string, { near: Probe; far: Probe }>());
+  const group = useMemo(() => new THREE.Group(), []);
+  useEffect(() => {
+    camera.layers.enable(PROBE_LAYER);
+  }, [camera]);
+
+  // answers are read once the browser has them, outside the drawing: only then the pins change
+  const read = useRef(() => undefined as void);
+  read.current = () => {
+    timer.current = 0;
+    const gl = renderer.getContext() as WebGL2RenderingContext;
+    let waiting = false;
+    const states = new Map<string, PinState>();
+    probes.current.forEach(({ near, far }, key) => {
+      for (const probe of [near, far]) {
+        if (!probe.pending || !probe.query) continue;
+        if (!gl.getQueryParameter(probe.query, gl.QUERY_RESULT_AVAILABLE)) {
+          waiting = true;
+          continue;
+        }
+        probe.passed = Boolean(gl.getQueryParameter(probe.query, gl.QUERY_RESULT));
+        probe.pending = false;
+      }
+      if (!near.pending && !far.pending) states.set(key, near.passed ? "front" : far.passed ? "covered" : "far");
+    });
+    store.setStates(states);
+    if (waiting) timer.current = window.setTimeout(() => read.current(), 24);
+  };
+  const issued = () => {
+    if (!timer.current) timer.current = window.setTimeout(() => read.current(), 24);
+  };
+
+  useEffect(() => {
+    const gl = renderer.getContext() as WebGL2RenderingContext;
+    const geometry = new THREE.OctahedronGeometry(1, 0);
+    const material = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, transparent: true });
+    const made = new Map<string, { near: Probe; far: Probe }>();
+    points.forEach((_, key) => {
+      const near = makeProbe(gl, geometry, material, () => cameraRef.current, issued);
+      const far = makeProbe(gl, geometry, material, () => cameraRef.current, issued);
+      group.add(near.mesh, far.mesh);
+      made.set(key, { near, far });
+    });
+    probes.current = made;
+    invalidate();
+    return () => {
+      window.clearTimeout(timer.current);
+      timer.current = 0;
+      made.forEach(({ near, far }) => {
+        for (const probe of [near, far]) {
+          group.remove(probe.mesh);
+          if (probe.query) gl.deleteQuery(probe.query);
+        }
+      });
+      probes.current = new Map();
+      geometry.dispose();
+      material.dispose();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [points, renderer, group, invalidate]);
+
+  const scratch = useMemo(() => ({ world: new THREE.Vector3(), towards: new THREE.Vector3(), screen: new THREE.Vector3() }), []);
+  useFrame(({ camera: by, size }) => {
+    const { world, towards, screen } = scratch;
+    points.forEach((point, key) => {
+      const probe = probes.current.get(key);
+      if (!probe) return;
+      world.set(point[0], point[1], point[2]).applyEuler(rotation);
+      towards.subVectors(by.position, world);
+      const distance = towards.length();
+      towards.divideScalar(distance || 1);
+      probe.near.mesh.position.copy(world).addScaledVector(towards, Math.min(NEAR_MM * mm, distance * 0.5));
+      probe.far.mesh.position.copy(world).addScaledVector(towards, Math.min((NEAR_MM + FAR_MM) * mm, distance * 0.5));
+    });
+    const pins: ProjectedPin[] = [];
+    anchors.forEach((point, key) => {
+      screen.set(point[0], point[1], point[2]).applyEuler(rotation).project(by);
+      pins.push({ key, x: ((screen.x + 1) / 2) * size.width, y: ((1 - screen.y) / 2) * size.height, visible: screen.z < 1 && screen.z > -1, state: store.stateOf(key) });
+    });
+    store.setPins(pins);
+  });
+  // the pins of the previous view leave with it
+  useEffect(() => () => store.setPins([]), [store]);
+  return <primitive object={group} />;
+}

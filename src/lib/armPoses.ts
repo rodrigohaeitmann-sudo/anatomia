@@ -7,6 +7,7 @@
  */
 import * as THREE from "three";
 import data from "@/data/armPoses.json";
+import { assetUrl } from "@/lib/assets";
 
 export type ArmPose = {
   id: string;
@@ -47,7 +48,7 @@ const indexCache = new Map<PoseVariant, Promise<Uint32Array>>();
 const poseCache = new Map<string, Promise<PoseMeshDeltas[]>>();
 
 async function fetchBuffer(url: string) {
-  const response = await fetch(url);
+  const response = await fetch(assetUrl(url));
   if (!response.ok) throw new Error(`${url}: ${response.status}`);
   return response.arrayBuffer();
 }

@@ -37,7 +37,13 @@ same function also carries labels, markings and surgical pieces to any breast st
    through the Jacobian of the whole map (the chart is cylindrical: tissue carried to a larger radius
    also gains width, so the flows alone already change the volume a little), and the smallest Jacobian
    determinant is checked (FOLD_LIMIT).
-4. Regnault grades are picked by measuring the result (nipple against the fold and the lowest contour).
+4. Round pouch (docs/plano-revisao-modelos.md). The flows fade towards the sides of the mound, so by themselves they leave
+   its flanks up while the middle empties (two ridges down the sides of a flat pole) and a pouch cut like a block. Three
+   shears in turn, one per axis, bring the shape of a breast back: the depth falls towards the sides of the pouch and the
+   flanks empty with the pole; the lower contour rises towards the sides; the pouch narrows towards its front and its
+   lower contour (the cube-to-ball map, softened) and leans towards the midline with its depth. Each one keeps the order of the tissue along its own axis, so none can
+   fold it. The box of the pouch is measured on the skin of the state itself and shipped with the curves.
+5. Regnault grades are picked by measuring the result (nipple against the fold and the lowest contour).
 
 Outputs:
   src/data/breastModel.json                 chart parameters, curves, states, measurements
@@ -45,6 +51,7 @@ Outputs:
   scripts/hybrid/breast-test-vectors.json   rest points and their deformed positions (check_breast_map.mjs)
 
 Usage: node scripts/hybrid/decode_model.mjs && python3 scripts/hybrid/build_breast.py
+       python3 scripts/hybrid/build_breast.py --tune   (prints the depth factors that keep the volumes, VOLUMES_ML)
        (`--figures DIR` also writes profile plots and renders for review)
 """
 from __future__ import annotations
@@ -78,15 +85,18 @@ B_STEP = 0.005  # mm, quantisation of the base surface and of the mound thicknes
 FLOW = {"shear": 7.0, "shearFold": 20.0, "shearBlend": [5.0, 65.0], "rise": 60.0, "decel": [-55.0, 15.0], "lmin": 0.7, "stepMm": 4.0}
 TILT = {"reach": 60.0, "fade": [0.0, 60.0], "stepMm": 4.0}  # extra descent of the tissue far from the wall, below the fold
 # width/length follow the superficial tissue; length grows below the fold; the depth growth fades where the mound is thinner
-# than fadeMm at rest (its border), so the skin leaves the base with the slope it has at rest (no crease at the border)
-GROWTH = {"shear": 15.0, "blend": 20.0, "hangMm": 120.0, "steps": 6, "fadeMm": 8.0}
-FOLD_LIMIT = 0.1  # smallest Jacobian determinant accepted anywhere in the mound (0 would be tissue folding over itself)
-# lateral and medial fade of the map (C2): narrower bands creased the skin next to the sternum and the axilla; the medial
-# one is wider, or the medial wall of the large pendulous breasts turns edge-on and folds (G4)
-# Both are for a breast whose fold spans TAPER_REFERENCE_MM (the operated one); each breast scales them by its own fold
+# than fadeMm at rest (its border), so the skin leaves the base with the slope it has at rest (no crease at the border), and
+# in the upper pole: full below the first height over the hinge, the last value over the second (`upper`), as large breasts
+# gain their weight low and keep a flat upper pole
+GROWTH = {"shear": 15.0, "blend": 20.0, "hangMm": 120.0, "steps": 6, "fadeMm": 8.0, "upper": [-30.0, 110.0, 0.1]}
+FOLD_LIMIT = 0.04  # smallest Jacobian determinant accepted anywhere in the mound: the flanks that empty reach 0.05 (0 would be tissue folding over itself)
+# lateral and medial fade of the map (C2): narrower bands creased the skin next to the sternum and the axilla. They start
+# past the ends of the fold (FADE_OUT_MM, medial and lateral), where the mound is thin: its flanks descend with the rest.
+# All are for a breast whose fold spans TAPER_REFERENCE_MM (the operated one); each breast scales them by its own fold
 # width (the contralateral one is 142 mm wide), so the fades take the same share of both and they keep the same shape.
-TAPER_MM = 50.0
-TAPER_MEDIAL_MM = 55.0
+TAPER_MM = 46.0
+TAPER_MEDIAL_MM = 50.0
+FADE_OUT_MM = (8.0, 12.0)
 TAPER_REFERENCE_MM = 160.0
 # the map is switched off out of the shipped window and far below the pouch: the abdomen never moves
 GATE = {"belowHingeMm": 120.0, "fadeMm": 40.0, "windowFadeMm": 10.0}
@@ -94,12 +104,23 @@ GATE = {"belowHingeMm": 120.0, "fadeMm": 40.0, "windowFadeMm": 10.0}
 # over it is smoothed (Gaussian, sigmaMm), so the map does not amplify the bumps of the skin into creases; only from
 # aboveFoldMm above the fold (fading in over fadeMm), since the pouch hangs over the base below that
 SKIN_LAYER = {"thinMm": 8.0, "sigmaMm": 4.0, "aboveFoldMm": 10.0, "fadeMm": 20.0}
+# round pouch: how much the front falls towards the sides (`depth`), the lower contour rises towards them (`length`) and
+# the pouch narrows with its depth in front of the wall (`narrow`: 1 makes its sides parallel, 0 leaves them along the
+# radii of the trunk) and with both others; `most` caps the narrowing, `even` is the share of it that also reaches the
+# meridian; a heavy pouch hangs straight down instead of standing out along the radii of the trunk: its front leans
+# towards the midline by up to `lean`, half of it at `leanMm` from the wall. `outside` is the fade beyond the sides (in
+# half widths), `wallMm` the layer on the wall that stays. The pouch starts between the two heights over the nipple in
+# `from`; the flanks follow the emptying of the pole up to `beyondMm` past the fades, over `fadeMm`, and keep at least
+# `leftLeast` of their depth; the curves are sampled every `stepMm`.
+ROUND = {"depth": 0.9, "length": 0.78, "narrow": 0.55, "most": 0.32, "even": 0.4, "lean": 40.0, "leanMm": 100.0, "outside": 0.8, "wallMm": 14.0, "from": [45.0, -25.0], "easeMm": 25.0, "leftLeast": 0.22, "beyondMm": 16.0, "fadeMm": 24.0, "stepMm": 4.0}
 HINGE_FLAT = 0.5  # the pouch hangs from a flatter curve than the fold (broad U instead of a V)
 
 # Breast states: flow descent (mm of travel of the tissue), tilt of the pouch (extra descent far from the wall, as a
 # fraction of TILT.reach) and growth of the mound (depth, width about the meridian, length below the fold, and how
 # much thinner the pouch hangs HANG mm below the fold). The depth factors were re-tuned (bisection) when the map was
-# smoothed (docs/plano-pele-habito-vasos.md, phase C), so every state keeps its volume (527, 641, 866, 1684, 2105 mL).
+# smoothed (docs/plano-pele-habito-vasos.md, phase C) and again with the symmetric chest and the round pouch
+# (docs/plano-revisao-modelos.md), so every state keeps its volume (VOLUMES_ML; main() checks it, --tune finds the factors).
+VOLUMES_ML = [527.0, 641.0, 866.0, 1684.0, 2105.0]
 STATES = [
     {
         "id": "ptose-1",
@@ -107,7 +128,7 @@ STATES = [
         "short": "Ptose I",
         "descent": 50.0,
         "tilt": 0.0,
-        "growth": {"depth": 1.129, "width": 1.08, "length": 1.05, "hang": 0.0},
+        "growth": {"depth": 1.424, "width": 1.08, "length": 1.05, "hang": 0.0},
         "description": "Mamilo na altura do sulco inframamário, ainda acima do contorno inferior da mama. O polo superior começa a esvaziar, o polo inferior ultrapassa o sulco e o volume já é maior.",
     },
     {
@@ -116,7 +137,7 @@ STATES = [
         "short": "Ptose II",
         "descent": 77.0,
         "tilt": 0.0,
-        "growth": {"depth": 1.236, "width": 1.16, "length": 1.12, "hang": 0.0},
+        "growth": {"depth": 1.504, "width": 1.16, "length": 1.12, "hang": 0.0},
         "description": "Mamilo abaixo do sulco, mas acima do contorno inferior. Polo superior plano, glândula deslizada sobre a fáscia, polo inferior alongado e mama mais pesada: o caso típico da mamoplastia redutora.",
     },
     {
@@ -125,7 +146,7 @@ STATES = [
         "short": "Ptose III",
         "descent": 77.0,
         "tilt": 1.3,
-        "growth": {"depth": 1.567, "width": 1.4, "length": 1.3, "hang": 0.5},
+        "growth": {"depth": 1.86, "width": 1.4, "length": 1.3, "hang": 0.5},
         "description": "Mamilo no contorno mais baixo da mama, apontando para baixo. A mama, volumosa, pende sobre a parede abdominal e a aréola se alonga. O tronco começa a ganhar peso, como é comum nesse grau.",
     },
     # Hypertrophy graded by the weight a reduction removes (Berrocal Revueltas: III 800-1000 g, IV >= 1000 g per breast),
@@ -136,7 +157,7 @@ STATES = [
         "short": "G3",
         "descent": 80.0,
         "tilt": 1.3,
-        "growth": {"depth": 2.666, "width": 1.85, "length": 1.3, "hang": 0.5},
+        "growth": {"depth": 3.2, "width": 1.85, "length": 1.3, "hang": 0.5},
         "resultMl": 700,
         "description": "Hipertrofia grau III de Berrocal Revueltas: a redução retira de 800 a 1.000 g por mama. Mama larga e pendente, mamilo no contorno mais baixo, fúrcula–mamilo acima de 40 cm. Tronco com obesidade, comum nessas pacientes: abdome, flancos e rolos lateral e dorsal mais espessos.",
     },
@@ -146,15 +167,15 @@ STATES = [
         "short": "G4",
         "descent": 84.0,
         "tilt": 1.4,
-        "growth": {"depth": 3.233, "width": 2.0, "length": 1.4, "hang": 0.6},
+        "growth": {"depth": 3.899, "width": 2.0, "length": 1.4, "hang": 0.6},
         "resultMl": 850,
         "description": "Gigantomastia: hipertrofia grau IV de Berrocal Revueltas, a redução retira mais de 1.000 g por mama. Fúrcula–mamilo de 44 cm, faixa em que muitos autores consideram o enxerto livre do complexo areolopapilar. Tronco com obesidade mais acentuada; a bolsa se apoia no abdome.",
     },
 ]
-# Depth factors of the contralateral breast, in place of the state's: tuned (bisection) so that both breasts have the same
+# Depth factors of the contralateral breast, in place of the state's: tuned (--tune) so that both breasts have the same
 # volume in every state (docs/plano-pele-habito-vasos.md, phase C); its fades are scaled to its width (TAPER_REFERENCE_MM),
 # so the factors stay within 1-3% of the operated side's and the projections within 5 mm.
-SIDE_DEPTH: dict[str, dict[str, float]] = {"contra": {"ptose-1": 1.123, "ptose-2": 1.244, "ptose-3": 1.595, "g3": 2.74, "g4": 3.337}}
+SIDE_DEPTH: dict[str, dict[str, float]] = {"contra": {"ptose-1": 1.415, "ptose-2": 1.497, "ptose-3": 1.854, "g3": 3.197, "g4": 3.925}}
 RESULT_ML = 500  # the breast a reduction aims at when a state does not say (for the expected Berrocal grade)
 DENSITY = 0.95  # g/mL, fatty breast tissue
 
@@ -300,6 +321,7 @@ class Breast:
         self.fold_range = (float(ch.us[found.min()]), float(ch.us[found.max()]))
         scale = (self.fold_range[1] - self.fold_range[0]) / TAPER_REFERENCE_MM
         self.taper_mm = (round(TAPER_MEDIAL_MM * scale, 3), round(TAPER_MM * scale, 3))  # medial, lateral
+        self.reach = (round(self.fold_range[0] - FADE_OUT_MM[0] * scale, 2), round(self.fold_range[1] + FADE_OUT_MM[1] * scale, 2))
         self.fold = gaussian_filter1d(np.interp(np.arange(ch.nu), found, fold[found]), 4.0, mode="nearest")
         has_top = np.nonzero(~np.isnan(top))[0]
         self.top = gaussian_filter1d(np.interp(np.arange(ch.nu), has_top, top[has_top]), 4.0, mode="nearest")
@@ -314,8 +336,8 @@ class Breast:
         above = smootherstep((ch.vs[None, :] - self.fold[:, None] - SKIN_LAYER["aboveFoldMm"]) / SKIN_LAYER["fadeMm"])
         base = base + above * thin * (skin - gaussian_filter(height, SKIN_LAYER["sigmaMm"] / CELL) - base)
         # window shipped to the app: every column that can move, every height the pouch can reach
-        self.i0 = int(np.floor((self.fold_range[0] - U_RANGE[0]) / CELL)) - 10  # room for the widened mound
-        self.i1 = int(np.ceil((self.fold_range[1] - U_RANGE[0]) / CELL)) + 11
+        self.i0 = int(np.floor((self.reach[0] - ROUND["beyondMm"] - U_RANGE[0]) / CELL)) - 6  # room for the widened mound
+        self.i1 = int(np.ceil((self.reach[1] + ROUND["beyondMm"] - U_RANGE[0]) / CELL)) + 7
         self.j0, self.j1 = 0, int(round((170.0 - V_RANGE[0]) / CELL)) + 1
         window = base[self.i0:self.i1, self.j0:self.j1]
         self.qmin = float(np.floor(window.min()))
@@ -328,6 +350,36 @@ class Breast:
         self.u0 = float(ch.us[self.i0])
         self.v0 = float(ch.vs[self.j0])
         self.curves = {key: np.round(getattr(self, key)[self.i0:self.i1], 3) for key in ("fold", "hinge", "top")}
+        self._pouches: list[dict] | None = None
+
+    def pouches(self) -> list[dict]:
+        """The box of the pouch in every state (as shipped), measured on the skin before it is rounded: middle and half
+        width (`uc`, `w`), the level its lower half starts at and its lower contour (`vc`, `low`), the radius of the
+        wall there, its depth at every height and how much of the pole is left (`depth`, `left`)."""
+        if self._pouches is None:
+            ch, us, vs = self.ch, self.ch.us, self.ch.vs
+            pos, idx = mesh(SKIN)
+            U, V = np.meshgrid(us, vs, indexing="ij")
+            wall = self.base(U.ravel(), V.ravel()).reshape(U.shape)
+            height = lambda p: gaussian_filter(np.maximum(fill_nan(ch.radius_field(p, idx, outer=True)) - wall, 0), 0.8)  # noqa: E731
+            middle = (us > ch.nipple[0] - 25) & (us < ch.nipple[0] + 35)
+            rest = gaussian_filter1d(height(pos)[middle].mean(0), 2.0)
+            at = self.v0 + np.arange(int((self.B.shape[1] - 1) * CELL / ROUND["stepMm"]) + 1) * ROUND["stepMm"]
+            out = []
+            for moved in deform(self, ch.to_chart(pos), rounding=False):
+                skin = height(ch.to_model(moved))
+                depth = gaussian_filter1d(skin[middle].max(0), 2.0)
+                full = int(np.argmax(np.where((vs < 30) & (vs > -210), depth, 0)))
+                wide = np.nonzero((skin[:, full] > 0.5 * depth[full]) & (us > 10) & (us < 230))[0]
+                low = float(vs[np.nonzero(depth > 0.25 * depth[full])[0][0]])
+                left = np.where(vs > -40, np.clip((gaussian_filter1d(skin[middle].mean(0), 2.0) + 1) / (rest + 1), ROUND["leftLeast"], 1), 1.0)
+                out.append({
+                    "uc": round(float(us[wide[0]] + us[wide[-1]]) / 2, 2), "w": round(float(us[wide[-1]] - us[wide[0]]) / 2 + 3, 2),
+                    "vc": round(float(vs[full]) + 15, 2), "low": round(low, 2), "wall": round(float(self.base(np.array([ch.nipple[0]]), vs[full:full + 1])[0]), 2),
+                    "depth": np.round(np.interp(at, vs, np.maximum(depth, 6)), 2), "left": np.round(np.interp(at, vs, gaussian_filter1d(left, 3.0)), 4),
+                })
+            self._pouches = out
+        return self._pouches
 
     # ---- sampling exactly as the app does (Catmull-Rom, clamped: C1, no slope jump on the grid lines) -----
     def base(self, u: np.ndarray, v: np.ndarray) -> np.ndarray:
@@ -340,7 +392,7 @@ class Breast:
         return cubic_2d(self.T, (u - self.u0) / CELL, (v - self.v0) / CELL)
 
     def taper(self, u: np.ndarray) -> np.ndarray:
-        lo, hi = self.fold_range
+        lo, hi = self.reach
         return smootherstep((u - lo) / self.taper_mm[0]) * smootherstep((hi - u) / self.taper_mm[1])
 
     def gate(self, u: np.ndarray, v: np.ndarray) -> np.ndarray:
@@ -502,17 +554,19 @@ def growth_velocity(breast: Breast, u, a, d, um: float, rates: tuple[float, floa
     superficial = smoothstep(d / GROWTH["shear"]) * taper
     below = smoothstep((GROWTH["blend"] - a) / (2 * GROWTH["blend"]))
     thin = 1 - hang * taper * smoothstep(-a / GROWTH["hangMm"])
-    return lw * superficial * (u - um), ll * superficial * below * a, d * (ld * taper * fade + np.log(np.maximum(thin, 1e-3)))
+    lo, hi, least = GROWTH["upper"]
+    low = 1 - (1 - least) * smootherstep((a - lo) / (hi - lo))
+    return lw * superficial * (u - um), ll * superficial * below * a, d * (ld * taper * fade * low + np.log(np.maximum(thin, 1e-3)))
 
 
-def grow(breast: Breast, u, a, d, um: float, growth: dict, fade):
+def grow(breast: Breast, u, a, d, um: float, growth: dict, fade, backwards: bool = False):
     """Hypertrophy, applied to the flowed breast as a flow of its own (RK4 over unit time): it cannot fold the tissue,
-    and the wall (d = 0) keeps its place."""
+    and the wall (d = 0) keeps its place. `backwards` undoes it."""
     rates = (np.log(growth["width"]), np.log(growth["length"]), np.log(growth["depth"]))
     if not any(rates) and not growth["hang"]:
         return u, a, d
     u, a, d = np.asarray(u, float), np.asarray(a, float), np.asarray(d, float)
-    h = 1.0 / GROWTH["steps"]
+    h = (-1.0 if backwards else 1.0) / GROWTH["steps"]
     for _ in range(GROWTH["steps"]):
         k1 = growth_velocity(breast, u, a, d, um, rates, growth["hang"], fade)
         k2 = growth_velocity(breast, u + 0.5 * h * k1[0], a + 0.5 * h * k1[1], d + 0.5 * h * k1[2], um, rates, growth["hang"], fade)
@@ -524,39 +578,134 @@ def grow(breast: Breast, u, a, d, um: float, growth: dict, fade):
     return u, a, d
 
 
+def level_off(x, top: float):
+    """x for small x, levelling off at `top` (smooth and increasing)."""
+    return x / np.cbrt(1 + (x / top) ** 3)
+
+
+def shears(breast: Breast, k: int) -> dict:
+    """The three shears that round the pouch of state k (see the module docstring), in the order they are applied:
+    `depth`(u, v) is the factor of the depth, `height`(u, v, d) the new height, `width`(u, v, d) the new place across."""
+    pouch = breast.pouches()[k]
+    lo, hi = breast.reach
+    upper, lower = ROUND["from"]
+    beyond, over = ROUND["beyondMm"], ROUND["fadeMm"]
+    curve = lambda key, v: cubic_1d(pouch[key], (v - breast.v0) / ROUND["stepMm"])  # noqa: E731
+    here = lambda v: smootherstep((upper - v) / (upper - lower))  # noqa: E731
+
+    def across(u):
+        a = (u - pouch["uc"]) / pouch["w"]
+        fade = 1 - smootherstep((np.abs(a) - 1) / ROUND["outside"])
+        return a, fade, a * a * fade
+
+    def depth(u, v):  # the front falls towards the sides and the flanks empty with the pole
+        side = across(u)[2]
+        flank = (1 - breast.taper(u)) * smootherstep((u - lo + beyond) / over) * smootherstep((hi + beyond - u) / over)
+        return np.sqrt(1 - ROUND["depth"] * here(v) * side / 2) * curve("left", v) ** flank
+
+    def height(u, v, d):  # the lower contour rises towards the sides
+        side = across(u)[2]
+        under = np.maximum(pouch["vc"] - v, 0)
+        return v + smootherstep(d / ROUND["wallMm"]) * under * smootherstep(under / ROUND["easeMm"]) * (1 - np.sqrt(1 - ROUND["length"] * side / 2))
+
+    def width(u, v, d):  # narrower towards the front and the lower contour, leaning towards the midline
+        a, fade, _ = across(u)
+        front = level_off((d / curve("depth", v)) ** 2, 1.5)
+        under = level_off((np.maximum(pouch["vc"] - v, 0) / (pouch["vc"] - pouch["low"])) ** 2, 1.4)
+        cd, cl = ROUND["depth"] * here(v), ROUND["length"]
+        narrow = np.sqrt(1 - cd * front / 2 - cl * under / 2 + cd * cl * front * under / 3) * (pouch["wall"] / (pouch["wall"] + d)) ** (ROUND["narrow"] * here(v))
+        a = a * (1 - level_off(np.maximum(1 - narrow, 0), ROUND["most"]) * (ROUND["even"] + (1 - ROUND["even"]) * a * a) * fade * smootherstep(d / ROUND["wallMm"]))
+        return pouch["uc"] + a * pouch["w"] - ROUND["lean"] * d * d / (d * d + ROUND["leanMm"] ** 2) * fade
+
+    return {"depth": depth, "height": height, "width": width}
+
+
+def round_pouch(breast: Breast, k: int, u, v, d):
+    """The tissue of state k, at (u, v) and `d` over the wall, with the round pouch."""
+    shear = shears(breast, k)
+    d = d * shear["depth"](u, v)
+    v = shear["height"](u, v, d)
+    return shear["width"](u, v, d), v, d
+
+
 def growth_of(breast: Breast, state: dict) -> dict:
     """The growth of a state on one breast (the contralateral one has its own depth factors, SIDE_DEPTH)."""
     depth = SIDE_DEPTH.get(breast.ch.side, {}).get(state["id"])
     return state["growth"] if depth is None else {**state["growth"], "depth": depth}
 
 
-def deform(breast: Breast, q: np.ndarray) -> list[np.ndarray]:
-    """Chart points (u, v, r) in every state, in STATES order (each state continues the previous flow)."""
+def deform(breast: Breast, q: np.ndarray, rounding: bool = True, only: int | None = None) -> list[np.ndarray]:
+    """Chart points (u, v, r) in every state, in STATES order (each state continues the previous flow). With `only`, just
+    that state is worked out (the others are None): several times faster."""
     u, v, r = q[:, 0], q[:, 1], q[:, 2]
     d = r - breast.base(u, v)
     amp = breast.taper(u)
     gate = breast.gate(u, v)
-    sel = (d > 0) & (amp > 1e-4) & (gate > 1e-4)
+    sel = (d > 0) & (gate > 1e-4)
     g = gate[sel][:, None]
     fade = smootherstep(breast.thickness(u[sel], v[sel]) / GROWTH["fadeMm"])  # at the rest position
     hinge = breast.curve("hinge", u[sel])
     top = breast.curve("top", u[sel]) - hinge
-    a, dd, amp_s = v[sel] - hinge, d[sel], amp[sel]
+    a, dd, amp_s = v[sel] - hinge, d[sel], np.where(amp[sel] > 1e-4, amp[sel], 0.0)
     um = round(float(breast.ch.nipple[0]), 2)  # as shipped (nippleChart)
     out = []
     travelled = 0.0
-    for state in STATES:
+    for k, state in enumerate(STATES):
         a, dd = flow_advance(a, dd, amp_s, top, travelled, state["descent"])
         travelled = state["descent"]
+        if only is not None and k != only:
+            out.append(None)
+            if k > only:
+                break
+            continue
         a2, d2 = tilt_advance(a, dd, amp_s, state["tilt"])
         u2, a2, d2 = grow(breast, u[sel], a2, d2, um, growth_of(breast, state), fade)
+        v2 = hinge + a2
+        if rounding:
+            u2, v2, d2 = round_pouch(breast, k, u2, v2, d2)
         moved = q.copy()
         moved[sel, 0] = u2
-        moved[sel, 1] = hinge + a2
-        moved[sel, 2] = breast.base(u2, moved[sel, 1]) + d2
+        moved[sel, 1] = v2
+        moved[sel, 2] = breast.base(u2, v2) + d2
         moved[sel] = q[sel] + g * (moved[sel] - q[sel])  # the gate fades the whole displacement (chart coordinates)
         out.append(moved)
     return out
+
+
+def solve_increasing(function, target, lo, hi, steps: int = 44):
+    """x with function(x) = target for increasing functions (bisection, every point on its own)."""
+    lo, hi = np.array(lo, float), np.array(hi, float)
+    for _ in range(steps):
+        mid = (lo + hi) / 2
+        low = function(mid) < target
+        lo, hi = np.where(low, mid, lo), np.where(low, hi, mid)
+    return (lo + hi) / 2
+
+
+def undo(breast: Breast, k: int, q: np.ndarray) -> np.ndarray:
+    """Rest place of chart points of state k: the shears of the round pouch undone one by one and the flows run backwards.
+    Good to about 0.01 mm where the gate is open; build_mammaplasty.Inverse finishes it with Newton steps."""
+    u2, v2 = q[:, 0], q[:, 1]
+    d2 = np.maximum(q[:, 2] - breast.base(u2, v2), 0)
+    ones = np.ones(len(q))
+    # width (u at the final v and d), height (v at that u), depth: round_pouch gives each from the ones already known
+    inner, wide = shears(breast, k), 80.0
+    u = solve_increasing(lambda x: inner["width"](x, v2, d2), u2, u2 - wide, u2 + wide)
+    v = solve_increasing(lambda x: inner["height"](u, x, d2), v2, v2 - wide, v2 + ones)
+    d = d2 / inner["depth"](u, v)
+    state = STATES[k]
+    growth = growth_of(breast, state)
+    um = round(float(breast.ch.nipple[0]), 2)
+    rest_u, fade = u, ones
+    for _ in range(6):  # the hinge, the fades and the amplitude belong to the rest place
+        hinge = breast.curve("hinge", rest_u)
+        ru, a, dd = grow(breast, u, v - hinge, d, um, growth, fade, backwards=True)
+        amp = breast.taper(ru)
+        a, dd = tilt_advance(a, dd, amp, -state["tilt"])
+        a, dd = flow_advance(a, dd, amp, breast.curve("top", ru) - hinge, state["descent"], 0.0)
+        rest_u, rest_v = ru, a + hinge
+        fade = smootherstep(breast.thickness(rest_u, rest_v) / GROWTH["fadeMm"])
+    return np.stack([rest_u, rest_v, breast.base(rest_u, rest_v) + dd], 1)
 
 
 # --------------------------------------------------------------------------------------------------
@@ -570,8 +719,8 @@ def mound_jacobians(breast: Breast) -> tuple[np.ndarray, list[np.ndarray]]:
     """Rest volume elements (mm^3) of the mound (tissue in front of the wall, under the skin, where the map acts) and
     the Jacobian determinant of the map at each of them in every state, by finite differences."""
     ch = breast.ch
-    lo, hi = breast.fold_range
-    step, layers, h = 3.0, 8, 0.4
+    lo, hi = breast.reach
+    step, layers, h = 3.0, 8, 0.05  # a small h: the flanks turn within a millimetre of tissue
     U, V = np.meshgrid(np.arange(lo, hi + step, step), np.arange(breast.fold.min() - 6, breast.top.max() + 6, step), indexing="ij")
     U, V = U.ravel(), V.ravel()
     skin = map_coordinates(breast.RS, [(U - U_RANGE[0]) / CELL, (V - V_RANGE[0]) / CELL], order=1, mode="nearest")
@@ -593,6 +742,26 @@ def mound_volumes(breast: Breast) -> list[float]:
     """Volume (mL) of the mound at rest and in every state: rest volume elements times the Jacobian determinant."""
     dv, dets = mound_jacobians(breast)
     return [float(dv.sum()) / 1000] + [float((dv * np.abs(det)).sum()) / 1000 for det in dets]
+
+
+def tune(breast: Breast, rounds: int = 6) -> dict[str, float]:
+    """Depth factors that give every state its volume (VOLUMES_ML) on this breast: secant steps in the logarithm."""
+    ids = [state["id"] for state in STATES]
+    x = np.log([growth_of(breast, state)["depth"] for state in STATES])
+    last = None
+    for _ in range(rounds):
+        SIDE_DEPTH[breast.ch.side] = {ident: float(value) for ident, value in zip(ids, np.exp(x))}
+        breast._pouches = None  # measured with the growth in place
+        off = np.log(np.array(mound_volumes(breast)[1:]) / VOLUMES_ML)
+        if np.abs(off).max() < 2e-4:
+            break
+        slope = np.full(len(x), 0.9)
+        if last is not None:
+            moved = np.abs(x - last[0]) > 1e-4
+            slope[moved] = np.clip((off - last[1])[moved] / (x - last[0])[moved], 0.4, 1.6)
+        last = (x.copy(), off)
+        x = x - off / slope
+    return {ident: round(float(value), 3) for ident, value in zip(ids, np.exp(x))}
 
 
 def berrocal(grams: float) -> str:
@@ -669,6 +838,10 @@ def test_vectors(breast: Breast, count: int = 150) -> dict:
 
 def main() -> None:
     axis = trunk_axis()
+    if "--tune" in sys.argv:
+        for side in ("op", "contra"):
+            print(side, tune(Breast(side, axis)))
+        return
     midline = axis[0]
     notch = layer_landmark("esterno.incisura-jugular")
     # the notch on the skin: the outermost skin point in front of the bony notch
@@ -687,11 +860,12 @@ def main() -> None:
             "s": ch.s, "xc": ch.xc, "zc": ch.zc, "y0": ch.y0,
             "u0": breast.u0, "v0": breast.v0, "nu": int(breast.B.shape[0]), "nv": int(breast.B.shape[1]),
             "byteOffset": offset, "qmin": breast.qmin, "qstep": B_STEP, "thicknessOffset": offset + len(data),
-            "foldRange": [round(v, 2) for v in breast.fold_range],
+            "foldRange": [round(v, 2) for v in breast.fold_range], "reach": list(breast.reach),
             "fold": breast.curves["fold"].tolist(), "hinge": breast.curves["hinge"].tolist(), "top": breast.curves["top"].tolist(),
             "nippleChart": [round(float(c), 2) for c in ch.nipple],
             "taperMedialMm": breast.taper_mm[0], "taperMm": breast.taper_mm[1],
             "depth": SIDE_DEPTH.get(side, {}),
+            "pouches": [{key: value.tolist() if isinstance(value, np.ndarray) else value for key, value in pouch.items()} for pouch in breast.pouches()],
             "meshes": SIDE_MESHES[side],
         }
         blobs += [data, thickness]
@@ -705,13 +879,15 @@ def main() -> None:
             print(f"   {key:8s} mamilo {entry['nippleToFoldMm']:+6.1f} mm do sulco · contorno {entry['lowestContourToFoldMm']:+6.1f} · fúrcula–mamilo {entry['notchToNippleMm']:.0f} · mamilo–sulco {entry['nippleToFoldSkinMm']:.0f} · projeção {entry['projectionMm']:.0f} · {entry['volumeMl']} mL ({entry['volumeGainPct']:+d}%) · {entry['regnault']}{extra}")
             if entry.get("minJacobian", 1.0) < FOLD_LIMIT:
                 raise SystemExit(f"[{side}] {key}: the map folds the tissue (Jacobian {entry['minJacobian']} < {FOLD_LIMIT})")
+            if key != "rest" and abs(entry["volumeMl"] / VOLUMES_ML[list(m).index(key) - 1] - 1) > 0.01:
+                raise SystemExit(f"[{side}] {key}: {entry['volumeMl']} mL instead of {VOLUMES_ML[list(m).index(key) - 1]:.0f} mL (run with --tune)")
     OUT_BIN.write_bytes(b"".join(blobs))
     model = {
-        "version": 2,
+        "version": 3,
         "unitsPerMm": MM,
         "rref": RREF, "cell": CELL, "taperMm": TAPER_MM, "taperMedialMm": TAPER_MEDIAL_MM, "taperReferenceMm": TAPER_REFERENCE_MM, "interpolation": "catmull-rom", "gate": GATE,
         "bin": "models/hybrid/breast-chart.bin", "byteLength": offset,
-        "flow": FLOW, "tilt": TILT, "growth": GROWTH,
+        "flow": FLOW, "tilt": TILT, "growth": GROWTH, "round": ROUND,
         "skin": SKIN,
         "states": STATES,
         "sides": sides,

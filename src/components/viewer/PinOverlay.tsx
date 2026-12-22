@@ -1,33 +1,7 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import { useFrame, useThree } from "@react-three/fiber";
-import * as THREE from "three";
 import type { AnnotationEntry } from "@/lib/annotations";
-import type { Landmark } from "@/lib/modelConfig";
-
-export type ProjectedPin = { key: string; x: number; y: number; visible: boolean };
-
-/** Projects annotation anchors to canvas pixels on every rendered frame (inside the Canvas). */
-export function PinProjector({ anchors, rotation, onProject }: { anchors: Map<string, Landmark>; rotation: THREE.Euler; onProject: (pins: ProjectedPin[]) => void }) {
-  const { invalidate } = useThree();
-  const last = useRef("");
-  const vector = useRef(new THREE.Vector3()).current;
-  useEffect(() => invalidate(), [anchors, invalidate]);
-  useFrame(({ camera, size }) => {
-    const pins: ProjectedPin[] = [];
-    anchors.forEach((point, key) => {
-      vector.set(point[0], point[1], point[2]).applyEuler(rotation).project(camera);
-      pins.push({ key, x: ((vector.x + 1) / 2) * size.width, y: ((1 - vector.y) / 2) * size.height, visible: vector.z < 1 && vector.z > -1 });
-    });
-    const signature = pins.map((pin) => `${pin.key}:${Math.round(pin.x)}:${Math.round(pin.y)}:${pin.visible}`).join("|");
-    if (signature !== last.current) {
-      last.current = signature;
-      onProject(pins);
-    }
-  });
-  return null;
-}
+import { usePins, type PinStore, type ProjectedPin } from "@/lib/pinStore";
 
 const ink = "#221C20";
 const roseDeep = "#8E5C68";
@@ -44,7 +18,7 @@ function pillWidth(text: string, compact: boolean) {
   return Math.round(Math.min(MAX_TEXT, text.length * perChar) + chrome);
 }
 
-type Box = { key: string; ax: number; ay: number; x: number; y: number; w: number; h: number; flip: boolean; offscreen: boolean; dot: boolean };
+type Box = { key: string; ax: number; ay: number; x: number; y: number; w: number; h: number; flip: boolean; offscreen: boolean; dot: boolean; covered: boolean };
 
 const offsets: [number, number][] = [[0, 0]];
 for (const dy of [30, 60, 90, 120]) offsets.push([0, -dy], [0, dy]);
@@ -52,20 +26,26 @@ for (const dx of [40, 80]) for (const dy of [0, -30, 30, -60, 60]) offsets.push(
 const DISC = 28;
 /** notes keep their pill short: the full text opens on tap */
 const NOTE_TEXT = 22;
+/** opacity of the pins whose point is behind another structure */
+const PALE = 0.55;
 
 /**
  * Greedy screen-space declutter: each pin (a dot on its anchor and a pill beside it, or a numbered disc) takes the
  * nearest free slot; a pill that would leave the visible area turns to the other side of its dot, and one that finds
- * no room becomes a disc. No pin is dropped: anchors outside the visible area are held at the edge with a dashed
- * leader, and a pin with no free slot at all is drawn on its anchor.
+ * no room becomes a disc. Anchors outside the visible area are held at the edge with a dashed leader, and a pin with no
+ * free slot at all is drawn on its anchor. Points on the other side of the body have no pin (unless it is the open one);
+ * those behind another structure come after the others and are drawn pale.
  */
-function declutter(pins: ProjectedPin[], entries: Map<string, AnnotationEntry>, width: number, height: number, safe: { top: number; bottom: number; right: number }, names: boolean, compact: boolean, order: string[]): Box[] {
+function declutter(pins: ProjectedPin[], entries: Map<string, AnnotationEntry>, width: number, height: number, safe: { top: number; bottom: number; right: number }, names: boolean, compact: boolean, order: string[], active: string | null): Box[] {
   const placed: Box[] = [];
   const minX = 8;
   const maxX = width - safe.right - 8;
   const minY = safe.top + 6;
   const maxY = height - safe.bottom - 6;
-  const sorted = [...pins].filter((pin) => pin.visible && entries.has(pin.key)).sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
+  const later = (pin: ProjectedPin) => Number(pin.state !== "front" && pin.key !== active);
+  const sorted = [...pins]
+    .filter((pin) => pin.visible && entries.has(pin.key) && (pin.state !== "far" || pin.key === active))
+    .sort((a, b) => later(a) - later(b) || order.indexOf(a.key) - order.indexOf(b.key));
   const hit = (a: { x: number; y: number; w: number; h: number }) => placed.some((b) => a.x < b.x + b.w + GAP && b.x < a.x + a.w + GAP && a.y < b.y + b.h + GAP && b.y < a.y + a.h + GAP);
   for (const pin of sorted) {
     const entry = entries.get(pin.key)!;
@@ -76,6 +56,7 @@ function declutter(pins: ProjectedPin[], entries: Map<string, AnnotationEntry>, 
     const cx = Math.min(maxX - DISC / 2, Math.max(minX + DISC / 2, pin.x));
     const cy = Math.min(maxY - DISC / 2, Math.max(minY + DISC / 2, pin.y));
     const offscreen = Math.abs(cx - pin.x) > 1 || Math.abs(cy - pin.y) > 1;
+    const covered = pin.state !== "front";
     let best: Box | null = null;
     for (const pill of wantsPill ? [true, false] : [false]) {
       const w = pill ? pillW : DISC;
@@ -89,20 +70,20 @@ function declutter(pins: ProjectedPin[], entries: Map<string, AnnotationEntry>, 
           const box = { x, y: y0 - h / 2, w, h };
           if (box.x < minX || box.x + w > maxX || box.y < minY || box.y + h > maxY) continue;
           if (hit(box)) continue;
-          best = { key: pin.key, ax: pin.x, ay: pin.y, ...box, flip, offscreen, dot: pill };
+          best = { key: pin.key, ax: pin.x, ay: pin.y, ...box, flip, offscreen, dot: pill, covered };
           break;
         }
         if (best) break;
       }
       if (best) break;
     }
-    placed.push(best ?? { key: pin.key, ax: pin.x, ay: pin.y, x: cx - DISC / 2, y: cy - DISC / 2, w: DISC, h: DISC, flip: false, offscreen, dot: false });
+    placed.push(best ?? { key: pin.key, ax: pin.x, ay: pin.y, x: cx - DISC / 2, y: cy - DISC / 2, w: DISC, h: DISC, flip: false, offscreen, dot: false, covered });
   }
   return placed;
 }
 
 type OverlayProps = {
-  pins: ProjectedPin[];
+  store: PinStore;
   entries: Map<string, AnnotationEntry>;
   activePin: string | null;
   onPin: (key: string | null) => void;
@@ -126,11 +107,12 @@ function PenGlyph({ size, color }: { size: number; color: string }) {
 }
 
 /** Pins of the view (MamaFlow style): a dot on the anchor and a pill with the number and the name; the user's notes in rose. */
-export function PinOverlay({ pins, entries, activePin, onPin, onOpenDetails, onOpenNote, showNames, compact = false, width, height, insets }: OverlayProps) {
+export function PinOverlay({ store, entries, activePin, onPin, onOpenDetails, onOpenNote, showNames, compact = false, width, height, insets }: OverlayProps) {
+  const pins = usePins(store);
   if (!width || !height) return null;
   const order = [...entries.keys()];
   const right = insets.right ?? 0;
-  const placed = declutter(pins, entries, width, height, { top: insets.top, bottom: insets.bottom, right }, showNames, compact, order);
+  const placed = declutter(pins, entries, width, height, { top: insets.top, bottom: insets.bottom, right }, showNames, compact, order, activePin);
   const active = placed.find((pin) => pin.key === activePin);
   const activeEntry = activePin ? entries.get(activePin) : undefined;
   const bubbleWidth = Math.min(280, width - right - 24);
@@ -150,8 +132,8 @@ export function PinOverlay({ pins, entries, activePin, onPin, onOpenDetails, onO
           if (Math.hypot(dotX - pin.ax, dotY - pin.ay) < 2) return null;
           const color = entry.kind === "note" ? roseDeep : entry.kind === "label" ? ink : entry.color;
           return (
-            <g key={pin.key}>
-              <line x1={pin.ax} y1={pin.ay} x2={dotX} y2={dotY} stroke={color} strokeOpacity={pin.offscreen ? 0.5 : 0.75} strokeWidth={1.4} strokeDasharray={pin.offscreen ? "4 4" : undefined} />
+            <g key={pin.key} opacity={pin.covered ? PALE : 1}>
+              <line x1={pin.ax} y1={pin.ay} x2={dotX} y2={dotY} stroke={color} strokeOpacity={pin.offscreen ? 0.5 : 0.75} strokeWidth={1.4} strokeDasharray={pin.offscreen || pin.covered ? "4 4" : undefined} />
               {!pin.offscreen && <circle cx={pin.ax} cy={pin.ay} r={3} fill={color} />}
             </g>
           );
@@ -173,9 +155,10 @@ export function PinOverlay({ pins, entries, activePin, onPin, onOpenDetails, onO
               type="button"
               aria-label={note ? `Sua anotação: ${entry.text}` : `${entry.number}. ${entry.text}`}
               onClick={press}
-              title={pin.offscreen ? "Fora da área visível" : entry.text}
+              title={pin.offscreen ? "Fora da área visível" : pin.covered ? `${entry.text} (atrás de outra estrutura)` : entry.text}
               className={`pointer-events-auto absolute grid place-items-center rounded-full border-[2.5px] text-[11px] font-bold shadow-pin transition-transform ${isActive ? "z-10 scale-110" : ""} ${pin.offscreen ? "border-dashed opacity-80" : ""}`}
-              style={{ width: pin.w, height: pin.h, left: pin.x, top: pin.y, borderColor: filled ? roseDeep : tone, background: filled ? roseDeep : "#FFFFFF", color: filled ? "#FCF9F6" : "#221C20" }}
+              data-covered={pin.covered || undefined}
+              style={{ opacity: pin.covered && !isActive ? PALE : undefined, width: pin.w, height: pin.h, left: pin.x, top: pin.y, borderColor: filled ? roseDeep : tone, background: filled ? roseDeep : "#FFFFFF", color: filled ? "#FCF9F6" : "#221C20" }}
             >
               {note ? <PenGlyph size={13} color="#FCF9F6" /> : entry.number}
             </button>
@@ -188,10 +171,11 @@ export function PinOverlay({ pins, entries, activePin, onPin, onOpenDetails, onO
             type="button"
             aria-label={note ? `Sua anotação: ${entry.text}` : `${entry.number}. ${entry.text}`}
             onClick={press}
-            title={pin.offscreen ? "Estrutura fora da área visível" : entry.text}
+            title={pin.offscreen ? "Estrutura fora da área visível" : pin.covered ? `${entry.text} (atrás de outra estrutura)` : entry.text}
             className={`pointer-events-auto absolute flex w-max items-center gap-2 ${pin.flip ? "flex-row-reverse" : ""} ${isActive ? "z-10" : ""}`}
             // the dot sits on the slot's anchor side; the pill grows away from it
-            style={pin.flip ? { right: width - (pin.x + pin.w), top: pin.y, height: pin.h } : { left: pin.x, top: pin.y, height: pin.h }}
+            data-covered={pin.covered || undefined}
+            style={{ top: pin.y, height: pin.h, opacity: pin.covered && !isActive ? PALE : undefined, transition: "opacity .2s", ...(pin.flip ? { right: width - (pin.x + pin.w) } : { left: pin.x }) }}
           >
             <span className="h-3 w-3 shrink-0 rounded-full bg-white" style={{ border: `2.5px solid ${strong ? roseDeep : tone}`, boxShadow: strong ? "0 0 0 6px #F4E1E5" : "none" }} />
             <span

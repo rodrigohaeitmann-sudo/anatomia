@@ -255,7 +255,7 @@ class Technique:
         self.anchor_region = item["pedicle"].anchor
         rho = np.hypot(*rest.iso(pedicle_rest[:, :2]).T) if len(pedicle_rest) else np.zeros(1)
         # how far the nipple goes in the operation (standing breast to result), and the collar it takes along
-        nipple_now = self.ch.to_model(bb.deform(self.breast, self.ch.nipple[None])[st.k])[0]
+        nipple_now = self.ch.to_model(bb.deform(self.breast, self.ch.nipple[None], only=st.k)[st.k])[0]
         nipple_then = self.ch.to_model(mr.state_map(self.breast, self.ch.nipple[None], self.result))[0]
         self.collar = max(COLLAR, COLLAR_SHARE * float(np.linalg.norm(nipple_then - nipple_now)))
         self.reach = max(float(np.percentile(rho, 98)), self.areola_r + self.collar + 10)  # how far the pedicle reaches from the nipple
@@ -271,7 +271,7 @@ class Technique:
             w_p = smooth01(1 - (rho_p - inner) / max(self.reach - inner, 8.0)) * smooth01(t_p / 0.6)
             still = w_p < 0.15
             if still.sum() >= 12:
-                self.pivot = self.ch.to_model(bb.deform(self.breast, pedicle_rest[still])[st.k]).mean(0)
+                self.pivot = self.ch.to_model(bb.deform(self.breast, pedicle_rest[still], only=st.k)[st.k]).mean(0)
         self.field = self.displacement_field()
 
     def nipple_to_fold(self, result: dict) -> float:
@@ -341,7 +341,7 @@ class Technique:
         collar = 1 - smooth01((rho - self.areola_r - self.collar) / 10.0)
         held = np.zeros(len(q))
         if not self.anchor_region.is_empty:
-            uv = bb.deform(self.breast, q)[self.st.k][:, :2]
+            uv = bb.deform(self.breast, q, only=self.st.k)[self.st.k][:, :2]
             beyond = shapely.distance(self.anchor_region, shapely.points(uv))
             held = np.where(beyond <= 0.0, 1.0, (1 - smooth01(beyond / ANCHOR_FADE)) * (1 - collar))
         if self.kind == "periareolar":
@@ -482,7 +482,7 @@ class Technique:
 
     # ---- maps -------------------------------------------------------------------------------------------------
     def standing(self, rest_chart: np.ndarray) -> np.ndarray:
-        return self.ch.to_model(bb.deform(self.breast, rest_chart)[self.st.k])
+        return self.ch.to_model(bb.deform(self.breast, rest_chart, only=self.st.k)[self.st.k])
 
     def final(self, rest_chart: np.ndarray, role: str, buried: bool = True) -> np.ndarray:
         """Model positions (mm) in the result of rest chart points: skin that stays, pillar, pedicle. A pedicle goes with
@@ -1062,7 +1062,7 @@ def neurovascular_tracks(tech: Technique, item: dict, pillar_pieces: dict, anato
         dense = resample(np.c_[rest_pts, push], 1.5)
         pts, push = dense[:, :3], dense[:, 3:]
         q = ch.to_chart(pts)
-        k0 = ch.to_model(bb.deform(breast, q)[st.k]) + push
+        k0 = ch.to_model(bb.deform(breast, q, only=st.k)[st.k]) + push
         standing = ch.to_chart(k0)
         uv = standing[:, :2]
         in_pattern = shapely.contains_xy(item["pattern"], uv[:, 0], uv[:, 1])
@@ -1220,7 +1220,7 @@ def build(kind: str, case: str, item: dict, st, front, inverse, rest, mound_ml: 
         return [points] * nf
 
     # where a free graft waits between its harvest and the grafting: forwards, laterally and up from the breast
-    nipple_now = ch.to_model(bb.deform(breast, ch.nipple[None])[st.k])[0]
+    nipple_now = ch.to_model(bb.deform(breast, ch.nipple[None], only=st.k)[st.k])[0]
     graft_dir = radial_of(ch, nipple_now) * GRAFT_ASIDE["radial"] + np.array([-ch.s, 0.0, 0.0]) * GRAFT_ASIDE["lateral"] + np.array([0.0, GRAFT_ASIDE["up"], 0.0])
 
     def graft_like(k0, final):
@@ -1312,7 +1312,7 @@ def build(kind: str, case: str, item: dict, st, front, inverse, rest, mound_ml: 
     w.add(f"mamo_{key}_step_areolotome", sid("areolotome"), "Areolótomo", COLORS["marking"], 1.0, "marking", f_, static(v_))
     for name, pos, idx in nacs:
         q = ch.to_chart(pos)
-        a = ch.to_model(bb.deform(breast, q)[st.k])
+        a = ch.to_model(bb.deform(breast, q, only=st.k)[st.k])
         w.add(f"mamo_{key}_step_{name.split('_')[-2]}", sid("nac"), "Complexo areolopapilar", COLORS["nac"], 1.0, "areola", idx, graft_like(a, tech.skin_final(q)) if graft else nac_like(q, a, tech.skin_final(q)))
 
     # ---- pieces -------------------------------------------------------------------------------------------------
@@ -1648,11 +1648,11 @@ def review(tech: Technique, writer: Writer, out: Path) -> None:
     q = ch.to_chart(skin_pos)
     iso = tech.rest.iso(q[:, :2])
     inside = shapely.contains_xy(tech.patch.mesh_domain.buffer(-1.5), iso[:, 0], iso[:, 1])
-    trunk = ch.to_model(bb.deform(breast, q)[st.k])
-    trunk = other.ch.to_model(bb.deform(other, other.ch.to_chart(trunk))[st.k])
+    trunk = ch.to_model(bb.deform(breast, q, only=st.k)[st.k])
+    trunk = other.ch.to_model(bb.deform(other, other.ch.to_chart(trunk), only=st.k)[st.k])
     trunk_idx = skin_idx[~inside[skin_idx].all(1)]
     rgb = lambda h: tuple(int(h[i:i + 2], 16) / 255 for i in (1, 3, 5))  # noqa: E731
-    centre = tuple(ch.to_model(bb.deform(breast, ch.nipple[None])[st.k])[0] + np.array([10.0, 10.0, -40.0]))
+    centre = tuple(ch.to_model(bb.deform(breast, ch.nipple[None], only=st.k)[st.k])[0] + np.array([10.0, 10.0, -40.0]))
     hidden = ("measures", "areolotome", "disc-ring", "scars")
 
     def frame(k: int, solid: bool):

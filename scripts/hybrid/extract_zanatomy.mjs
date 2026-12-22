@@ -25,15 +25,19 @@ const wanted = new Set([
   "Anterior_axillary_nodesl", "Posterior_axillary_nodesl", "Lateral_axillary_nodesl", "Central_axillary_nodesl",
   "Apical_axillary_nodesl", "Interpectoral_nodesl", "Parasternal_nodesl",
   "Lateral_pectoral_nervel", "Serratus_anterior_musclel", "Latissimus_dorsi_musclel",
-  // abdominal wall of the TRAM flap (scripts/hybrid/build_flap_sources.py; not in the torso model)
+  // abdominal wall (the bed and the carrier of the TRAM flap)
   "Rectus_abdominis_musclel", "Rectus_abdominis_muscler", "Pyramidalis_musclel", "Pyramidalis_muscler", "Linea_alba",
   "Internal_abdominal_oblique_musclel", "Transversus_abdominis_musclel", "External_abdominal_oblique_muscler",
   "Investing_abdominal_fascial", "Investing_abdominal_fasciar", "Inguinal_ligamentl", "Inguinal_ligamentr",
+  // what completes the body (build_hybrid_model.py): neck, forearm bones, and the nerves BodyParts3D 4.3 lacks
+  "Sternocleidomastoid_musclel", "Scalenus_anterior_musclel", "Scalenus_medius_musclel", "Scalenus_posterior_musclel",
+  "Vertebra_C6", "Coccyx", "Radiusl", "Ulnal",
+  "Intercostal_nervesl", "Suprascapular_nervel", "Axillary_nervel", "Muscular_branches_of_axillary_nervel",
 ]);
 
 mkdirSync(outDir, { recursive: true });
 const found = [];
-for (const file of ["MuscularSystem100.fbx", "LymphoidOrgans100.fbx", "NervousSystem100.fbx"]) {
+for (const file of ["MuscularSystem100.fbx", "LymphoidOrgans100.fbx", "NervousSystem100.fbx", "SkeletalSystem100.fbx"]) {
   const bytes = readFileSync(join(fbxDir, file));
   const object = new FBXLoader().parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), "");
   object.updateMatrixWorld(true);

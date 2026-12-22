@@ -1,30 +1,29 @@
 """Builds the hybrid female torso model used by the viewer.
 
-Sources (all real, segmented anatomy — nothing is procedurally modelled):
-  * HRA / NIH Visible Human Female: skin envelope and both mammary glands
-    (adipose body, lobes, lactiferous ducts and sinuses, suspensory ligaments,
-    nipple, areola, areolar tubercles).
-  * BodyParts3D 4.3 (DBCLS): chest-wall skeleton, muscles, and every named
-    vessel and nerve of the axilla / chest wall / proximal arm.
+Sources (all real, segmented anatomy):
+  * HRA / NIH Visible Human Female: the skin (trunk and arms) and both mammary glands
+    (adipose body, lobes, lactiferous ducts and sinuses, suspensory ligaments, nipple, areola, areolar tubercles).
+  * BodyParts3D 4.3 (DBCLS): skeleton, muscles, and every named vessel and nerve of the axilla, chest wall, abdominal
+    wall and arm.
   * BodyParts3D 3.0 (DBCLS): latissimus dorsi (absent from 4.x).
-  * Z-Anatomy: axillary lymph-node groups, pectoral / clavipectoral /
-    thoracolumbar fasciae and the lateral pectoral nerve (absent from BP3D).
+  * Z-Anatomy: axillary lymph-node groups, fasciae, abdominal wall muscles, neck muscles, radius and ulna, sixth
+    cervical vertebra and coccyx, intercostal, suprascapular, axillary and lateral pectoral nerves (absent from BP3D 4.3).
 
-Anatomical references are preserved as follows:
-  * All BodyParts3D meshes stay in their native, mutually consistent frame;
-    they are never scaled, warped or re-shaped.
-  * Z-Anatomy meshes are brought into that frame with one similarity
-    transform estimated from shared muscles (RMS ~2 mm).
-  * The HRA skin and breasts are placed with one rigid transform at true scale
-    (skin-to-skin ICP on the torso). The only shape change in the whole model
-    is a depth-wise compression of the posterior breast base so it rests on the
-    male chest wall (front surface, nipple and areola are kept fixed); its
-    magnitude is recorded in the manifest.
-  * The operative side is modelled on the source LEFT side, where BodyParts3D
-    4.3 contains the complete brachial plexus branches (thoracodorsal, long
-    thoracic, pectoral, intercostobrachial nerves). The whole assembly is then
-    reflected as one rigid body so it is presented as the RIGHT side used by
-    the surgical atlas. A global reflection keeps every spatial relationship.
+How the references are kept (docs/plano-revisao-modelos.md, phase 2):
+  * BodyParts3D is one body in one frame; Z-Anatomy is brought into it with one similarity estimated from shared
+    muscles (RMS ~2 mm).
+  * The HRA skin and breasts are placed with one rigid transform at true scale (skin-to-skin ICP on the trunk, then the
+    symmetry plane of the donor on that of the source). They are never reshaped, but for the back of the breast.
+  * The deep anatomy is male; the skin is female. One smooth, invertible map of space (body_fit.py) gives all the deep
+    structures, together, the shape of her body: depth under the skin, breast base, pelvis, spine, shoulder and arms.
+  * Relations that the source has wrong are corrected locally, by the same kind of map (body_local.py).
+  * The posterior face of the breast is compressed in depth so it rests on the chest wall (front surface, nipple and
+    areola stay fixed); its magnitude is in the manifest.
+  * The operative side is modelled on the source LEFT side, where BodyParts3D 4.3 contains the complete brachial plexus
+    branches (thoracodorsal, long thoracic, pectoral, intercostobrachial nerves). What the source only has on that side
+    is mirrored to the other one, at lower resolution, in structures of their own (`contralateral-*`).
+  * The whole assembly is then reflected as one rigid body so the operative side is presented as the RIGHT side used by
+    the surgical atlas (frame.py). A global reflection keeps every spatial relationship.
 
 Usage: python3 scripts/hybrid/build_hybrid_model.py
 Sources are expected under assets/source/hybrid/ (see scripts/hybrid/README.md).
@@ -39,23 +38,27 @@ import sys
 from pathlib import Path
 
 import fast_simplification
+import pyfqmr
 import numpy as np
 import trimesh
+from scipy.interpolate import CubicSpline
 from scipy.ndimage import gaussian_filter, map_coordinates
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
 sys.path.insert(0, str(Path(__file__).parent))
+from body_fit import BodyFit  # noqa: E402
+from body_local import clear_skin, correct  # noqa: E402
+from body_skin import border_edges, clip_mesh, neck_field, push_off, skin_pieces  # noqa: E402
+from frame import VIEW_SCALE, to_view  # noqa: E402
 from meshio_utils import apply, dump_json, icp, load_glb_meshes, load_obj, load_stl, load_za, sample_surface, weld  # noqa: E402
+from surface import Surface  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "assets" / "source" / "hybrid"
 OUT_GLB = ROOT / "assets" / "build" / "hybrid-torso.raw.glb"
 OUT_MANIFEST = ROOT / "src" / "data" / "hybridTorsoManifest.json"
-
-# Old viewer frame (Z-Anatomy torso GLB): p_view = OLD_SCALE * (p_zanatomy - OLD_CENTER).
-# Kept so existing camera presets, annotations and step choreography stay valid.
-OLD_SCALE = 0.0648752226872084
-OLD_CENTER = np.array([-4.86960125, 125.10400009, 3.418293])
 
 LICENSES = {
     "HRA": "CC BY 4.0",
@@ -68,7 +71,9 @@ LICENSES = {
 # Structure catalogue: id -> (label, tissue default, default visible)
 # --------------------------------------------------------------------------------------
 STRUCTURES: dict[str, dict] = {
-    "skin": {"label": "Pele (HRA feminino)", "group": "Superfície", "visible": True},
+    "skin": {"label": "Pele do tronco", "group": "Superfície", "visible": True},
+    "arm-skin": {"label": "Pele do braço e da mão", "group": "Superfície", "visible": True},
+    "skin-closures": {"label": "Fechamento dos cortes da pele", "group": "Superfície", "visible": True},
     "breast": {"label": "Glândula mamária: lobos, ductos e seios", "group": "Mama", "visible": True},
     "breast-fat": {"label": "Tecido adiposo mamário", "group": "Mama", "visible": True},
     "breast-ligaments": {"label": "Ligamentos suspensores (Cooper)", "group": "Mama", "visible": False},
@@ -90,13 +95,21 @@ STRUCTURES: dict[str, dict] = {
     "deltoid": {"label": "Deltoide", "group": "Músculos", "visible": False},
     "coracobrachialis-biceps": {"label": "Coracobraquial e bíceps", "group": "Músculos", "visible": False},
     "triceps": {"label": "Tríceps braquial", "group": "Músculos", "visible": False},
+    "neck-muscles": {"label": "Esternocleidomastóideo e escalenos", "group": "Músculos", "visible": False},
     "external-oblique": {"label": "Oblíquo externo", "group": "Músculos", "visible": False},
+    "internal-oblique": {"label": "Oblíquo interno", "group": "Músculos", "visible": False},
+    "transversus-abdominis": {"label": "Transverso do abdome", "group": "Músculos", "visible": False},
+    "rectus-abdominis": {"label": "Retos do abdome e piramidais", "group": "Músculos", "visible": False},
     "serratus-posterior": {"label": "Serráteis posteriores", "group": "Músculos", "visible": False},
     "intercostal-muscles": {"label": "Músculos intercostais", "group": "Músculos", "visible": False},
     "contralateral-pectoral": {"label": "Peitorais contralaterais", "group": "Músculos", "visible": False},
+    "contralateral-superficial-muscles": {"label": "Músculos superficiais contralaterais", "group": "Músculos", "visible": False},
+    "contralateral-deep-muscles": {"label": "Músculos profundos contralaterais", "group": "Músculos", "visible": False},
     "pectoral-fascia": {"label": "Fáscias peitoral e clavipeitoral", "group": "Fáscias", "visible": False},
     "thoracolumbar-fascia": {"label": "Fáscia toracolombar", "group": "Fáscias", "visible": False},
     "deltoid-fascia": {"label": "Fáscia deltoidea", "group": "Fáscias", "visible": False},
+    "abdominal-fascia": {"label": "Fáscia do abdome, linha alba e ligamentos inguinais", "group": "Fáscias", "visible": False},
+    "contralateral-fasciae": {"label": "Fáscias contralaterais", "group": "Fáscias", "visible": False},
     "axillary-vessels": {"label": "Artéria e veia axilares", "group": "Vasos", "visible": False},
     "subclavian-vessels": {"label": "Artéria e veia subclávias", "group": "Vasos", "visible": False},
     "thoracoacromial-vessels": {"label": "Artéria toracoacromial e ramos", "group": "Vasos", "visible": False},
@@ -108,56 +121,93 @@ STRUCTURES: dict[str, dict] = {
     "internal-thoracic-vessels": {"label": "Vasos torácicos internos", "group": "Vasos", "visible": False},
     "intercostal-vessels": {"label": "Vasos intercostais", "group": "Vasos", "visible": False},
     "scapular-cervical-vessels": {"label": "Vasos supraescapulares e cervicais transversos", "group": "Vasos", "visible": False},
+    "epigastric-vessels": {"label": "Vasos epigástricos e ilíacos externos", "group": "Vasos", "visible": False},
+    "contralateral-vessels": {"label": "Vasos e linfonodos contralaterais", "group": "Vasos", "visible": False},
     "thoracodorsal-nerve": {"label": "Nervo toracodorsal", "group": "Nervos", "visible": True},
     "long-thoracic-nerve": {"label": "Nervo torácico longo", "group": "Nervos", "visible": False},
     "pectoral-nerves": {"label": "Nervos peitorais medial e lateral", "group": "Nervos", "visible": False},
     "intercostobrachial-nerve": {"label": "Nervo intercostobraquial", "group": "Nervos", "visible": False},
     "intercostal-nerves": {"label": "Nervos intercostais", "group": "Nervos", "visible": False},
-    "brachial-plexus": {"label": "Plexo braquial (troncos, fascículos, ramos)", "group": "Nervos", "visible": False},
+    "brachial-plexus": {"label": "Plexo braquial (troncos, fascículos, ramos) e supraescapular", "group": "Nervos", "visible": False},
     "arm-nerves": {"label": "Nervos axilar, radial, mediano, ulnar e musculocutâneo", "group": "Nervos", "visible": False},
+    "contralateral-nerves": {"label": "Nervos contralaterais", "group": "Nervos", "visible": False},
     "axillary-lymph-nodes": {"label": "Linfonodos axilares e paraesternais", "group": "Linfáticos", "visible": False},
-    "chest-wall": {"label": "Costelas, esterno e vértebras", "group": "Esqueleto", "visible": True},
+    "chest-wall": {"label": "Costelas, esterno, coluna e sacro", "group": "Esqueleto", "visible": True},
     "costal-cartilages": {"label": "Cartilagens costais", "group": "Esqueleto", "visible": True},
     "axilla": {"label": "Escápula, clavícula e úmero", "group": "Esqueleto", "visible": True},
-    "iliac-crest": {"label": "Osso do quadril (crista ilíaca)", "group": "Esqueleto", "visible": False},
+    "forearm-bones": {"label": "Rádio e ulna", "group": "Esqueleto", "visible": False},
+    "iliac-crest": {"label": "Ossos do quadril (crista ilíaca)", "group": "Esqueleto", "visible": False},
 }
 
 # BP3D 4.3 selection ids -> viewer structure ids (where they differ)
 BP43_STRUCTURE_MAP = {"spine": "chest-wall", "scapula-clavicle": "axilla", "humerus": "axilla"}
-# Heavy meshes that are reduced; every other mesh keeps its full source resolution.
-DECIMATE = {"intercostal-muscles": 0.3, "contralateral-breast-fat": 0.2}
-
-# Trunk skin crop (BP3D frame, mm): above the hips, below the neck, inside the arm cuts (wider at the shoulder). The
-# border is the zero level of a smooth function with rounded corners, so triangles are cut along it instead of being
-# kept or dropped whole (a sawtooth of 3 to 6 mm before; docs/plano-pele-habito-vasos.md).
-SKIN_CROP = {"zLow": 870.0, "zHigh": 1415.0, "xTrunk": 178.0, "xShoulder": 215.0, "shoulderZ": (1290.0, 1370.0), "roundMm": 6.0, "snapMm": 0.4}
-SKIN_RIM_MM = 3.0  # the cut skin gets this thickness: a strip extruded inwards along every border
+# Heavy meshes that are reduced (share kept, by structure or by name); every other mesh of the operated side keeps its
+# full source resolution. For the three muscles, 99% of the source vertices stay within 0.2 mm of the reduced surface.
+DECIMATE = {"intercostal-muscles": 0.3, "contralateral-breast-fat": 0.2, "Left latissimus dorsi": 0.25, "Left external oblique": 0.4, "Left serratus anterior": 0.5}
 
 # Phone model: share of the triangles kept per tissue (the skin keeps all of its own, the nipple and areola most) and
 # the largest simplification error accepted (relative to the mesh diagonal, absolute cap in mm), as gltfpack -se did.
 OUT_GLB_MOBILE = ROOT / "assets" / "build" / "hybrid-torso-mobile.raw.glb"
 MOBILE_KEEP = {
-    "skin": 1.0, "nipple": 0.7, "areola": 0.5, "lymph-node": 0.5, "nerve": 0.45, "fat": 0.4, "gland": 0.35, "duct": 0.35,
+    "skin": 1.0, "closure": 1.0, "nipple": 0.3, "areola": 0.3, "lymph-node": 0.5, "nerve": 0.45, "fat": 0.4, "gland": 0.35, "duct": 0.35,
     "ligament": 0.35, "fascia": 0.35, "artery": 0.3, "vein": 0.3, "cartilage": 0.3, "bone": 0.2, "muscle": 0.17,
 }
 MOBILE_MAX_ERROR = (0.015, 2.0)
+MOBILE_LOOSE = {"intercostal-muscles": (0.015, 3.6)}  # thin sheets behind the others: 99% of the surface within 1.7 mm
+MOBILE_CONTEXT_KEEP = 0.5  # on top of that, for what is only context: the mirrored side and the inside of the other breast
+# the skin has its own rule (reduce_skin): the breasts, their surroundings and the borders keep every triangle
+ARM_SKIN_KEEP, MOBILE_ARM_SKIN_KEEP, MOBILE_TRUNK_SKIN_KEEP = 0.6, 0.27, 0.45
+BREAST_SKIN_MM = 165.0  # around each nipple
+SEAM_MM = 7.0  # beside every border
+# Structures of the side that is not operated: context, so they are reduced on the desktop too
+MIRROR_KEEP = {"muscle": 0.17, "fascia": 0.35, "artery": 0.3, "vein": 0.3, "nerve": 0.4, "lymph-node": 0.5, "bone": 0.4, "ligament": 0.5}
+MIRROR_MAX_ERROR = (0.02, 1.2)
 
+# Z-Anatomy object -> structure, tissue, name (its trailing l and r are the left and the right side)
 ZA_MESHES = {
-    "Pectoral_fascial": ("pectoral-fascia", "fascia"),
-    "Clavipectoral_fascial": ("pectoral-fascia", "fascia"),
-    "Anterior_layer_of_thoracolumbar_fascial": ("thoracolumbar-fascia", "fascia"),
-    "Middle_layer_of_thoracolumbar_fascial": ("thoracolumbar-fascia", "fascia"),
-    "Posterior_layer_of_thoracolumbar_fascial": ("thoracolumbar-fascia", "fascia"),
-    "Deltoid_fascial": ("deltoid-fascia", "fascia"),
-    "Anterior_axillary_nodesl": ("axillary-lymph-nodes", "lymph-node"),
-    "Posterior_axillary_nodesl": ("axillary-lymph-nodes", "lymph-node"),
-    "Lateral_axillary_nodesl": ("axillary-lymph-nodes", "lymph-node"),
-    "Central_axillary_nodesl": ("axillary-lymph-nodes", "lymph-node"),
-    "Apical_axillary_nodesl": ("axillary-lymph-nodes", "lymph-node"),
-    "Interpectoral_nodesl": ("axillary-lymph-nodes", "lymph-node"),
-    "Parasternal_nodesl": ("axillary-lymph-nodes", "lymph-node"),
-    "Lateral_pectoral_nervel": ("pectoral-nerves", "nerve"),
+    "Pectoral_fascial": ("pectoral-fascia", "fascia", "Left pectoral fascia"),
+    "Clavipectoral_fascial": ("pectoral-fascia", "fascia", "Left clavipectoral fascia"),
+    "Anterior_layer_of_thoracolumbar_fascial": ("thoracolumbar-fascia", "fascia", "Anterior layer of left thoracolumbar fascia"),
+    "Middle_layer_of_thoracolumbar_fascial": ("thoracolumbar-fascia", "fascia", "Middle layer of left thoracolumbar fascia"),
+    "Posterior_layer_of_thoracolumbar_fascial": ("thoracolumbar-fascia", "fascia", "Posterior layer of left thoracolumbar fascia"),
+    "Deltoid_fascial": ("deltoid-fascia", "fascia", "Left deltoid fascia"),
+    "Anterior_axillary_nodesl": ("axillary-lymph-nodes", "lymph-node", "Left anterior axillary nodes"),
+    "Posterior_axillary_nodesl": ("axillary-lymph-nodes", "lymph-node", "Left posterior axillary nodes"),
+    "Lateral_axillary_nodesl": ("axillary-lymph-nodes", "lymph-node", "Left lateral axillary nodes"),
+    "Central_axillary_nodesl": ("axillary-lymph-nodes", "lymph-node", "Left central axillary nodes"),
+    "Apical_axillary_nodesl": ("axillary-lymph-nodes", "lymph-node", "Left apical axillary nodes"),
+    "Interpectoral_nodesl": ("axillary-lymph-nodes", "lymph-node", "Left interpectoral nodes"),
+    "Parasternal_nodesl": ("axillary-lymph-nodes", "lymph-node", "Left parasternal nodes"),
+    "Lateral_pectoral_nervel": ("pectoral-nerves", "nerve", "Left lateral pectoral nerve"),
+    # the abdominal wall, the neck, the forearm and the nerves that BodyParts3D 4.3 does not have
+    "Rectus_abdominis_musclel": ("rectus-abdominis", "muscle", "Left rectus abdominis"),
+    "Rectus_abdominis_muscler": ("rectus-abdominis", "muscle", "Right rectus abdominis"),
+    "Pyramidalis_musclel": ("rectus-abdominis", "muscle", "Left pyramidalis"),
+    "Pyramidalis_muscler": ("rectus-abdominis", "muscle", "Right pyramidalis"),
+    "Internal_abdominal_oblique_musclel": ("internal-oblique", "muscle", "Left internal oblique"),
+    "Transversus_abdominis_musclel": ("transversus-abdominis", "muscle", "Left transversus abdominis"),
+    "Linea_alba": ("abdominal-fascia", "fascia", "Linea alba"),
+    "Investing_abdominal_fascial": ("abdominal-fascia", "fascia", "Left investing abdominal fascia"),
+    "Investing_abdominal_fasciar": ("abdominal-fascia", "fascia", "Right investing abdominal fascia"),
+    "Sternocleidomastoid_musclel": ("neck-muscles", "muscle", "Left sternocleidomastoid"),
+    "Scalenus_anterior_musclel": ("neck-muscles", "muscle", "Left scalenus anterior"),
+    "Scalenus_medius_musclel": ("neck-muscles", "muscle", "Left scalenus medius"),
+    "Scalenus_posterior_musclel": ("neck-muscles", "muscle", "Left scalenus posterior"),
+    "Vertebra_C6": ("chest-wall", "bone", "Sixth cervical vertebra"),
+    "Coccyx": ("chest-wall", "bone", "Coccyx"),
+    "Radiusl": ("forearm-bones", "bone", "Left radius"),
+    "Ulnal": ("forearm-bones", "bone", "Left ulna"),
+    "Intercostal_nervesl": ("intercostal-nerves", "nerve", "Left intercostal nerves"),
+    "Suprascapular_nervel": ("brachial-plexus", "nerve", "Left suprascapular nerve"),
+    "Axillary_nervel": ("arm-nerves", "nerve", "Left axillary nerve"),
+    "Muscular_branches_of_axillary_nervel": ("arm-nerves", "nerve", "Muscular branches of left axillary nerve"),
 }
+# BodyParts3D meshes replaced by the ones above
+REPLACED = {"Left axillary nerve"}
+# Where the mirrored structures go: by structure (the superficial layer), else by tissue
+MIRROR_STRUCTURE = {**{s: "contralateral-superficial-muscles" for s in ("latissimus-dorsi", "trapezius", "deltoid", "external-oblique")}, "axilla": "axilla", "forearm-bones": "forearm-bones"}
+MIRROR_TISSUE = {"muscle": "contralateral-deep-muscles", "fascia": "contralateral-fasciae", "artery": "contralateral-vessels", "vein": "contralateral-vessels", "lymph-node": "contralateral-vessels", "nerve": "contralateral-nerves"}
+NECK_GAP_MM = 3.0
 
 HRA_PART_MAP = {
     "fat": ("breast-fat", "fat"),
@@ -201,93 +251,22 @@ def decimate(verts: np.ndarray, faces: np.ndarray, keep: float) -> tuple[np.ndar
     return v.astype(np.float64), f.astype(np.int64)
 
 
-def decimate_bounded(verts: np.ndarray, faces: np.ndarray, keep: float) -> tuple[np.ndarray, np.ndarray]:
-    """Decimation that keeps the shape: the share is raised (halfway to 1, up to four times) while any source vertex
-    lies farther from the simplified surface than MOBILE_MAX_ERROR (relative to the diagonal, capped in mm)."""
+def decimate_bounded(verts: np.ndarray, faces: np.ndarray, keep: float, max_error: tuple[float, float] = MOBILE_MAX_ERROR) -> tuple[np.ndarray, np.ndarray]:
+    """Decimation that keeps the shape: the share is raised by half while any source vertex lies farther from the
+    simplified surface than `max_error` (relative to the diagonal, capped in mm)."""
     if keep >= 1 or len(faces) < 200:
         return verts, faces
     diagonal = float(np.linalg.norm(verts.max(0) - verts.min(0)))
-    limit = min(MOBILE_MAX_ERROR[0] * diagonal, MOBILE_MAX_ERROR[1])
-    for _ in range(5):
+    limit = min(max_error[0] * diagonal, max_error[1])
+    while keep < 0.9:
         v, f = decimate(verts, faces, keep)
         if len(f) >= 4:
             samples = sample_surface(v, f, max(2000, int(trimesh.Trimesh(v, f, process=False).area / 0.25)))
             error = float(cKDTree(np.vstack([samples, v])).query(verts)[0].max())
             if error <= limit:
                 return v, f
-        keep = (keep + 1) / 2
+        keep *= 1.5
     return verts, faces
-
-
-def smootherstep(t: np.ndarray) -> np.ndarray:
-    t = np.clip(t, 0, 1)
-    return t * t * t * (t * (6 * t - 15) + 10)
-
-
-def skin_crop_field(p: np.ndarray) -> np.ndarray:
-    """Signed crop function of the trunk skin (mm, negative inside), a soft maximum of the hip, neck and arm cuts."""
-    c = SKIN_CROP
-    lo, hi = c["shoulderZ"]
-    limit = c["xTrunk"] + (c["xShoulder"] - c["xTrunk"]) * smootherstep((p[:, 2] - lo) / (hi - lo))
-    terms = np.stack([c["zLow"] - p[:, 2], p[:, 2] - c["zHigh"], np.abs(p[:, 0]) - limit], 1)
-    k = c["roundMm"]
-    top = terms.max(1)
-    return top + k * np.log(np.exp((terms - top[:, None]) / k).sum(1))
-
-
-def clip_mesh(verts: np.ndarray, faces: np.ndarray, s: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Keeps the part of the mesh where s < 0, cutting the triangles that cross s = 0 along that level (linear on the
-    edges, winding kept). Values within SKIN_CROP.snapMm of zero are pushed off it, so no sliver is left at the border."""
-    snap = SKIN_CROP["snapMm"]
-    s = np.where(np.abs(s) < snap, np.where(s < 0, -snap, snap), s)
-    inside = s < 0
-    count = inside[faces].sum(1)
-    out = [faces[count == 3]]
-    extra: list[np.ndarray] = []
-    cache: dict[tuple[int, int], int] = {}
-
-    def cut(a: int, b: int) -> int:
-        key = (a, b) if a < b else (b, a)
-        if key not in cache:
-            t = s[a] / (s[a] - s[b])
-            cache[key] = len(verts) + len(extra)
-            extra.append(verts[a] + t * (verts[b] - verts[a]))
-        return cache[key]
-
-    crossing = (count == 1) | (count == 2)
-    for (a, b, c), n in zip(faces[crossing], count[crossing]):
-        if n == 1:
-            while not inside[a]:
-                a, b, c = b, c, a
-            out.append(np.array([[a, cut(a, b), cut(a, c)]]))
-        else:
-            while inside[c]:
-                a, b, c = b, c, a
-            bc, ac = cut(b, c), cut(a, c)
-            out.append(np.array([[a, b, bc], [a, bc, ac]]))
-    v = np.vstack([verts, np.array(extra).reshape(-1, 3)])
-    f = np.vstack(out)
-    if not np.isfinite(v).all():
-        raise SystemExit("skin crop: non-finite vertex")
-    used = np.unique(f)
-    remap = np.full(len(v), -1)
-    remap[used] = np.arange(len(used))
-    return v[used], remap[f]
-
-
-def add_rim(verts: np.ndarray, faces: np.ndarray, depth: float) -> tuple[np.ndarray, np.ndarray]:
-    """Gives the cut skin a thickness: every border is extruded `depth` mm inwards (against the outward normal) in a
-    strip of the same mesh, so the cut reads as a slice of skin and deforms with it."""
-    normals = np.asarray(trimesh.Trimesh(verts, faces, process=False).vertex_normals)
-    directed = np.vstack([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]])
-    _, inverse, counts = np.unique(np.sort(directed, axis=1), axis=0, return_inverse=True, return_counts=True)
-    border = directed[counts[inverse.ravel()] == 1]
-    ring = np.unique(border)
-    inner = {int(v): len(verts) + i for i, v in enumerate(ring)}
-    strip = []
-    for a, b in border:  # the skin face holds a -> b; the strip continues past that edge with b -> a
-        strip += [[b, a, inner[int(a)]], [b, inner[int(a)], inner[int(b)]]]
-    return np.vstack([verts, verts[ring] - depth * normals[ring]]), np.vstack([faces, np.array(strip)])
 
 
 # --------------------------------------------------------------------------------------
@@ -296,6 +275,8 @@ def add_rim(verts: np.ndarray, faces: np.ndarray, depth: float) -> tuple[np.ndar
 def load_bodyparts3d() -> None:
     selection = json.loads((Path(__file__).parent / "bp3d43-selection.json").read_text())
     for item in selection:
+        if item["name"] in REPLACED:
+            continue
         v, f = load_obj(SRC / "bp3d-4.3" / "obj" / f"{item['fj']}.obj")
         mesh = weld(v, f)
         v, f = np.asarray(mesh.vertices), np.asarray(mesh.faces)
@@ -308,6 +289,50 @@ def load_bodyparts3d() -> None:
     mesh = weld(v, f)
     add_mesh("bp30_FMA13359", np.asarray(mesh.vertices), np.asarray(mesh.faces), "latissimus-dorsi", "muscle", "BodyParts3D 3.0",
              "Left latissimus dorsi", {"fma": "FMA13359", "sourceId": "FMA13359"})
+
+
+def reduce_skin(m: dict, keep: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Simplifies the skin of the trunk or of an arm away from the breasts and the borders. The border vertices stay where
+    they are, so trunk, arms and closures still meet; the normals come from the full surface."""
+    v, f, n = m["verts"], m["faces"], m["normals"]
+    if n is None:  # the faces of the axilla: small, and all of them open when the arm is raised
+        return v, f, np.asarray(trimesh.Trimesh(v, f, process=False).vertex_normals)
+    centre = v[f].mean(1)
+    borders = np.vstack([v[np.unique(border_edges(f))], *(x["verts"][np.unique(border_edges(x["faces"]))] for x in MESHES if x["tissue"] == "closure")])
+    fixed = cKDTree(borders).query(centre)[0] < SEAM_MM
+    if m["structure"] == "skin":
+        for nipple in (x for x in MESHES if x["tissue"] == "nipple"):
+            fixed |= np.linalg.norm(centre - nipple["verts"].mean(0), axis=1) < BREAST_SKIN_MM
+    free = trimesh.Trimesh(v, f[~fixed], process=False)
+    free.remove_unreferenced_vertices()
+    engine = pyfqmr.Simplify()
+    engine.setMesh(np.asarray(free.vertices), np.asarray(free.faces))
+    engine.simplify_mesh(target_count=int(keep * len(free.faces)), aggressiveness=5, preserve_border=True, verbose=False)
+    rv, rf, _ = engine.getMesh()
+    # the border of the free part is shared with the fixed one: its vertices go back to their own index
+    index = np.full(len(rv), -1)
+    ring = np.unique(border_edges(rf))
+    d, k = cKDTree(v).query(rv[ring])
+    if d.max() > 1e-4:
+        raise SystemExit(f"{m['sourceName']}: the simplifier moved the border by {d.max():.4f} mm")
+    index[ring] = k
+    inner = index < 0
+    index[inner] = len(v) + np.arange(inner.sum())
+    fresh = rv[inner]
+    surface = Surface(v, f)
+    surface.normals = n
+    verts, normals, faces = np.vstack([v, fresh]), np.vstack([n, surface.query(fresh)[2]]), np.vstack([f[fixed], index[rf]])
+    used = np.unique(faces)
+    remap = np.full(len(verts), -1)
+    remap[used] = np.arange(len(used))
+    return verts[used], remap[faces], normals[used]
+
+
+def reduce_heavy() -> None:
+    """After the registration and the fit, which use the source meshes: DECIMATE by name."""
+    for m in MESHES:
+        if m["sourceName"] in DECIMATE:
+            m["verts"], m["faces"] = decimate(m["verts"], m["faces"], DECIMATE[m["sourceName"]])
 
 
 def bp_points(structures: set[str], side: str | None = None, per_mesh: int = 4000) -> np.ndarray:
@@ -327,7 +352,13 @@ def bp_points(structures: set[str], side: str | None = None, per_mesh: int = 400
 # 2. Z-Anatomy -> BodyParts3D (similarity from shared muscles)
 # --------------------------------------------------------------------------------------
 def register_zanatomy(report: dict) -> np.ndarray:
+    """Similarity that takes Z-Anatomy onto BodyParts3D, from the serratus anterior and the latissimus dorsi.
+
+    Both bodies are symmetrical about x = 0, so the two muscles go into the registration with their mirror images: with
+    the left side alone the closest points slide along the trunk, and the whole body came out turned by 2.5 degrees
+    (linea alba 9 mm off the midline)."""
     za_dir = SRC / "z-anatomy" / "extracted"
+    flip = np.array([-1.0, 1.0, 1.0])
     src = np.vstack([sample_surface(*load_za(za_dir, "Serratus_anterior_musclel"), 8000),
                      sample_surface(*load_za(za_dir, "Latissimus_dorsi_musclel"), 8000)])
     serratus = next(m for m in MESHES if m["sourceName"] == "Left serratus anterior")
@@ -336,20 +367,49 @@ def register_zanatomy(report: dict) -> np.ndarray:
     # Z-Anatomy is Y-up centimetres; BodyParts3D is Z-up millimetres with anterior = -Y.
     rot = np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]], dtype=np.float64)
     init = np.eye(4)
-    init[:3, :3] = 10 * rot
-    init[:3, 3] = dst.mean(0) - 10 * rot @ src.mean(0)
-    transform, rms = icp(src, dst, init, 80)
+    init[:3, :3] = 9.4 * rot
+    init[:3, 3] = (dst.mean(0) - 9.4 * rot @ src.mean(0)) * [0.0, 1.0, 1.0]
+    transform, rms = icp(np.vstack([src, src * flip]), np.vstack([dst, dst * flip]), init, 120)
     dist, _ = cKDTree(dst).query(apply(transform, src))
     report["zAnatomyToBodyParts3D"] = {
-        "method": "trimmed similarity ICP on left serratus anterior + latissimus dorsi",
+        "method": "trimmed similarity ICP on serratus anterior + latissimus dorsi, with their mirror images",
         "rmsMm": round(rms, 2), "medianMm": round(float(np.median(dist)), 2), "p95Mm": round(float(np.quantile(dist, 0.95)), 2),
         "scale": round(float(np.cbrt(np.linalg.det(transform[:3, :3]))), 4),
     }
-    for name, (structure, tissue) in ZA_MESHES.items():
+    for name, (structure, tissue, shown) in ZA_MESHES.items():
         v, f = load_za(za_dir, name)
         mesh = weld(apply(transform, v), f)
-        add_mesh(f"za_{name}", np.asarray(mesh.vertices), np.asarray(mesh.faces), structure, tissue, "Z-Anatomy", name.replace("_", " "))
+        v = np.asarray(mesh.vertices)
+        if name == "Vertebra_C6":  # onto the curve of its neighbours, which come from BodyParts3D
+            level = {n: next(m["verts"].mean(0) for m in MESHES if m["sourceName"] == f"{n} vertebra") for n in ("Fourth cervical", "Fifth cervical", "Seventh cervical", "First thoracic")}
+            v = v + CubicSpline([4, 5, 7, 8], np.array(list(level.values())))(6) - v.mean(0)
+        if name == "Intercostal_nervesl":
+            add_intercostal_nerves(v, np.asarray(mesh.faces))
+            continue
+        add_mesh(f"za_{name}", v, np.asarray(mesh.faces), structure, tissue, "Z-Anatomy", shown)
     return transform
+
+
+def add_intercostal_nerves(v: np.ndarray, f: np.ndarray) -> None:
+    """The third to eleventh intercostal nerves, one mesh each, named after the rib they run under. The first two of
+    Z-Anatomy are left out: BodyParts3D has them, with their cutaneous branches."""
+    words = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth", "eleventh"]
+    ribs = {w: cKDTree(next(m["verts"] for m in MESHES if m["sourceName"] == f"Left {w} rib")) for w in words}
+    label = connected_components(coo_matrix((np.ones(3 * len(f)), (f.ravel(), f[:, [1, 2, 0]].ravel())), shape=(len(v),) * 2), directed=False)[1]
+    found = {}
+    for part in np.unique(label):
+        keep = label == part
+        if keep.sum() < 100:
+            continue
+        word = min(ribs, key=lambda w: np.median(ribs[w].query(v[keep])[0]))
+        found[word] = keep
+    if set(found) != set(words):
+        raise SystemExit(f"intercostal nerves: {sorted(found)}")
+    for word in words[2:]:
+        keep = found[word]
+        remap = np.cumsum(keep) - 1
+        add_mesh(f"za_Intercostal_nerve_{words.index(word) + 1}l", v[keep], remap[f[keep[f[:, 0]]]], "intercostal-nerves", "nerve", "Z-Anatomy", f"Trunk of left {word} intercostal nerve")
+
 
 
 # --------------------------------------------------------------------------------------
@@ -378,9 +438,33 @@ def register_hra(report: dict) -> tuple[np.ndarray, trimesh.Trimesh]:
     transform = step @ t0
     step, rms = icp(torso(apply(transform, src)), dst, np.eye(4), 80, trim=0.7, with_scale=False)
     transform = step @ transform
+    centring, turn, shift = midsagittal(apply(transform, skin_v))
+    transform = centring @ transform
     skin = trimesh.Trimesh(apply(transform, skin_v), skin_f, process=True)
-    report["hraToBodyParts3D"] = {"method": "rigid ICP, true scale, torso skin (T10-C7 band)", "rmsMm": round(rms, 2)}
+    report["hraToBodyParts3D"] = {"method": "rigid ICP, true scale, torso skin (T10-C7 band); then the symmetry plane of the donor on the midline", "rmsMm": round(rms, 2),
+                                  "midlineTurnDeg": round(turn, 2), "midlineShiftMm": round(shift, 2)}
     return transform, skin
+
+
+def midsagittal(v: np.ndarray) -> tuple[np.ndarray, float, float]:
+    """Rigid transform that takes the plane of symmetry of the donor's skin to x = 0, its angle (degrees) and the shift of
+    the trunk (mm). The plane comes from the skin registered onto its own mirror image."""
+    trunk = v[(v[:, 2] > 700) & (v[:, 2] < 1400) & (np.abs(v[:, 0]) < 160)]
+    flip = np.diag([-1.0, 1.0, 1.0, 1.0])
+    t, _ = icp(apply(flip, trunk[::4]), trunk, np.eye(4), 60, trim=0.9, with_scale=False)
+    m = t @ flip  # a reflection: p -> p - 2 (n.p - d) n
+    values, vectors = np.linalg.eigh((m[:3, :3] + m[:3, :3].T) / 2)
+    n = vectors[:, 0] * np.sign(vectors[0, 0])
+    d = float(m[:3, 3] @ n / 2)
+    axis = np.cross(n, [1.0, 0, 0])
+    c = n[0]
+    k = np.array([[0, -axis[2], axis[1]], [axis[2], 0, -axis[0]], [-axis[1], axis[0], 0]])
+    out = np.eye(4)
+    out[:3, :3] = np.eye(3) + k + k @ k / (1 + c)
+    centre = trunk.mean(0)
+    on_plane = centre - (centre @ n - d) * n
+    out[:3, 3] = [0.0, on_plane[1], on_plane[2]] - out[:3, :3] @ on_plane
+    return out, float(np.degrees(np.arccos(np.clip(c, -1, 1)))), float(np.linalg.norm(on_plane * [1, 0, 0]))
 
 
 def signed_inside(mesh: trimesh.Trimesh, pts: np.ndarray) -> np.ndarray:
@@ -459,22 +543,95 @@ def conform_breast_base(parts: dict[str, tuple[np.ndarray, np.ndarray]], wall: n
     return out, stats
 
 
-def load_hra(transform: np.ndarray, skin: trimesh.Trimesh, report: dict) -> None:
-    # Skin: trunk only (the HRA arms are abducted and do not match the BP3D arm pose), cut along a smooth line and
-    # given the thickness of a slice of skin at the cut
-    v, f = clip_mesh(np.asarray(skin.vertices), np.asarray(skin.faces), skin_crop_field(np.asarray(skin.vertices)))
-    v, f = add_rim(v, f, SKIN_RIM_MM)
-    add_mesh("hra_VH_F_skin", v, f, "skin", "skin", "HRA", "VH_F_skin (trunk region)")
+# --------------------------------------------------------------------------------------
+# 4. The deep anatomy in the donor's body
+# --------------------------------------------------------------------------------------
+def fit_body(fit: BodyFit) -> dict[str, np.ndarray]:
+    """Carries every deep mesh into the donor's body (body_fit.py). Returns the weight of the humerus at each vertex."""
+    import build_poses
 
-    deep_structs = {"chest-wall", "costal-cartilages", "serratus-anterior", "trapezius", "axilla", "pectoralis-major", "pectoralis-minor", "rhomboids", "latissimus-dorsi", "external-oblique"}
-    deep = bp_points(deep_structs, per_mesh=3000)
-    deep = deep[np.abs(deep[:, 0]) < 175]
-    sd = signed_inside(skin, deep)
-    report["deepAnatomyOutsideSkinPct"] = round(float((sd < 0).mean() * 100), 3)
-    report["deepAnatomyMaxOutsideMm"] = round(float(max(0.0, -sd.min())), 2)
+    weights = build_poses.native_weights(MESHES)
+    for m in MESHES:
+        if m["tissue"] == "bone":
+            m["verts"] = fit.bone(m["sourceName"], m["verts"])
+        else:
+            m["verts"] = fit(m["verts"], weights[m["id"]][:, build_poses.H])
+    return weights
+
+
+def mirror_side() -> None:
+    """The deep structures that the source has on the operated side only, reflected to the other side at the resolution of
+    the phone model: context for both sides of the body, in structures of their own."""
+    native = {m["sourceName"] for m in MESHES}
+    for m in list(MESHES):
+        name = m["sourceName"]
+        target = MIRROR_STRUCTURE.get(m["structure"], MIRROR_TISSUE.get(m["tissue"]))
+        if not re.search(r"\b[Ll]eft\b", name) or m["source"] == "HRA" or target is None:
+            continue
+        other = re.sub(r"\bLeft\b", "Right", re.sub(r"\bleft\b", "right", name))
+        if other in native:
+            continue
+        v, f = decimate_bounded(m["verts"], m["faces"], MIRROR_KEEP[m["tissue"]], MIRROR_MAX_ERROR)
+        add_mesh(f"mirror_{m['id']}", v * [-1.0, 1.0, 1.0], f[:, ::-1], target, m["tissue"], m["source"], other,
+                 {"side": "right", "mirrored": True, **({"derived": m["derived"]} if "derived" in m else {})})
+
+
+def cut_neck() -> None:
+    """Nothing goes past the cut of the neck: the muscles, vessels, nerves and vertebrae that do end NECK_GAP_MM under its
+    closure, with their cross-section closed."""
+    for m in list(MESHES):
+        s = neck_field(m["verts"]) + NECK_GAP_MM
+        if m["source"] == "HRA" or not (s > 0).any():
+            continue
+        if (s > 0).all():
+            MESHES.remove(m)
+            continue
+        m["verts"], m["faces"] = fill_flat(*clip_mesh(m["verts"], m["faces"], push_off(s)))
+
+
+def fill_flat(v: np.ndarray, f: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Closes the borders of a plane cut with a fan around their centre (cross-sections of muscles, tubes and bones)."""
+    extra_v, extra_f = [], []
+    edges = border_edges(f)
+    on_cut = np.abs(neck_field(v) + NECK_GAP_MM) < 0.75
+    edges = edges[on_cut[edges].all(1)]
+    if not len(edges):
+        return v, f
+    label = connected_components(coo_matrix((np.ones(len(edges)), (edges[:, 0], edges[:, 1])), shape=(len(v),) * 2), directed=False)[1]
+    for part in np.unique(label[edges[:, 0]]):
+        e = edges[label[edges[:, 0]] == part]
+        extra_v.append(v[np.unique(e)].mean(0))
+        extra_f.append(np.column_stack([e[:, 1], e[:, 0], np.full(len(e), len(v) + len(extra_v) - 1)]))
+    return np.vstack([v, np.array(extra_v)]), np.vstack([f, *extra_f])
+
+
+# --------------------------------------------------------------------------------------
+# 5. Skin and breasts of the donor
+# --------------------------------------------------------------------------------------
+def load_hra(transform: np.ndarray, skin: trimesh.Trimesh, report: dict) -> None:
+    def around(names: tuple[str, ...], structures: set[str] = frozenset()) -> np.ndarray:
+        found = [m["verts"] for m in MESHES if m.get("side") != "right" and (m["structure"] in structures or any(n in m["sourceName"] for n in names))]
+        return np.vstack([v for v in found if v[:, 0].mean() > 0])
+
+    chest = around(("Left latissimus dorsi", "Left teres major", "Left serratus anterior", "Left subscapularis", "left pectoralis major", "Left pectoralis minor"))
+    limb = around(("left triceps brachii", "left biceps brachii", "Left coracobrachialis", "Left humerus", "left deltoid"), {"brachial-vessels", "arm-nerves"})
+    pieces = skin_pieces(np.asarray(skin.vertices), np.asarray(skin.faces), chest, limb)
+    for key, piece in pieces.items():
+        side = {"side": key.rsplit("-", 1)[1]} if key.endswith(("left", "right")) else {}
+        if key == "trunk":
+            mesh_id, structure, tissue, name = "hra_VH_F_skin", "skin", "skin", "VH_F_skin (trunk region)"
+        elif key.startswith("arm-"):
+            mesh_id, structure, tissue, name = f"hra_{key}", "arm-skin", "skin", f"VH_F_skin ({side['side']} arm)"
+        elif key.startswith("axilla-"):
+            mesh_id, structure, tissue = f"hra_{key}", "arm-skin", "skin"
+            name = "Left axilla, side of the chest" if key.endswith("chest") else "Left axilla, side of the arm"
+            side = {"side": "left", "derived": "Superfície modelada: no escaneamento o braço está encostado no tórax. Só aparece com o braço elevado."}
+        else:
+            mesh_id, structure, tissue, name = f"hra_{key}", "skin-closures", "closure", f"Closure of the cut skin ({key[8:].replace('-', ', ')})"
+        add_mesh(mesh_id, piece["verts"], piece["faces"], structure, tissue, "HRA", name, {**side, "normals": piece["normals"]})
 
     breast_report = {}
-    for side, fname, sign in (("left", "VH_F_mammary_gland_L.glb", 1), ("right", "VH_F_mammary_gland_R.glb", -1)):
+    for side, fname in (("left", "VH_F_mammary_gland_L.glb"), ("right", "VH_F_mammary_gland_R.glb")):
         raw = load_glb_meshes(SRC / "hra" / fname)
         parts: dict[str, tuple[np.ndarray, np.ndarray]] = {}
         names = {}
@@ -501,33 +658,30 @@ def load_hra(transform: np.ndarray, skin: trimesh.Trimesh, report: dict) -> None
                     v, f = decimate(v, f, DECIMATE["contralateral-breast-fat"])
             add_mesh(f"hra_{names[key]}", v, f, structure, tissue, "HRA", names[key], {"side": side})
     report["breastConformation"] = breast_report
+    for m in MESHES:
+        if m["structure"] == "arm-skin":
+            m["verts"], m["faces"], m["normals"] = reduce_skin(m, ARM_SKIN_KEEP)
 
 
 # --------------------------------------------------------------------------------------
-# 4. Present as the right side + viewer frame
+# 6. Landmarks of the viewer
 # --------------------------------------------------------------------------------------
-def to_view(points_bp: np.ndarray, t_za: np.ndarray) -> np.ndarray:
-    mirrored = points_bp * np.array([-1.0, 1.0, 1.0])
-    za = apply(np.linalg.inv(t_za), mirrored)
-    return OLD_SCALE * (za - OLD_CENTER)
-
-
-def landmarks(t_za: np.ndarray) -> dict:
+def landmarks() -> dict:
     def pts(pred) -> np.ndarray:
         return np.vstack([m["verts"] for m in MESHES if pred(m)])
 
     def v(p: np.ndarray) -> list[float]:
-        return [round(float(x), 4) for x in to_view(p[None, :], t_za)[0]]
+        return [round(float(x), 4) for x in to_view(p[None, :])[0]]
 
     def box(p: np.ndarray) -> dict:
-        q = to_view(p, t_za)
+        q = to_view(p)
         return {"min": [round(float(x), 4) for x in q.min(0)], "max": [round(float(x), 4) for x in q.max(0)]}
 
     nipple = pts(lambda m: m["tissue"] == "nipple" and m.get("side") == "left")
     fat = pts(lambda m: m["structure"] == "breast-fat")
     lat = pts(lambda m: m["structure"] == "latissimus-dorsi")
     scap = pts(lambda m: m["sourceName"] == "Left scapula")
-    hip = pts(lambda m: m["structure"] == "iliac-crest")
+    hip = pts(lambda m: m["sourceName"] == "Left hip bone")
     td_a = pts(lambda m: m["sourceName"] == "Left thoracodorsal artery")
     td_n = pts(lambda m: m["sourceName"] == "Left thoracodorsal nerve")
     ax_a = pts(lambda m: m["sourceName"] == "Left axillary artery")
@@ -538,16 +692,17 @@ def landmarks(t_za: np.ndarray) -> dict:
     lat_dir = lat_c - np.array([0.0, lat_c[1], lat_c[2]])
     ring = skin[(np.abs(skin[:, 2] - lat_c[2]) < 15) & (skin[:, 0] > 60) & (skin[:, 1] > -40)]
     paddle = ring[np.argmax(ring[:, 0] + 0.6 * ring[:, 1])] if len(ring) else lat_c
-    anterior_border = lat[lat[:, 1] < np.quantile(lat[:, 1], 0.05)]
+    # free border of the latissimus: at the posterior axillary fold and at the height of the eighth rib
+    border = [band[np.argmax(np.arctan2(-(band[:, 1] + 100.0), band[:, 0]))] for band in (lat[np.abs(lat[:, 2] - z) < 4] for z in (1276.0, 1125.0))]
     return {
-        "frame": "viewer (old Z-Anatomy torso frame); operative side presented as right",
+        "frame": "viewer (frame.py): y cranial, z anterior; operative side presented as right, at negative x",
         "nipple": v(nipple.mean(0)),
         "breastCenter": v(fat.mean(0)),
         "breastBounds": box(fat),
         "inframammaryFold": v(fat[np.argmin(fat[:, 2])]),
         "latissimusCenter": v(lat_c),
         "latissimusBounds": box(lat),
-        "latissimusAnteriorBorder": [v(anterior_border[np.argmax(anterior_border[:, 2])]), v(anterior_border[np.argmin(anterior_border[:, 2])])],
+        "latissimusAnteriorBorder": [v(p) for p in border],
         "latissimusInferior": v(lat[np.argmin(lat[:, 2])]),
         "scapulaInferiorAngle": v(scap[np.argmin(scap[:, 2])]),
         "trapeziusInferiorBorder": v(trap[np.argmin(trap[:, 2])]),
@@ -557,22 +712,22 @@ def landmarks(t_za: np.ndarray) -> dict:
         "thoracodorsalNerveDistal": v(td_n[np.argmin(td_n[:, 2])]),
         "axillaryArteryCenter": v(ax_a.mean(0)),
         "skinPaddleCenter": v(paddle),
-        "unitsPerMm": round(float(OLD_SCALE / np.cbrt(np.linalg.det(t_za[:3, :3]))), 6),
+        "unitsPerMm": VIEW_SCALE,
     }
 
 
 # --------------------------------------------------------------------------------------
-# 5. glTF writer (one node + mesh per source structure, provenance in extras)
+# 7. glTF writer (one node + mesh per source structure, provenance in extras)
 # --------------------------------------------------------------------------------------
 TISSUE_COLORS = {
-    "skin": [0.90, 0.71, 0.61], "fat": [0.95, 0.81, 0.48], "gland": [0.91, 0.54, 0.65], "duct": [0.85, 0.27, 0.48],
+    "skin": [0.90, 0.71, 0.61], "closure": [0.80, 0.60, 0.52], "fat": [0.95, 0.81, 0.48], "gland": [0.91, 0.54, 0.65], "duct": [0.85, 0.27, 0.48],
     "ligament": [0.95, 0.94, 0.90], "nipple": [0.54, 0.29, 0.23], "areola": [0.61, 0.35, 0.28], "muscle": [0.70, 0.26, 0.23],
     "bone": [0.91, 0.86, 0.77], "cartilage": [0.72, 0.83, 0.86], "fascia": [0.91, 0.89, 0.83], "artery": [0.78, 0.16, 0.16],
     "vein": [0.12, 0.31, 0.64], "nerve": [0.95, 0.82, 0.29], "lymph-node": [0.50, 0.75, 0.42],
 }
 
 
-def write_glb(path: Path, t_za: np.ndarray, keep: dict[str, float] | None = None) -> list[dict]:
+def write_glb(path: Path, keep: dict[str, float] | None = None) -> list[dict]:
     """Writes the GLB; with `keep`, every mesh is simplified to that share of its triangles per tissue (phone model)."""
     tissues = sorted({m["tissue"] for m in MESHES})
     materials = [{"name": t, "pbrMetallicRoughness": {"baseColorFactor": TISSUE_COLORS[t] + [1.0], "metallicFactor": 0.0, "roughnessFactor": 0.6}, "doubleSided": True} for t in tissues]
@@ -588,13 +743,22 @@ def write_glb(path: Path, t_za: np.ndarray, keep: dict[str, float] | None = None
         return len(views) - 1
 
     for m in MESHES:
-        source_verts, source_faces = m["verts"], m["faces"]
-        if keep is not None:
-            source_verts, source_faces = decimate_bounded(source_verts, source_faces, keep.get(m["tissue"], 1.0))
-        verts = to_view(source_verts, t_za).astype(np.float32)
+        source_verts, source_faces, source_normals = m["verts"], m["faces"], m.get("normals")
+        if m["tissue"] == "skin":
+            share = MOBILE_ARM_SKIN_KEEP if m["structure"] == "arm-skin" else MOBILE_TRUNK_SKIN_KEEP
+            if keep is not None:
+                source_verts, source_faces, source_normals = reduce_skin(m, share)
+        elif keep is not None:
+            share = 1.0 if m.get("mirrored") else keep.get(m["tissue"], 1.0)  # the mirrored side is already reduced
+            if m.get("mirrored") or m["structure"] == "contralateral-breast":
+                share *= MOBILE_CONTEXT_KEEP
+            source_verts, source_faces = decimate_bounded(source_verts, source_faces, share, MOBILE_LOOSE.get(m["structure"], MOBILE_MAX_ERROR))
+        verts = to_view(source_verts).astype(np.float32)
         faces = source_faces[:, ::-1].astype(np.uint32)  # reflection flips winding
         mesh = trimesh.Trimesh(verts, faces, process=False)
         normals = np.asarray(mesh.vertex_normals, dtype=np.float32)
+        if source_normals is not None:  # those of the uncut skin
+            normals = (source_normals[:, [0, 2, 1]] * [-1.0, 1.0, -1.0]).astype(np.float32)
         pv = push(verts.tobytes(), 34962)
         accessors.append({"bufferView": pv, "componentType": 5126, "count": len(verts), "type": "VEC3", "min": verts.min(0).tolist(), "max": verts.max(0).tolist()})
         pos_acc = len(accessors) - 1
@@ -603,7 +767,7 @@ def write_glb(path: Path, t_za: np.ndarray, keep: dict[str, float] | None = None
         nrm_acc = len(accessors) - 1
         iv = push(faces.reshape(-1).tobytes(), 34963)
         accessors.append({"bufferView": iv, "componentType": 5125, "count": int(faces.size), "type": "SCALAR"})
-        extras = {k: m[k] for k in ("structure", "tissue", "source", "sourceName", "license", "fma", "sourceId", "side") if k in m}
+        extras = {k: m[k] for k in ("structure", "tissue", "source", "sourceName", "license", "fma", "sourceId", "side", "mirrored", "derived") if k in m}
         meshes.append({"name": m["id"], "primitives": [{"attributes": {"POSITION": pos_acc, "NORMAL": nrm_acc}, "indices": len(accessors) - 1, "material": tissues.index(m["tissue"])}]})
         nodes.append({"name": m["id"], "mesh": len(meshes) - 1, "extras": extras})
         records.append({"name": m["id"], **extras, "triangles": int(len(faces))})
@@ -626,21 +790,39 @@ def write_glb(path: Path, t_za: np.ndarray, keep: dict[str, float] | None = None
     return records
 
 
+def load_sources() -> tuple[tuple[np.ndarray, np.ndarray], tuple[np.ndarray, np.ndarray]]:
+    """What body_fit.py solves on: the deep anatomy in MESHES (source frame), the donor's skin and the fat body of her left breast."""
+    report: dict = {}
+    load_bodyparts3d()
+    register_zanatomy(report)
+    transform, skin = register_hra(report)
+    fat = next(mesh for node, mesh in load_glb_meshes(SRC / "hra" / "VH_F_mammary_gland_L.glb").items() if "fat" in node)
+    return (np.asarray(skin.vertices), np.asarray(skin.faces)), (apply(transform, fat[0]), fat[1])
+
+
 def main() -> None:
     report: dict = {}
     load_bodyparts3d()
-    t_za = register_zanatomy(report)
+    register_zanatomy(report)
     t_hra, skin = register_hra(report)
+    fit = BodyFit.load()
+    fit_body(fit)
+    report["bodyFit"] = {"method": "radial basis displacement field from control points, joint-to-joint map of the arm (body_fit.py)", "controls": len(fit.data["controls"])}
+    reduce_heavy()
+    report["localCorrections"] = correct(MESHES)
+    mirror_side()
+    clear_skin(MESHES, Surface(np.asarray(skin.vertices), np.asarray(skin.faces)), report["localCorrections"])
+    cut_neck()
     load_hra(t_hra, skin, report)
-    records = write_glb(OUT_GLB, t_za)
-    mobile = write_glb(OUT_GLB_MOBILE, t_za, MOBILE_KEEP)
+    records = write_glb(OUT_GLB)
+    mobile = write_glb(OUT_GLB_MOBILE, MOBILE_KEEP)
     print(f"phone model: {sum(r['triangles'] for r in mobile)} triangles ({sum(r['triangles'] for r in mobile) / sum(r['triangles'] for r in records):.0%})")
     structures = {}
     for sid, meta in STRUCTURES.items():
         names = [r["name"] for r in records if r["structure"] == sid]
         if not names:
             raise SystemExit(f"structure without meshes: {sid}")
-        pts = to_view(np.vstack([m["verts"] for m in MESHES if m["structure"] == sid]), t_za)
+        pts = to_view(np.vstack([m["verts"] for m in MESHES if m["structure"] == sid]))
         centre = pts.mean(0)
         # label anchor: the structure's own surface point nearest to its centroid
         anchor = pts[np.argmin(((pts - centre) ** 2).sum(1))]
@@ -660,7 +842,7 @@ def main() -> None:
         "licenses": LICENSES,
         "registration": report,
         "totalTriangles": int(sum(r["triangles"] for r in records)),
-        "landmarks": landmarks(t_za),
+        "landmarks": landmarks(),
         "structures": structures,
         "meshes": records,
     }

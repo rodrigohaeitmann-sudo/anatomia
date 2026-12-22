@@ -17,18 +17,17 @@ from scipy.spatial import cKDTree
 
 
 def load_obj(path: Path) -> tuple[np.ndarray, np.ndarray]:
-    verts: list[list[float]] = []
-    faces: list[list[int]] = []
-    with open(path, "r", encoding="latin1") as handle:
-        for line in handle:
-            if line.startswith("v "):
-                verts.append([float(x) for x in line.split()[1:4]])
-            elif line.startswith("f "):
-                idx = [int(tok.split("/")[0]) for tok in line.split()[1:]]
-                idx = [i - 1 if i > 0 else len(verts) + i for i in idx]
-                for k in range(1, len(idx) - 1):
-                    faces.append([idx[0], idx[k], idx[k + 1]])
-    return np.asarray(verts, dtype=np.float64), np.asarray(faces, dtype=np.int64)
+    """Vertices and triangles of an OBJ file (polygons are split into fans)."""
+    lines = path.read_text(encoding="latin1").splitlines()
+    verts = np.array(" ".join(line[2:] for line in lines if line.startswith("v ")).split(), dtype=np.float64)
+    count = sum(line.startswith("v ") for line in lines)
+    verts = verts.reshape(count, -1)[:, :3]
+    corners = [[token.partition("/")[0] for token in line.split()[1:]] for line in lines if line.startswith("f ")]
+    if all(len(c) == 3 for c in corners):
+        faces = np.array(corners, dtype=np.int64).reshape(-1, 3)
+    else:
+        faces = np.array([(c[0], c[k], c[k + 1]) for c in corners for k in range(1, len(c) - 1)], dtype=np.int64).reshape(-1, 3)
+    return verts, np.where(faces > 0, faces - 1, faces + count)
 
 
 def load_stl(path: Path) -> tuple[np.ndarray, np.ndarray]:

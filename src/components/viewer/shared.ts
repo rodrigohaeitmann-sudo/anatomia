@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { planPoints } from "@/data/mammaplasty";
 import { stepPoints } from "@/lib/mammaplastySteps";
 import { modelLandmarks as L, modelMeshes, modelStructures, type Landmark, type ModelLandmarks } from "@/lib/modelConfig";
+import { skinPartOf } from "@/lib/skinParts";
 
 export const meshRecordByName = new Map(modelMeshes.map((mesh) => [mesh.name, mesh]));
 export const structureById = new Map(modelStructures.map((structure) => [structure.id, structure]));
@@ -71,6 +72,9 @@ export function buildSnapper(root: THREE.Object3D): Snapper {
     if (!isMesh(object)) return;
     const record = recordFor(object);
     if (!record) return;
+    // labels never hang on the closing faces of the skin nor on the faces of the closed axilla
+    const part = skinPartOf(record);
+    if (part && part !== "trunk" && part !== "arm") return;
     matrix.copy(toModel).multiply(object.matrixWorld);
     const position = object.geometry.attributes.position;
     const stride = Math.max(1, Math.floor(position.count / 3000));

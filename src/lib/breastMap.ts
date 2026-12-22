@@ -10,6 +10,7 @@
  * Chart (per side): u = rref * angle about a vertical trunk axis (lateral +), v = height above the
  * nipple, r = radius; depth d = r - B(u, v) in front of the base surface B (the trunk without the
  * mound). Everything here is in millimetres except the public entry points, which take model units.
+ * After the flows the pouch is rounded (round_pouch): by themselves they leave ridges at the flanks and a square pouch.
  * Grids and curves are sampled with Catmull-Rom and every transition whose derivative enters a velocity is C2
  * (docs/plano-pele-habito-vasos.md): a slope jump of the map shows as a crease in the skin.
  *
@@ -32,6 +33,8 @@ export type BreastSideData = {
   /** rest thickness of the mound (skin over the base), same window and step, starts here in the bin */
   thicknessOffset: number;
   foldRange: number[];
+  /** where the map fades out, medially and laterally (mm): a little past the ends of the fold */
+  reach: number[];
   fold: number[];
   hinge: number[];
   top: number[];
@@ -41,8 +44,13 @@ export type BreastSideData = {
   taperMm?: number;
   /** depth factors of this breast in place of the state's (the contralateral one: same volume in every state) */
   depth?: Record<string, number>;
+  /** the box of the pouch in every state, in the order of the states */
+  pouches: BreastPouch[];
   meshes: string[];
 };
+
+/** Pouch of a state before it is rounded: middle and half width, the level its lower half starts at, its lower contour, the radius of the wall there; its depth and how much of the pole is left at every height (curves sampled every round.stepMm). */
+export type BreastPouch = { uc: number; w: number; vc: number; low: number; wall: number; depth: number[]; left: number[] };
 
 /** Growth of the mound in a state: factors for depth, width about the nipple meridian and length below the fold; `hang` thins the pouch as it hangs. */
 export type BreastGrowth = { depth: number; width: number; length: number; hang: number };
@@ -72,7 +80,9 @@ export type BreastModelParams = {
   tilt: { reach: number; fade: number[]; stepMm: number };
   /** hypertrophy flow: superficial layer, blend above the fold, hang scale (mm), RK4 steps over unit time, and the rest
    * mound thickness under which the depth growth fades (the border of the mound keeps its slope) */
-  growth: { shear: number; blend: number; hangMm: number; steps: number; fadeMm: number };
+  growth: { shear: number; blend: number; hangMm: number; steps: number; fadeMm: number; /** heights over the hinge between which the depth growth falls to the last value */ upper: number[] };
+  /** round pouch: see round_pouch in build_breast.py */
+  round: { depth: number; length: number; narrow: number; most: number; even: number; lean: number; leanMm: number; outside: number; wallMm: number; from: number[]; easeMm: number; leftLeast: number; beyondMm: number; fadeMm: number; stepMm: number };
   states: BreastStateData[];
 };
 
@@ -102,6 +112,9 @@ const catmullRom = (t: number, out: number[]) => {
   out[2] = (-3 * t3 + 4 * t2 + t) / 2;
   out[3] = (t3 - t2) / 2;
 };
+
+/** x for small x, levelling off at `top` (smooth and increasing). */
+const levelOff = (x: number, top: number) => x / Math.cbrt(1 + (x / top) ** 3);
 
 /** One breast: chart, base surface and the state maps. */
 export class BreastSide {
@@ -167,7 +180,11 @@ export class BreastSide {
   }
 
   private curve(values: number[], u: number) {
-    let f = (u - this.data.u0) / this.p.cell;
+    return this.sample(values, (u - this.data.u0) / this.p.cell);
+  }
+
+  /** Catmull-Rom sample of evenly spaced values at a fractional index (clamped, edges repeated). */
+  private sample(values: number[], f: number) {
     const n = values.length;
     f = f < 0 ? 0 : f > n - 1 ? n - 1 : f;
     const i = Math.min(Math.floor(f), n - 2);
@@ -183,7 +200,7 @@ export class BreastSide {
 
   /** 1 over the central meridians, 0 at the medial and lateral ends of the fold (C2). */
   taper(u: number) {
-    const [lo, hi] = this.data.foldRange;
+    const [lo, hi] = this.data.reach;
     return smootherstep((u - lo) / (this.data.taperMedialMm ?? this.p.taperMedialMm)) * smootherstep((hi - u) / (this.data.taperMm ?? this.p.taperMm));
   }
 
@@ -266,14 +283,15 @@ export class BreastSide {
    * of the point, less where the mound is thin at rest); left in gu/ga/gd.
    */
   private growthVelocity(u: number, a: number, d: number, um: number, lw: number, ll: number, ld: number, hang: number, fade: number) {
-    const { shear, blend, hangMm } = this.p.growth;
+    const { shear, blend, hangMm, upper } = this.p.growth;
     const taper = this.taper(u);
     const superficial = smoothstep(d / shear) * taper;
     const below = smoothstep((blend - a) / (2 * blend));
     const thin = 1 - hang * taper * smoothstep(-a / hangMm);
     this.gu = lw * superficial * (u - um);
     this.ga = ll * superficial * below * a;
-    this.gd = d * (ld * taper * fade + Math.log(thin > 1e-3 ? thin : 1e-3));
+    const low = 1 - (1 - upper[2]) * smootherstep((a - upper[0]) / (upper[1] - upper[0]));
+    this.gd = d * (ld * taper * fade * low + Math.log(thin > 1e-3 ? thin : 1e-3));
   }
 
   /** The growth as a flow (RK4 over unit time): it cannot fold the tissue and the wall keeps its place. Result in gu/ga/gd. */
@@ -299,6 +317,53 @@ export class BreastSide {
     this.gu = u;
     this.ga = a;
     this.gd = d;
+  }
+
+  // ---- round pouch -----------------------------------------------------------------------------------
+  /**
+   * The tissue of a state with the round pouch, by three shears in turn (none can fold it): the front falls towards the
+   * sides and the flanks empty with the pole; the lower contour rises towards the sides; the pouch narrows towards its
+   * front and its lower contour and leans towards the midline. Takes u, v and the depth from gu/ga/gd and leaves the result there.
+   */
+  private round(pouch: BreastPouch) {
+    const { depth, length, narrow, most, even, lean, leanMm, outside, wallMm, from, easeMm, beyondMm, fadeMm, stepMm } = this.p.round;
+    const [lo, hi] = this.data.reach;
+    const u = this.gu;
+    let v = this.ga;
+    let d = this.gd;
+    let a = (u - pouch.uc) / pouch.w;
+    const fade = 1 - smootherstep((Math.abs(a) - 1) / outside);
+    const side = a * a * fade;
+    // depth
+    const flank = (1 - this.taper(u)) * smootherstep((u - lo + beyondMm) / fadeMm) * smootherstep((hi + beyondMm - u) / fadeMm);
+    if (side > 0) d *= Math.sqrt(1 - (depth * smootherstep((from[0] - v) / (from[0] - from[1])) * side) / 2);
+    if (flank > 0) d *= this.sample(pouch.left, (v - this.data.v0) / stepMm) ** flank;
+    if (fade > 0) {
+      const hold = smootherstep(d / wallMm);
+      // height
+      let under = Math.max(pouch.vc - v, 0);
+      v += hold * under * smootherstep(under / easeMm) * (1 - Math.sqrt(1 - (length * side) / 2));
+      // width
+      const here = smootherstep((from[0] - v) / (from[0] - from[1]));
+      const front = levelOff((d / this.sample(pouch.depth, (v - this.data.v0) / stepMm)) ** 2, 1.5);
+      under = levelOff((Math.max(pouch.vc - v, 0) / (pouch.vc - pouch.low)) ** 2, 1.4);
+      const cd = depth * here;
+      const width = Math.sqrt(1 - (cd * front) / 2 - (length * under) / 2 + (cd * length * front * under) / 3) * (pouch.wall / (pouch.wall + d)) ** (narrow * here);
+      a *= 1 - levelOff(Math.max(1 - width, 0), most) * (even + (1 - even) * a * a) * fade * hold;
+      this.gu = pouch.uc + a * pouch.w - ((lean * d * d) / (d * d + leanMm * leanMm)) * fade;
+    }
+    this.ga = v;
+    this.gd = d;
+  }
+
+  /** The columns the maps can move: past the fades of the flows and out of the sides of every pouch nothing does. */
+  private span(): [number, number] {
+    const { outside, beyondMm } = this.p.round;
+    const pouches = this.data.pouches;
+    return [
+      Math.min(this.data.reach[0] - beyondMm, ...pouches.map((pouch) => pouch.uc - (1 + outside) * pouch.w)),
+      Math.max(this.data.reach[1] + beyondMm, ...pouches.map((pouch) => pouch.uc + (1 + outside) * pouch.w)),
+    ];
   }
 
   // ---- public ---------------------------------------------------------------------------------------
@@ -328,6 +393,7 @@ export class BreastSide {
     const um = this.data.nippleChart[0];
     const sideDepth = this.data.depth ?? {};
     const growths = states.map((state) => (sideDepth[state.id] ? { ...state.growth, depth: sideDepth[state.id] } : state.growth));
+    const [first, last] = this.span();
     let out: Float32Array[] | null = null;
     for (let i = 0; i < count; i++) {
       const x = positions[i * 3] / unitsPerMm;
@@ -336,8 +402,9 @@ export class BreastSide {
       const dx = -s * (x - xc);
       const dz = z - zc;
       const u = rref * Math.atan2(dx, dz);
-      const amp = this.taper(u);
-      if (amp <= 1e-4) continue;
+      if (u <= first || u >= last) continue;
+      const taper = this.taper(u);
+      const amp = taper > 1e-4 ? taper : 0;
       const v = y - y0;
       const r = Math.hypot(dx, dz);
       const depth = r - this.baseAt(u, v);
@@ -378,12 +445,12 @@ export class BreastSide {
         }
         // hypertrophy: thicker, wider about the meridian, longer below the fold; the pendulous pouch hangs thinner
         this.grow(u, a2, d2, um, growths[k], fade);
-        a2 = this.ga;
-        d2 = this.gd;
+        this.ga += hinge;
+        this.round(this.data.pouches[k]);
         // the gate fades the whole displacement, in chart coordinates
         const u2 = u + gate * (this.gu - u);
-        const v2 = v + gate * (hinge + a2 - v);
-        const r2 = r + gate * (this.baseAt(this.gu, hinge + a2) + d2 - r);
+        const v2 = v + gate * (this.ga - v);
+        const r2 = r + gate * (this.baseAt(this.gu, this.ga) + this.gd - r);
         const theta = u2 / rref;
         const target = out[k];
         target[i * 3] = (xc - s * r2 * Math.sin(theta)) * unitsPerMm - positions[i * 3];

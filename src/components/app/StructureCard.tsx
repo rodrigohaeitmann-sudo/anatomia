@@ -38,8 +38,9 @@ const partTitle = (label: string) => {
   return name.charAt(0).toUpperCase() + name.slice(1);
 };
 
-/** Presents source names on the displayed (right) side: the model is the reflected source left side. */
-const displayName = (name: string) => name.replace(/\bLeft\b/g, "Right").replace(/\bleft\b/g, "right").replace(/_/g, " ");
+/** Presents source names on the side they are displayed: the model is the reflection of the source, so both sides swap. */
+const otherSide: Record<string, string> = { Left: "Right", left: "right", Right: "Left", right: "left" };
+const displayName = (name: string) => name.replace(/\b(left|right)\b/gi, (word) => otherSide[word] ?? word).replace(/_/g, " ");
 
 function References({ ids }: { ids: string[] }) {
   return (
@@ -125,6 +126,7 @@ export function StructureCard({ ctl, variant = "sheet" }: { ctl: ViewerControlle
   const attachments = attachmentsFor(structure, part);
   const literature = literatureByStructure[structure];
   const meshes = modelMeshes.filter((mesh) => mesh.structure === structure);
+  const redrawn = meshes.filter((mesh) => mesh.derived);
   const related = manipulations.filter((m) => m.kind !== "retract" && m.structures.includes(structure));
   const retract = ctl.dissection.retracted[structure] ?? 0;
   const appearsIn = viewsOfStructure(structure);
@@ -203,6 +205,11 @@ export function StructureCard({ ctl, variant = "sheet" }: { ctl: ViewerControlle
         {tab === "resumo" && (
           <>
             {detail ? <p className="text-[14.5px] leading-normal text-ink-2">{detail.summary}</p> : <p className="text-sm text-muted">Sem ficha descritiva para esta estrutura.</p>}
+            {redrawn.length > 0 && (
+              <p className="rounded-2xl bg-amber-tint px-3.5 py-2.5 text-[12.5px] leading-snug text-amber-deep">
+                <b>Trecho refeito no modelo.</b> {[...new Set(redrawn.map((mesh) => mesh.derived))].join(" ")}
+              </p>
+            )}
             {parts.length > 0 && (
               <Section title="Porções">
                 <div className="flex flex-wrap gap-1.5">
@@ -360,6 +367,8 @@ export function StructureCard({ ctl, variant = "sheet" }: { ctl: ViewerControlle
                   <li key={mesh.name}>
                     {displayName(mesh.sourceName)} · {mesh.source}
                     {mesh.fma ? ` · ${mesh.fma}` : ""} · {mesh.triangles.toLocaleString("pt-BR")} triângulos
+                    {mesh.mirrored ? " · imagem espelhada do lado operado" : ""}
+                    {mesh.derived ? <span className="block text-ink-2">{mesh.derived}</span> : null}
                   </li>
                 ))}
               </ul>

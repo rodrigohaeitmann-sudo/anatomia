@@ -15,8 +15,6 @@
 """
 from __future__ import annotations
 
-import json
-
 import numpy as np
 import shapely
 from scipy.ndimage import gaussian_filter, map_coordinates
@@ -29,20 +27,8 @@ from shapely.ops import unary_union
 import build_breast as bb
 
 MM = bb.MM
-FLAP_DIR = bb.ROOT / "assets/build/flap-meshes"
 CELL = 2.0
 METRIC_SIGMA = 16.0  # mm, smoothing of the wall for the arc length of the unrolled plane
-
-
-def flap_mesh(name: str) -> tuple[np.ndarray, np.ndarray]:
-    """A mesh of build_flap_sources.py in model space (mm)."""
-    pos = np.fromfile(FLAP_DIR / f"{name}.pos.bin", dtype=np.float32).reshape(-1, 3).astype(np.float64) / MM
-    idx = np.fromfile(FLAP_DIR / f"{name}.idx.bin", dtype=np.uint32).reshape(-1, 3).astype(np.int64)
-    return pos, idx
-
-
-def flap_index() -> dict:
-    return json.loads((FLAP_DIR / "index.json").read_text())["meshes"]
 
 
 def smootherstep(t):
@@ -457,7 +443,7 @@ def nearest_on_mesh(points: np.ndarray, pos: np.ndarray) -> np.ndarray:
 
 
 __all__ = [
-    "MM", "FLAP_DIR", "CELL", "flap_mesh", "flap_index", "smootherstep", "decimate", "compact", "Trunk", "ray_skin",
+    "MM", "CELL", "smootherstep", "decimate", "compact", "Trunk", "ray_skin",
     "chart_mesh", "label_faces", "boundary_loops", "slab", "rotate", "curl", "harmonic_offsets", "centerline",
     "smooth_polyline", "polyline_length", "pedicle_curve", "tangent_at", "nearest_on_mesh", "LineString", "Point", "Polygon",
 ]

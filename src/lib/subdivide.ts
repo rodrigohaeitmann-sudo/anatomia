@@ -84,7 +84,34 @@ function refinePass(geometry: THREE.BufferGeometry, split: (a: number, b: number
     geometry.setAttribute(name, new THREE.BufferAttribute(values, size));
   }
   geometry.setIndex(new THREE.BufferAttribute(Uint32Array.from(triangles), 1));
+  const known = (geometry.userData.midpointOf as Uint32Array | undefined) ?? new Uint32Array(0);
+  const parents = new Uint32Array(known.length + pairs.length);
+  parents.set(known);
+  parents.set(pairs, known.length);
+  geometry.userData.midpointOf = parents;
   return added;
+}
+
+/** Vertices a geometry had before any refinement. */
+export const unrefinedCount = (geometry: THREE.BufferGeometry) => geometry.attributes.position.count - ((geometry.userData.midpointOf as Uint32Array | undefined)?.length ?? 0) / 2;
+
+/**
+ * Vectors per vertex computed before a refinement (the displacements of an arm pose, which come with the vertices of
+ * the file), carried to the vertices added since: each is the mean of the two it lies between.
+ */
+export function carryToMidpoints(geometry: THREE.BufferGeometry, values: Float32Array): Float32Array {
+  const count = geometry.attributes.position.count;
+  const have = values.length / 3;
+  if (have >= count) return values;
+  const parents = geometry.userData.midpointOf as Uint32Array;
+  const first = unrefinedCount(geometry);
+  const out = new Float32Array(count * 3);
+  out.set(values);
+  for (let i = have; i < count; i++) {
+    const a = parents[(i - first) * 2] * 3, b = parents[(i - first) * 2 + 1] * 3;
+    for (let k = 0; k < 3; k++) out[i * 3 + k] = (out[a + k] + out[b + k]) / 2;
+  }
+  return out;
 }
 
 function refreshBounds(geometry: THREE.BufferGeometry) {

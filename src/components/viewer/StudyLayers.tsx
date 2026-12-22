@@ -18,6 +18,8 @@ import {
   type Zone,
 } from "@/lib/anatomyLayers";
 import { attachmentBody, deltaUnit, fibreRange, loadFibreOffsets } from "@/lib/armPoses";
+import type { PinStore } from "@/lib/pinStore";
+import { useProbe } from "./Guides";
 import { isMesh, mm, recordFor } from "./shared";
 
 // Overlays for the study layers. Everything is positioned in model space (inside the rotated group),
@@ -325,8 +327,9 @@ const markingShort: Record<string, string> = {
   "pt-escapula.angulo-inferior": "Âng. inferior",
 };
 
-/** Small caption beside a marking (no box, so lines and points stay readable). */
-function MarkLabel({ position, text, color }: { position: THREE.Vector3Tuple; text: string; color: string }) {
+/** Small caption beside a marking (no box, so lines and points stay readable); none when its point is behind something. */
+function MarkLabel({ position, text, color, store, id }: { position: THREE.Vector3Tuple; text: string; color: string; store: PinStore; id: string }) {
+  if (useProbe(store, `mark:${id}`, position) !== "front") return null;
   return (
     <Html position={position} className="pointer-events-none" zIndexRange={[24, 0]}>
       <span className="ml-1.5 -translate-y-1/2 whitespace-nowrap rounded bg-white/85 px-1 text-[10px] font-semibold leading-tight shadow-sm" style={{ color, display: "inline-block" }}>
@@ -336,7 +339,7 @@ function MarkLabel({ position, text, color }: { position: THREE.Vector3Tuple; te
   );
 }
 
-export function SkinMarkings({ markings, showLabels }: { markings: Marking[]; showLabels: boolean }) {
+export function SkinMarkings({ markings, showLabels, store }: { markings: Marking[]; showLabels: boolean; store: PinStore }) {
   return (
     <group>
       {markings.map((item) => {
@@ -345,7 +348,7 @@ export function SkinMarkings({ markings, showLabels }: { markings: Marking[]; sh
           return item.points.length > 1 ? (
             <group key={item.id}>
               <Line points={item.points} color={item.color} lineWidth={2.2} dashed dashSize={5 * mm} gapSize={3 * mm} renderOrder={6} raycast={() => undefined} />
-              {showLabels && <MarkLabel position={item.points[Math.floor(item.points.length * 0.12)]} text={text} color={item.color} />}
+              {showLabels && <MarkLabel position={item.points[Math.floor(item.points.length * 0.12)]} text={text} color={item.color} store={store} id={item.id} />}
             </group>
           ) : null;
         return (
@@ -354,7 +357,7 @@ export function SkinMarkings({ markings, showLabels }: { markings: Marking[]; sh
               <sphereGeometry args={[2.4 * mm, 14, 10]} />
               <meshBasicMaterial color={item.color} />
             </mesh>
-            {showLabels && <MarkLabel position={item.points[0]} text={text} color={item.color} />}
+            {showLabels && <MarkLabel position={item.points[0]} text={text} color={item.color} store={store} id={item.id} />}
           </group>
         );
       })}
@@ -362,7 +365,7 @@ export function SkinMarkings({ markings, showLabels }: { markings: Marking[]; sh
   );
 }
 
-export function PerforatorZones({ zones }: { zones: Zone[] }) {
+export function PerforatorZones({ zones, store }: { zones: Zone[]; store: PinStore }) {
   const built = useMemo(
     () =>
       zones.map((zone) => ({
@@ -385,7 +388,7 @@ export function PerforatorZones({ zones }: { zones: Zone[] }) {
               <meshBasicMaterial color={zone.color} transparent opacity={0.6} depthWrite={false} side={THREE.DoubleSide} />
             </mesh>
           )}
-          <MarkLabel position={centre([...zone.strip.left, ...zone.strip.right])} text={zone.label.split(" (")[1]?.replace(")", "") ?? zone.label} color={zone.color} />
+          <MarkLabel position={centre([...zone.strip.left, ...zone.strip.right])} text={zone.label.split(" (")[1]?.replace(")", "") ?? zone.label} color={zone.color} store={store} id={zone.id} />
         </group>
       ))}
     </group>

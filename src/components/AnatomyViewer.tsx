@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
-import { ContactShadows, Html, OrbitControls, useProgress } from "@react-three/drei";
+import { Html, OrbitControls, useProgress } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Play, Shirt } from "lucide-react";
 import * as THREE from "three";
@@ -17,13 +17,19 @@ import { boneMatrices, posedLandmark } from "@/lib/armPoses";
 import type { BreastSide } from "@/lib/breastMap";
 import { planPieceStructures, plansOf } from "@/lib/breastAnatomy";
 import { breastLevel, breastStateAt, displacePoints, loadBreastSides, type BreastSideId } from "@/lib/breastStates";
+import { ARM_SKIN, THIGHS_CUT_MM, TRUNK_SKIN } from "@/lib/skinParts";
 import { skinUniforms } from "@/lib/skinShader";
 import { stepArrows, stepFramesOf, stepReplacesOf, stepSkinIdsOf } from "@/lib/mammaplastySteps";
 import { hiddenInSteps } from "@/lib/surgeryVisibility";
+import { PinStore } from "@/lib/pinStore";
 import { AttachmentAreas, FibreLines, LandmarkDots, PerforatorZones, QuizFeedback, RegionHighlight, Ruler, SkinMarkings, useLayerBuffers } from "./viewer/StudyLayers";
 import { viewAnnotations, type AnnotationEntry, type LabelMode } from "@/lib/annotations";
 import { annotationAnchors, PackOverlay, SelectionMarker, SpaceOverlay, type AnnotationProps } from "./viewer/Guides";
-import { PinOverlay, PinProjector, type ProjectedPin } from "./viewer/PinOverlay";
+import { CameraLights } from "./viewer/CameraLights";
+import { FloorShadow } from "./viewer/FloorShadow";
+import { Inspector } from "./viewer/Inspector";
+import { PinOverlay } from "./viewer/PinOverlay";
+import { PinProjector } from "./viewer/PinProbes";
 import { HybridModel, type ModelHandle, type PlaneSet } from "./viewer/HybridModel";
 import { SectionCaps } from "./viewer/SectionCaps";
 import { isMesh, mm, resolvePoint, structureById, v3, wallColors } from "./viewer/shared";
@@ -94,6 +100,8 @@ const BREAST_MAX_MS = 1500;
 /** animation time per key frame of a step-by-step sequence, and its ceiling */
 const SURGERY_MS = 1500;
 const SURGERY_MAX_MS = 4500;
+/** height of the floor the figure stands on: just below the cut faces of the thighs */
+const FLOOR = THIGHS_CUT_MM * mm - 0.02;
 const emptyAnchors = new Map<string, Landmark>();
 const emptyNotes: NotePin[] = [];
 const noteColor = "#8E5C68";
@@ -131,10 +139,10 @@ function framing(orientation: ViewOrientation, anchor: Landmark, distanceScale =
  * of the tissues and the contrast of the volumes; "?tm=aces" in the address brings back the earlier filmic look, for
  * side-by-side comparison.
  */
-type Look = { toneMapping: THREE.ToneMapping; exposure: number; environment: number; hemisphere: number; key: number; fill: number; skinSaturation: number };
+type Look = { toneMapping: THREE.ToneMapping; exposure: number; environment: number; hemisphere: number; lights: { key: number; fill: number; rim: number; bounce: number }; skinSaturation: number };
 const LOOKS: Record<"neutral" | "aces", Look> = {
-  neutral: { toneMapping: THREE.NeutralToneMapping, exposure: 1.0, environment: 0.45, hemisphere: 0.3, key: 2.3, fill: 0.7, skinSaturation: 0.8 },
-  aces: { toneMapping: THREE.ACESFilmicToneMapping, exposure: 1.05, environment: 0.55, hemisphere: 0.4, key: 2.1, fill: 0.9, skinSaturation: 1 },
+  neutral: { toneMapping: THREE.NeutralToneMapping, exposure: 1.0, environment: 0.45, hemisphere: 0.3, lights: { key: 2.1, fill: 0.5, rim: 0.9, bounce: 0.3 }, skinSaturation: 0.8 },
+  aces: { toneMapping: THREE.ACESFilmicToneMapping, exposure: 1.05, environment: 0.55, hemisphere: 0.4, lights: { key: 2, fill: 0.6, rim: 1, bounce: 0.35 }, skinSaturation: 1 },
 };
 const lookOf = (): Look => (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("tm") === "aces" ? LOOKS.aces : LOOKS.neutral);
 
@@ -380,6 +388,7 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
   const hidden = useMemo(() => {
     const set = hiddenByLayer(dissection.layer);
     space?.hide?.forEach((id) => set.add(id));
+    if (set.has(TRUNK_SKIN)) set.add(ARM_SKIN);
     return set;
   }, [dissection.layer, space]);
   const forced = useMemo(() => new Set(space ? [...space.walls.flatMap((wall) => wall.structures), ...space.contents] : []), [space]);
@@ -411,7 +420,7 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
     notePins.forEach((note) => map.set(note.key, note.point));
     return map;
   }, [view, space, handle, notePins, labelMode]);
-  const [pins, setPins] = useState<ProjectedPin[]>([]);
+  const pinStore = useMemo(() => new PinStore(), []);
   const shellRef = useRef<HTMLDivElement>(null);
   const [shellSize, setShellSize] = useState({ width: 0, height: 0 });
   useEffect(() => {
@@ -822,7 +831,7 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
   const shellClass = "viewer-shell stage-bg absolute inset-0 overflow-hidden";
 
   return (
-    <div ref={shellRef} className={shellClass}>
+    <div ref={shellRef} className={shellClass} aria-busy={!handle || animating}>
       <span className="sr-only">{caption}</span>
       {space && (
         <div className="pointer-events-none absolute left-3 z-10" style={{ top: (insets?.top ?? 0) + 12 }}>
@@ -844,13 +853,7 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
       >
         <StudioEnvironment intensity={look.environment} />
         <hemisphereLight args={["#fffaf4", "#cdbba6", look.hemisphere]} />
-        {/* the shadow camera fits the model (the default one spans 500 units, and its bias then equalled ~29 mm,
-            losing the contact shadows of the fold and of the pouch on the abdomen) */}
-        <directionalLight position={[4, 6, 5]} intensity={look.key} castShadow={!lowPower} shadow-mapSize={[2048, 2048]} shadow-bias={-0.0002} shadow-normalBias={0.01}>
-          <orthographicCamera attach="shadow-camera" args={[-3.2, 3.2, 3.2, -3.2, 1, 20]} />
-        </directionalLight>
-        <directionalLight position={[-5, 3, -4]} intensity={look.fill} color="#9cc7ff" />
-        <directionalLight position={[0, -3, 4]} intensity={0.35} color="#ffd9c7" />
+        <CameraLights intensity={look.lights} shadows={!lowPower} />
         <group rotation={frame.rotation}>
           <Suspense fallback={<LoadingModel />}>
             <HybridModel
@@ -871,6 +874,7 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
               proximity={study.proximity}
               fadeMs={view.surgery ? 650 : 0}
               hiddenMeshes={replacedMeshes}
+              posed={Boolean(pose || settledPose || poseAnimating)}
               onReady={handleReady}
               onPick={(structure, info) => {
                 // a tap within 9 mm of a shown landmark picks the landmark (rulers and quizzes still get the point)
@@ -899,27 +903,28 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
           )}
           {fibreItems.length > 0 && !animating && <FibreLines items={fibreItems} buffers={buffers} pose={settledPose} />}
           {selectedRegion && !animating && <RegionHighlight key={settledPose ?? "rest"} root={handle?.root ?? null} structure={selectedRegion.structure} labelIndex={selectedRegion.labelIndex} buffers={buffers} />}
-          {markings.length > 0 && <SkinMarkings markings={markings} showLabels={labelMode !== "hidden"} />}
-          {zones.length > 0 && <PerforatorZones zones={zones} />}
+          {markings.length > 0 && <SkinMarkings markings={markings} showLabels={labelMode !== "hidden"} store={pinStore} />}
+          {zones.length > 0 && <PerforatorZones zones={zones} store={pinStore} />}
           {study.ruler && <Ruler points={rulerPoints} />}
           {quiz && <QuizFeedback target={quiz.target} guess={quiz.guess} name={quiz.name} />}
           <SectionCaps section={section} planeNormal={cutModel ? cutModel.plane.normal : null} selected={selected} />
-          {!animating && <PackOverlay view={view} snap={handle?.snap ?? null} annotations={annotations} />}
+          {!animating && <PackOverlay view={view} snap={handle?.snap ?? null} annotations={annotations} store={pinStore} />}
           <MotionArrows motion={motion} technique={view.surgery?.technique ?? null} />
-          {space && !animating && <SpaceOverlay space={space} snap={handle?.snap ?? null} annotations={annotations} />}
+          {space && !animating && <SpaceOverlay space={space} snap={handle?.snap ?? null} annotations={annotations} store={pinStore} />}
           {selected && !animating && <SelectionMarker structure={selected} snap={handle?.snap ?? null} showName={!mobile && labelMode !== "hidden"} />}
         </group>
-        {!lowPower && <ContactShadows position={[0, L.latissimusBounds.min[1] - 0.15, 0]} opacity={0.45} scale={9} blur={2.6} far={5} />}
+        {!lowPower && <FloorShadow y={FLOOR} />}
         <OrbitControls makeDefault enableDamping dampingFactor={0.12} />
         <CameraDirector position={frame.position} target={frame.target} signature={cameraSignature} smooth={Boolean(view.surgery)} />
         <CameraFollow shift={anchorShift} signature={cameraSignature} />
         <Invalidator deps={[cutModel, skinModel, rotationMatrix]} />
         {insets && <ViewInsets top={insets.top} bottom={insets.bottom} />}
-        {anchors.size > 0 && <PinProjector anchors={animating ? emptyAnchors : anchors} rotation={frame.rotation} onProject={setPins} />}
+        <Inspector busy={!handle || animating} store={pinStore} />
+        <PinProjector anchors={animating ? emptyAnchors : anchors} rotation={frame.rotation} store={pinStore} />
       </Canvas>
       {anchors.size > 0 && (
         <PinOverlay
-          pins={pins}
+          store={pinStore}
           entries={entries}
           activePin={activePin}
           onPin={onPin ?? (() => undefined)}

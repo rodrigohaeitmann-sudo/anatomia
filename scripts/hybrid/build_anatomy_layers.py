@@ -7,8 +7,9 @@ from the meshes the viewer shows, and each output carries its provenance:
 
 * Z-Anatomy (CC BY-SA 4.0) labels bony features and draws muscle attachment areas on its bones. Its
   bones derive from BodyParts3D like ours, so each Z-Anatomy bone is aligned onto the matching
-  BodyParts3D bone (similarity fit, then a per-bone rigid fit) and landmarks/areas are moved with it
-  and snapped onto our bone surface. The fit residual is recorded per bone.
+  BodyParts3D bone (similarity fit, then a per-bone rigid fit), landmarks/areas are moved with it and
+  with that bone into the donor's body (body_fit.py), and snapped onto our bone surface. The fit
+  residual is recorded per bone.
 * Attachments missing from Z-Anatomy (latissimus dorsi, teres major and coracobrachialis on the
   humerus, short head of biceps on the coracoid) come from where the muscle mesh touches the bone.
 * Fibre directions solve a Laplace problem on each muscle surface between its origin (u = 0) and
@@ -30,6 +31,7 @@ from __future__ import annotations
 import json
 import math
 from functools import lru_cache
+import sys
 from pathlib import Path
 
 import fast_simplification
@@ -38,6 +40,10 @@ import trimesh
 from scipy.sparse import coo_matrix, diags, identity
 from scipy.sparse.linalg import spsolve
 from scipy.spatial import ConvexHull, cKDTree
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from body_fit import BodyFit  # noqa: E402
+from frame import to_view  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 SKELETON = ROOT / "assets/source/hybrid/z-anatomy/extracted/skeleton.json"
@@ -136,18 +142,30 @@ def umeyama(x: np.ndarray, y: np.ndarray, scale: bool = True, reflection: bool =
     return k, r, my - k * r @ mx
 
 
+def native_bones() -> dict[str, tuple[np.ndarray, np.ndarray]]:
+    """Bones of BodyParts3D as they come (source frame, mm), before the fit to the donor's body."""
+    import build_hybrid_model as hm
+
+    hm.MESHES.clear()
+    hm.load_bodyparts3d()
+    wanted = {app for app, _, _ in BONES.values()}
+    return {m["sourceName"]: (m["verts"], m["faces"]) for m in hm.MESHES if m["sourceName"] in wanted}
+
+
 def fit_bones(skeleton: dict):
+    """One map per bone, from Z-Anatomy to the model: onto the BodyParts3D bone it derives from (one similarity for the
+    skeleton, then a rigid fit per bone) and from there with that bone into the donor's body (body_fit.py)."""
     gen = rng()
+    native = native_bones()
+    body = BodyFit.load()
     src, dst, trees = {}, {}, {}
     for zb, (app, _, _) in BONES.items():
         zv = np.array(skeleton["bones"][zb]["pos"], float).reshape(-1, 3)
         zf = np.array(skeleton["bones"][zb]["idx"], int).reshape(-1, 3)
         src[zb] = sample_surface(zv, zf, 1500, gen)
-        mesh = app_mesh(app)
-        dst[zb] = sample_surface(mesh.vertices, mesh.faces, 30000, gen)
+        dst[zb] = sample_surface(*native[app], 30000, gen)
         trees[zb] = cKDTree(dst[zb])
     names = list(BONES)
-    # the global reflection (source left presented as right) is found by the centroid fit
     s, r, t = umeyama(np.array([src[b].mean(0) for b in names]), np.array([dst[b].mean(0) for b in names]))
     for _ in range(30):
         xs, ys = [], []
@@ -168,15 +186,19 @@ def fit_bones(skeleton: dict):
             keep = d < np.percentile(d, 95)
             _, r2, t2 = umeyama(p[keep], dst[b][j[keep]], scale=False, reflection=False)
         d, _ = trees[b].query(p @ r2.T + t2)
-        d /= MM
-        transforms[b] = (s, r2 @ r, r2 @ t + t2)
+        transforms[b] = bone_map(body, BONES[b][0], native[BONES[b][0]][0], s, r2 @ r, r2 @ t + t2)
         report[b] = {"medianMm": round(float(np.median(d)), 2), "p95Mm": round(float(np.percentile(d, 95)), 2)}
     return transforms, report
 
 
+def bone_map(body: BodyFit, name: str, verts: np.ndarray, s: float, r: np.ndarray, t: np.ndarray):
+    """Z-Anatomy points of one bone -> source frame of the model, in the donor's body."""
+    return lambda points: body.bone(name, verts, s * np.asarray(points, float) @ r.T + t)
+
+
 def apply(transform, points: np.ndarray) -> np.ndarray:
-    s, r, t = transform
-    return s * np.asarray(points, float) @ r.T + t
+    """The same in the frame of the viewer."""
+    return to_view(transform(points))
 
 
 # --------------------------------------------------------------------------------------------------
@@ -427,7 +449,10 @@ def transferred_attachments(skeleton: dict, transforms: dict) -> list[dict]:
         if part and "{rib}" in part:
             part = part.format(rib=rib)
         app_bone, bone_structure, bone_label = BONES[item["bone"]]
-        verts = apply(transforms[item["bone"]], np.array(item["pos"], float).reshape(-1, 3))
+        native = transforms[item["bone"]](np.array(item["pos"], float).reshape(-1, 3))
+        if native[:, 0].mean() < 0:  # the half of the sternum past the midline: the pectoralis major of the other side
+            continue
+        verts = to_view(native)
         faces = np.array(item["idx"], int).reshape(-1, 3)
         if len(faces) < 4:
             continue
@@ -905,12 +930,14 @@ def markings_and_zones(landmarks: list[dict]):
     x_mc = (lm["clavicula.extremidade-esternal"][0] + lm["clavicula.extremidade-acromial"][0]) / 2
     info["xMidclavicular"] = x_mc
     skin = app_mesh("VH_F_skin (trunk region)").vertices
-    mcl = []
-    for y in np.arange(lm["clavicula.corpo"][1], lm["esterno.xifoide"][1] - 40 * MM, -6 * MM):
+
+    def in_front(y: float) -> np.ndarray | None:
+        """Skin point on the midclavicular line at height y (straight in front, over the breast)."""
         band = skin[(np.abs(skin[:, 0] - x_mc) < 2.5 * MM) & (np.abs(skin[:, 1] - y) < 3 * MM)]
-        if len(band):
-            mcl.append(band[np.argmax(band[:, 2])])
-    mcl_skin, _ = skin_project(np.array(mcl))
+        return band[np.argmax(band[:, 2])] if len(band) else None
+
+    mcl = [in_front(y) for y in np.arange(lm["clavicula.corpo"][1], lm["esterno.xifoide"][1] - 40 * MM, -6 * MM)]
+    mcl_skin, _ = skin_project(np.array([p for p in mcl if p is not None]))
     markings.append({"id": "linha-hemiclavicular", "label": "Linha hemiclavicular", "kind": "line", "color": "#94a3b8", "points": rnd(mcl_skin), "note": "Vertical pelo ponto médio da clavícula."})
     fat = app_mesh("VH_F_fat_L").vertices
     imf = []
@@ -936,10 +963,9 @@ def markings_and_zones(landmarks: list[dict]):
     ribs_mcl = {k: rib_at_line(k, x_mc) for k in range(1, 6)}
     for k in range(1, 5):
         a, b = ribs_mcl.get(k), ribs_mcl.get(k + 1)
-        if a is None or b is None:
-            continue
-        p, ok = skin_project(((a + b) / 2)[None], 60)
-        if ok[0]:
+        front = None if a is None or b is None else in_front(float(a[1] + b[1]) / 2)
+        if front is not None:
+            p, _ = skin_project(front[None])
             markings.append({"id": f"eic-{k}", "label": f"{k}º EIC", "kind": "point", "color": "#94a3b8", "points": rnd(p), "note": "Espaço intercostal na linha hemiclavicular."})
 
     # --- perforator zones (probabilistic; values in src/data/literature.ts) --------------------

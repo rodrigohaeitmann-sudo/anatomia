@@ -360,10 +360,10 @@ const breastCommon = { orientation: "anterolateral" as const, anchor: `step:${T}
 const zones = [tid("zone-1"), tid("zone-2"), tid("zone-3"), tid("zone-3-tip"), tid("zone-4")];
 const tramSkin = ["skin", "contralateral-breast", tid("skin"), tid("abdomen-skin"), tid("abdomen-window")];
 const flapSkin = [tid("island"), tid("flap-skin"), tid("discard-skin"), tid("tip-skin")];
-const abdominalWall = [tid("contra-rectus"), tid("linea-alba"), tid("pyramidalis"), tid("external-oblique"), tid("pelvis"), "iliac-crest", tid("inguinal"), tid("iliac")];
+const abdominalWall = [tid("contra-rectus"), tid("linea-alba"), tid("pyramidalis"), tid("external-oblique"), "iliac-crest", tid("inguinal"), tid("iliac")];
 /** the wall round the pedicle (each step shows only what it is about: the landmarks of the lower abdomen only below) */
 const wallFrame = [tid("contra-rectus"), tid("linea-alba"), tid("external-oblique")];
-const pelvisFrame = [tid("pelvis"), "iliac-crest", tid("inguinal"), tid("pyramidalis")];
+const pelvisFrame = ["iliac-crest", tid("inguinal"), tid("pyramidalis")];
 const tramVessels = [tid("superior-epigastric"), tid("inferior-epigastric"), tid("inferior-epigastric-stays"), tid("perforators"), tid("contra-epigastric")];
 const tramIsland = `${cm(tm.islandLengthMm ?? 0)} × ${cm(tm.islandWidthMm ?? 0)} cm`;
 const zoneMl = (zone: string) => ml(tm[`${zone}Ml`] ?? 0);

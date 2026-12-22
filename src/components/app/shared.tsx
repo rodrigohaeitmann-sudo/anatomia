@@ -156,7 +156,7 @@ export function moreItems(ctl: ViewerController): MoreItem[] {
     { id: "study", icon: "study", label: "Estudo", sub: "Marcos ósseos, fibras, zonas de perfurantes, régua e autoavaliação", tool: "study" },
     { id: "dissection", icon: "scalpel", label: "Dissecção", sub: "Profundidade, janelas de pele, rebater estruturas e espaços cirúrgicos", tool: "dissection" },
     { id: "structures", icon: "layers", label: "Estruturas", sub: "Ligar e desligar cada estrutura do modelo", tool: "structures" },
-    { id: "skin", icon: "skin", label: "Pele", sub: "Mostrar a pele do tronco", on: Boolean(ctl.visibility.skin), toggle: () => ctl.toggleStructure("skin") },
+    { id: "skin", icon: "skin", label: "Pele", sub: "Mostrar a pele (nas vistas de lado, sem os braços)", on: Boolean(ctl.visibility.skin), toggle: () => ctl.toggleStructure("skin") },
     { id: "neuro", icon: "vessel", label: "Vasos e nervos", sub: "Acrescentar os feixes neurovasculares à vista", on: ctl.neuro, toggle: ctl.toggleNeuro },
     { id: "focus", icon: "target", label: "Foco cirúrgico", sub: "Destaca as estruturas da vista e esmaece o resto", on: ctl.viewMode === "surgical", toggle: () => ctl.setViewMode(ctl.viewMode === "surgical" ? "anatomical" : "surgical") },
   ];

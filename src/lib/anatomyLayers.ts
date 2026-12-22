@@ -5,6 +5,7 @@
  */
 import * as THREE from "three";
 import data from "@/data/anatomyLayers.json";
+import { assetUrl } from "@/lib/assets";
 
 export type LayerLandmark = {
   id: string;
@@ -110,7 +111,7 @@ let pending: Promise<LayerBuffers> | null = null;
 
 export function loadLayerBuffers(): Promise<LayerBuffers> {
   if (!pending) {
-    pending = fetch(raw.bin)
+    pending = fetch(assetUrl(raw.bin))
       .then((response) => {
         if (!response.ok) throw new Error(`anatomy layers: ${response.status}`);
         return response.arrayBuffer();
