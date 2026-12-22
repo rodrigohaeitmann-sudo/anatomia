@@ -13,7 +13,7 @@ import { loadSteps, stepFramesOf, stepHolesOf, type StepHole } from "@/lib/mamma
 import { assetUrl } from "@/lib/assets";
 import { openBorder } from "@/lib/meshTopology";
 import { layerOrder, nearestFaceOnly } from "@/lib/layerOrder";
-import { carryToMidpoints, refineEdges, unrefinedCount } from "@/lib/subdivide";
+import { SKIN_REFINEMENT, carryToMidpoints, refineStretched, unrefinedCount } from "@/lib/subdivide";
 import { modelMeshes, tissueColors, tissueOpacity, type Tissue } from "@/lib/modelConfig";
 import type { SliceTarget } from "@/lib/sectioning";
 import { ARM_SKIN, isArmLine, skinPartOf, skinPartShown, TRUNK_SKIN } from "@/lib/skinParts";
@@ -198,11 +198,6 @@ function insidePolygon(x: number, y: number, polygon: [number, number][]) {
 }
 const boxOf = (polygon: [number, number][]) => polygon.reduce((box, [u, v]) => [Math.min(box[0], u), Math.min(box[1], v), Math.max(box[2], u), Math.max(box[3], v)], [Infinity, Infinity, -Infinity, -Infinity]);
 
-/** Skin edges any state stretches beyond this (mm, deformed) are halved, in up to SKIN_REFINE_PASSES passes. */
-const SKIN_EDGE_MM = { desktop: 5, phone: 7 };
-const SKIN_REFINE_PASSES = 4;
-/** most vertices the refinement may add to the skin */
-const SKIN_REFINE_BUDGET = { desktop: 80000, phone: 30000 };
 /** tissues that follow the body habitus (by their depth in the subcutaneous layer), besides skin and breasts */
 const HABITUS_TISSUES = new Set(["artery", "vein", "nerve", "lymph-node", "fascia"]);
 /** the arm, outside the trunk skin, keeps its shape (and its own deformation in the arm poses) */
@@ -703,38 +698,20 @@ export function HybridModel(props: Props) {
             let deltas = endClosures.includes(name) && border ? closureDisplacements(rest, border, (points) => breastDisplacements(sides, which, points, "skin")) : breastDisplacements(sides, which, rest, habitusMode);
             // the arms keep their shape in every state: so does the line where they join the trunk (it would move by half a millimetre)
             if (deltas && border && name === breastSkinMesh) for (let i = 0; i < border.length; i++) if (border[i] && isArmLine(rest[i * 3 + 1] / mm)) for (const frame of deltas) frame.fill(0, i * 3, i * 3 + 3);
-            // the skin is refined where a state stretches its edges (breast map and habitus) beyond SKIN_EDGE_MM, with
-            // midpoints on the curved rest surface; old vertices keep their indices and only the new ones need the map
+            // the skin is refined where a state stretches its edges (breast map and habitus), with midpoints on the
+            // curved rest surface; old vertices keep their indices and only the new ones need the map
             if (deltas && name === breastSkinMesh && mesh.geometry.index) {
-              const limit = (lowPower ? SKIN_EDGE_MM.phone : SKIN_EDGE_MM.desktop) * mm;
-              const budget = lowPower ? SKIN_REFINE_BUDGET.phone : SKIN_REFINE_BUDGET.desktop;
-              let added = 0;
-              for (let pass = 0; pass < SKIN_REFINE_PASSES && added < budget && deltas; pass++) {
-                const frames: Float32Array[] = deltas;
-                const p = rest;
-                const tooLong = (a: number, b: number) => {
-                  if (border?.[a] && border[b]) return false;
-                  for (const frame of frames) {
-                    const dx = p[a * 3] + frame[a * 3] - p[b * 3] - frame[b * 3];
-                    const dy = p[a * 3 + 1] + frame[a * 3 + 1] - p[b * 3 + 1] - frame[b * 3 + 1];
-                    const dz = p[a * 3 + 2] + frame[a * 3 + 2] - p[b * 3 + 2] - frame[b * 3 + 2];
-                    if (dx * dx + dy * dy + dz * dz > limit * limit) return true;
-                  }
-                  return false;
-                };
-                const before = rest.length / 3;
-                const more = refineEdges(mesh.geometry, tooLong);
-                if (!more) break;
-                added += more;
-                rest = restPositions();
-                const fresh = breastDisplacements(sides, which, rest.subarray(before * 3), habitusMode);
-                deltas = frames.map((frame, k) => {
-                  const grown = new Float32Array(rest.length);
-                  grown.set(frame);
-                  if (fresh) grown.set(fresh[k], before * 3);
-                  return grown;
-                });
-              }
+              const { edgeMm, budget } = lowPower ? SKIN_REFINEMENT.phone : SKIN_REFINEMENT.desktop;
+              const refined = refineStretched(mesh.geometry, deltas, {
+                edge: edgeMm * mm,
+                budget,
+                positions: restPositions,
+                displace: (points) => breastDisplacements(sides, which, points, habitusMode),
+                keep: (a, b) => Boolean(border?.[a] && border[b]),
+              });
+              const added = refined.added;
+              rest = refined.rest;
+              deltas = refined.frames;
               // an arm pose put on before the refinement: its targets need the new vertices too
               const slots = morphSlots.get(mesh);
               const grow = (attribute: THREE.BufferAttribute) => new THREE.BufferAttribute(carryToMidpoints(mesh.geometry, attribute.array as Float32Array), 3);

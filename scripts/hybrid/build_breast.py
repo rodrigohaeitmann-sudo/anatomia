@@ -89,6 +89,7 @@ TILT = {"reach": 60.0, "fade": [0.0, 60.0], "stepMm": 4.0}  # extra descent of t
 # in the upper pole: full below the first height over the hinge, the last value over the second (`upper`), as large breasts
 # gain their weight low and keep a flat upper pole
 GROWTH = {"shear": 15.0, "blend": 20.0, "hangMm": 120.0, "steps": 6, "fadeMm": 8.0, "upper": [-30.0, 110.0, 0.1]}
+NOTHING = 1e-7  # weights below this move nothing (a coarser cut leaves a step of a few micrometres)
 FOLD_LIMIT = 0.04  # smallest Jacobian determinant accepted anywhere in the mound: the flanks that empty reach 0.05 (0 would be tissue folding over itself)
 # lateral and medial fade of the map (C2): narrower bands creased the skin next to the sternum and the axilla. They start
 # past the ends of the fold (FADE_OUT_MM, medial and lateral), where the mound is thin: its flanks descend with the rest.
@@ -641,12 +642,12 @@ def deform(breast: Breast, q: np.ndarray, rounding: bool = True, only: int | Non
     d = r - breast.base(u, v)
     amp = breast.taper(u)
     gate = breast.gate(u, v)
-    sel = (d > 0) & (gate > 1e-4)
+    sel = (d > 0) & (gate > NOTHING)
     g = gate[sel][:, None]
     fade = smootherstep(breast.thickness(u[sel], v[sel]) / GROWTH["fadeMm"])  # at the rest position
     hinge = breast.curve("hinge", u[sel])
     top = breast.curve("top", u[sel]) - hinge
-    a, dd, amp_s = v[sel] - hinge, d[sel], np.where(amp[sel] > 1e-4, amp[sel], 0.0)
+    a, dd, amp_s = v[sel] - hinge, d[sel], np.where(amp[sel] > NOTHING, amp[sel], 0.0)
     um = round(float(breast.ch.nipple[0]), 2)  # as shipped (nippleChart)
     out = []
     travelled = 0.0

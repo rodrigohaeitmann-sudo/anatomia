@@ -61,8 +61,8 @@ def state_map(breast: bb.Breast, q: np.ndarray, state: dict) -> np.ndarray:
 def mound_volume(breast: bb.Breast, mapper) -> float:
     """Volume (mL) of the mound carried by `mapper` (chart -> chart): rest volume elements times the Jacobian."""
     ch = breast.ch
-    lo, hi = breast.fold_range
-    step, layers, h = 3.0, 8, 0.4
+    lo, hi = breast.reach
+    step, layers, h = 3.0, 8, 0.05  # a wider difference turns the determinant over where the map bends tightly
     U, V = np.meshgrid(np.arange(lo, hi + step, step), np.arange(breast.fold.min() - 6, breast.top.max() + 6, step), indexing="ij")
     U, V = U.ravel(), V.ravel()
     skin = map_coordinates(breast.RS, [(U - bb.U_RANGE[0]) / CELL, (V - bb.V_RANGE[0]) / CELL], order=1, mode="nearest")

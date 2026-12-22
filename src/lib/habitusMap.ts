@@ -6,7 +6,7 @@
  * cylindrical chart about the trunk axis (theta from the anterior midline, height y), with the rest skin radius, the
  * subcutaneous thickness, the outward normal and the mounds of the breasts (smoothed). A point moves by
  * offset * f * (1 - M) along the normal: f is its depth fraction in the subcutaneous layer (the skin itself 1, deep fascia
- * 0), M the rest mound of either breast (the breast map rules there). The same function moves skin, vessels, nerves,
+ * 0; none at the axis of the chart), M the rest mound of either breast (the breast map rules there). The same function moves skin, vessels, nerves,
  * nodes, markings and labels.
  *
  * No imports on purpose: scripts/hybrid/check_habitus_map.mjs loads this file directly with Node.
@@ -32,6 +32,8 @@ export type HabitusData = {
   maskOffset: number;
   /** points this far outside the trunk skin (mm; the arm beyond the cut) fade out of the habitus */
   outsideMm: [number, number];
+  /** the offsets come in over this distance from the axis of the chart (mm) */
+  axisMm: number;
   states: Record<string, { byteOffset: number; waistGainMm: number }>;
 };
 
@@ -129,11 +131,11 @@ export class Habitus {
       let mound = this.sample(this.mask);
       mound = mound < 0 ? 0 : mound > 1 ? 1 : mound;
       if (mound >= 1 - 1e-6) continue;
+      const r = Math.hypot(dx, dz);
       let f = 1;
       if (!skin) {
         const rs = this.sample(this.radius);
         const t0 = this.sample(this.thickness);
-        const r = Math.hypot(dx, dz);
         f = 1 - (rs - r) / (t0 > 1 ? t0 : 1);
         f = f < 0 ? 0 : f > 1 ? 1 : f;
         // nothing outside the trunk skin moves (the arm beyond the cut)
@@ -142,6 +144,8 @@ export class Habitus {
         out = out < 0 ? 0 : out > 1 ? 1 : out;
         f *= 1 - out * out * out * (out * (6 * out - 15) + 10);
       }
+      const near = r / this.data.axisMm;
+      if (near < 1) f *= near * near * near * (near * (6 * near - 15) + 10);
       f *= 1 - mound;
       if (f <= 0) continue;
       let nx = this.sample(this.normal, 3, 0);

@@ -116,6 +116,9 @@ const catmullRom = (t: number, out: number[]) => {
 /** x for small x, levelling off at `top` (smooth and increasing). */
 const levelOff = (x: number, top: number) => x / Math.cbrt(1 + (x / top) ** 3);
 
+/** weights below this move nothing (NOTHING of build_breast.py) */
+const NOTHING = 1e-7;
+
 /** One breast: chart, base surface and the state maps. */
 export class BreastSide {
   readonly data: BreastSideData;
@@ -404,14 +407,14 @@ export class BreastSide {
       const u = rref * Math.atan2(dx, dz);
       if (u <= first || u >= last) continue;
       const taper = this.taper(u);
-      const amp = taper > 1e-4 ? taper : 0;
+      const amp = taper > NOTHING ? taper : 0;
       const v = y - y0;
       const r = Math.hypot(dx, dz);
       const depth = r - this.baseAt(u, v);
       if (depth <= 0) continue;
       const hinge = this.curve(hingeCurve, u);
       const gate = this.gate(u, v, hinge);
-      if (gate <= 1e-4) continue;
+      if (gate <= NOTHING) continue;
       const fade = smootherstep(this.thicknessAt(u, v) / this.p.growth.fadeMm);
       const top = this.curve(topCurve, u) - hinge;
       // the descent of every state continues the previous one; tilt and growth are applied on top of it

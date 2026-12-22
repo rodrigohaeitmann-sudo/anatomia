@@ -4,7 +4,7 @@
  * along the border), so the result has no cracks or T-junctions.
  *
  * Used on the trunk skin before the breast states are computed: ptosis and hypertrophy stretch the upper pole up to
- * tenfold, which shows as long facets. refineEdges halves the edges a state stretches beyond a limit, placing the
+ * tenfold, which shows as long facets. refineStretched halves the edges a state stretches beyond a limit, placing the
  * midpoints on the curved surface of the vertex normals, so the refined skin is smooth at rest and samples the
  * deformation finely (docs/plano-pele-habito-vasos.md, phase F).
  */
@@ -129,4 +129,71 @@ export function refineEdges(geometry: THREE.BufferGeometry, split: (a: number, b
   const added = refinePass(geometry, split, smooth);
   if (added) refreshBounds(geometry);
   return added;
+}
+
+/** Skin edges any breast state stretches beyond `edgeMm` (deformed) are halved, adding at most `budget` vertices. */
+export const SKIN_REFINEMENT = { desktop: { edgeMm: 5, budget: 100000 }, phone: { edgeMm: 8, budget: 36000 } };
+/** limits of the passes, in edges: the longest first, so a mesh that spends its budget keeps no edge far longer than the others */
+const PASSES = [8, 4, 2, 1, 1, 1];
+
+type Points = Float32Array<ArrayBuffer>;
+export type Stretched = { rest: Points; frames: Float32Array[]; added: number };
+
+/**
+ * Halves the edges of a mesh that any of its states stretches beyond `edge` (same unit as the positions), the longest
+ * first, while the budget of vertices lasts. `positions()` gives the rest positions of the geometry as it is now,
+ * `displace` the displacements of new points in every state, `keep` the edges that are never halved (shared borders).
+ */
+export function refineStretched(
+  geometry: THREE.BufferGeometry,
+  frames: Float32Array[],
+  options: { edge: number; budget: number; positions: () => Points; displace: (points: Float32Array) => Float32Array[] | null; keep?: (a: number, b: number) => boolean },
+): Stretched {
+  const { edge, budget, positions, displace, keep } = options;
+  let rest = positions();
+  let added = 0;
+  for (const factor of PASSES) {
+    const index = geometry.index;
+    if (!index || added >= budget) break;
+    const p = rest;
+    const now = frames;
+    /** squared length of an edge in the state that stretches it most */
+    const longest = (a: number, b: number) => {
+      if (keep?.(a, b)) return 0;
+      let most = 0;
+      for (const frame of now) {
+        const dx = p[a * 3] + frame[a * 3] - p[b * 3] - frame[b * 3];
+        const dy = p[a * 3 + 1] + frame[a * 3 + 1] - p[b * 3 + 1] - frame[b * 3 + 1];
+        const dz = p[a * 3 + 2] + frame[a * 3 + 2] - p[b * 3 + 2] - frame[b * 3 + 2];
+        most = Math.max(most, dx * dx + dy * dy + dz * dz);
+      }
+      return most;
+    };
+    let limit = (edge * factor) ** 2;
+    const over: number[] = [];
+    const old = index.array;
+    for (let f = 0; f < old.length; f += 3) {
+      for (let k = 0; k < 3; k++) {
+        const a = old[f + k], b = old[f + ((k + 1) % 3)];
+        if (a > b) continue; // the other triangle of the edge has it the other way round
+        const length = longest(a, b);
+        if (length > limit) over.push(length);
+      }
+    }
+    if (!over.length) continue;
+    if (over.length > budget - added) limit = over.sort((a, b) => b - a)[budget - added];
+    const before = rest.length / 3;
+    const more = refineEdges(geometry, (a, b) => longest(a, b) > limit);
+    if (!more) continue;
+    added += more;
+    rest = positions();
+    const fresh = displace(rest.subarray(before * 3));
+    frames = now.map((frame, k) => {
+      const grown = new Float32Array(rest.length);
+      grown.set(frame);
+      if (fresh) grown.set(fresh[k], before * 3);
+      return grown;
+    });
+  }
+  return { rest, frames, added };
 }

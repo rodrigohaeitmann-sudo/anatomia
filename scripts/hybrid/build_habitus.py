@@ -16,7 +16,7 @@ midline, height y), like the breast chart:
   * the arms keep their shape: the offsets vanish at the line where the skin of the arm begins (SEAM_FADE_MM).
 A point p moves by offset(theta, y) * f * (1 - M) along the normal, where f = clamp(1 - (R_s - r) / t0, 0, 1) is its
 depth fraction in the subcutaneous layer (deep fascia 0, a cutaneous nerve halfway through the fat 1/2; the skin itself
-always 1, folds and the navel included) and M the mound of either breast at rest (taper times the mound thickness,
+always 1, folds and the navel included; both fade out at the axis of the chart, over AXIS_MM) and M the mound of either breast at rest (taper times the mound thickness,
 smoothed over MASK_SIGMA_MM on the chart): inside the mounds the breast map rules.
 
 Outputs:
@@ -55,6 +55,7 @@ T0_NOMINAL_MM = 25.0  # abdominal subcutaneous fat at the umbilicus, CT of 545 w
 T0_MAX_MM = 80.0  # thicker than this, there is no wall under the skin in the model
 SMOOTH_MM = 25.0
 NORMAL_SIGMA_MM = 20.0
+SIDEWAYS_MAX = 0.35  # the offsets lean sideways from the radius by this much at most (tangent): the two sides of the natal cleft and of the groin would cross
 CONTACT_GAP_MM = 1.0
 ARM_GAP_MM = 2.0
 SEAM_FADE_MM = (4.0, 40.0)  # distance from the line of the arms over which the offsets come in
@@ -62,6 +63,7 @@ UNIT = 0.05  # mm per step of the shipped values
 MOUND = {"fromMm": 2.0, "toMm": 10.0}  # rest mound thickness over which the breast takes over from the habitus
 MASK_SIGMA_MM = 15.0  # the hand-over from the breast map to the habitus is spread over a few cm (no step at the border)
 OUTSIDE_MM = (5.0, 15.0)  # points this far outside the trunk skin (the arm beyond the cut) fade out of the habitus
+AXIS_MM = 60.0  # the offsets come in over this distance from the trunk axis, where theta has no direction (the skin crosses it at the perineum)
 
 
 ARM_SKINS = bb.names(lambda m: m["structure"] == "arm-skin" and "axilla" not in m["name"])
@@ -201,7 +203,7 @@ class Habitus:
         t0 = g.sample(self.t0, q[:, 0], q[:, 1])
         # depth fraction in the subcutaneous layer; nothing outside the trunk skin moves (the arm beyond the cut)
         depth = np.ones(len(pts)) if skin else np.clip(1 - (rs - q[:, 2]) / np.maximum(t0, 1.0), 0, 1) * (1 - smootherstep((q[:, 2] - rs - OUTSIDE_MM[0]) / (OUTSIDE_MM[1] - OUTSIDE_MM[0])))
-        f = depth * (1 - np.clip(g.sample(self.mask, q[:, 0], q[:, 1]), 0, 1))
+        f = depth * smootherstep(q[:, 2] / AXIS_MM) * (1 - np.clip(g.sample(self.mask, q[:, 0], q[:, 1]), 0, 1))
         n = np.stack([g.sample(self.normal[..., c], q[:, 0], q[:, 1]) for c in range(3)], 1)
         n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
         out = []
@@ -263,6 +265,10 @@ def build() -> tuple[Habitus, dict]:
     normal = np.cross(d_y, d_theta)
     normal /= np.linalg.norm(normal, axis=-1, keepdims=True)
     normal *= np.sign(np.einsum("...k,...k->...", normal, e_r))[..., None]
+    radial, sideways = np.einsum("...k,...k->...", normal, e_r), np.einsum("...k,...k->...", normal, e_t)
+    held = radial * SIDEWAYS_MAX * np.tanh(sideways / np.maximum(radial, 1e-6) / SIDEWAYS_MAX)
+    normal += (smooth(held, SMOOTH_MM) - sideways)[..., None] * e_t
+    normal /= np.linalg.norm(normal, axis=-1, keepdims=True)
     # no offsets at the line of the arms nor where the trunk has no skin: the arm with its vessels and nerves does not
     # move, and the arm poses keep their own
     here = np.stack([g.xc + rs * np.sin(np.radians(g.thetas))[:, None], np.broadcast_to(g.ys[None, :], rs.shape), g.zc + rs * np.cos(np.radians(g.thetas))[:, None]], -1)
@@ -382,7 +388,7 @@ def main() -> None:
         "unit": UNIT,
         "bin": "models/hybrid/habitus.bin", "byteLength": offset,
         "radiusOffset": radius_offset, "thicknessOffset": thickness_offset, "normalOffset": normal_offset, "maskOffset": mask_offset,
-        "mound": MOUND, "maskSigmaMm": MASK_SIGMA_MM, "outsideMm": list(OUTSIDE_MM),
+        "mound": MOUND, "maskSigmaMm": MASK_SIGMA_MM, "outsideMm": list(OUTSIDE_MM), "axisMm": AXIS_MM,
         "states": states,
         "report": report,
     }

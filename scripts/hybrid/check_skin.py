@@ -3,8 +3,9 @@
 
 1. Creases of the breast map: smooth rest skin lines (cubic sample of the chart's skin radius, smoothed over 2 mm), at
    several heights above the nipple and along several meridians, are carried to every state (breast map and body
-   habitus); the turning angle concentrated within 0.25 mm, minus the rest line's own, shows slope jumps of the map.
-   Limit: CREASE_MAX_DEG.
+   habitus), and their turning angle, minus the rest line's own, is measured at two steps. What is left when the step
+   goes to zero is a slope jump of the map (limit JUMP_MAX_DEG); what shrinks with the step is a tight curve, as the
+   crease under the end of a hanging pouch (limit TIGHT_MAX_DEG within TIGHT_MM).
 2. Skin moved outside the breasts: vertices lower than LOW_Y_MM that any state moves more than 0.5 mm. Limit: none.
 3. Facets: edge length and stretch of the shipped skin over the breast in every state, desktop and phone (report;
    the app refines the skin, checked by check_skin_app.mjs).
@@ -36,7 +37,9 @@ MM = bb.MM
 OUT = bb.ROOT / "assets/build/checks/skin.json"
 CREASE_LINES_MM = (-20.0, 30.0, 70.0, 110.0, 130.0)
 CREASE_COLUMNS_MM = (60.0, 90.0, 120.0, 150.0, 180.0)
-CREASE_MAX_DEG = 8.0
+TIGHT_MM, STEP_MM = 0.25, 0.05  # rest arc of the tight curves, and the step of the lines
+TIGHT_MAX_DEG = 10.0
+JUMP_MAX_DEG = 1.5
 FOLD_BAND_MM = 12.0  # the fold itself creases (the pouch hangs over it): not measured within this distance
 LOW_Y_MM = -200.0
 BORDER_RATIO_MAX = 1.05
@@ -76,21 +79,28 @@ def creases(breasts: dict) -> dict:
         ch = breast.ch
         # the skin at a scale of a few mm: the chart's skin radius is binned (highest sample per 2 mm cell)
         skin = gaussian_filter(breast.RS, 1.0)
-        lines = [(f"v{v:+.0f}", np.arange(0.0, 230.0, 0.25), None, v) for v in CREASE_LINES_MM]
-        lines += [(f"u{u:.0f}", None, np.arange(-200.0, 170.0, 0.25), u) for u in CREASE_COLUMNS_MM]
+        lines = [(f"v{v:+.0f}", np.arange(0.0, 230.0, STEP_MM), None, v) for v in CREASE_LINES_MM]
+        lines += [(f"u{u:.0f}", None, np.arange(-200.0, 170.0, STEP_MM), u) for u in CREASE_COLUMNS_MM]
+        coarse = round(TIGHT_MM / STEP_MM)
         for name, us, vs, fixed in lines:
             u = us if us is not None else np.full_like(vs, fixed)
             v = vs if vs is not None else np.full_like(us, fixed)
             rs = map_coordinates(skin, [(u - bb.U_RANGE[0]) / bb.CELL, (v - bb.V_RANGE[0]) / bb.CELL], order=3, mode="nearest")
             rest = ch.to_model(np.stack([u, v, rs], 1))
-            base = turning(rest)
             along = u if us is not None else v
             # the inframammary fold is a real crease where the pouch hangs over it: left out of the measure
-            fold = np.abs(v - breast.curve("fold", u))[1:-1] < FOLD_BAND_MM
+            fold = np.abs(v - breast.curve("fold", u)) < FOLD_BAND_MM
+
+            def excess(moved: np.ndarray, every: int) -> tuple[float, float]:
+                """Largest turning in excess of the rest line's, with points `every` steps apart, and where."""
+                turn = np.where(fold[::every][1:-1], 0.0, turning(moved[::every]) - turning(rest[::every]))
+                i = int(np.argmax(turn))
+                return float(turn[i]), float(along[::every][i + 1])
+
             for sid, moved in zip(STATE_IDS, carried(breasts, rest)):
-                excess = np.where(fold, 0.0, turning(moved) - base)
-                i = int(np.argmax(excess))
-                out[f"{side} {name} {sid}"] = {"maxDeg": round(float(excess.max()), 2), "p995Deg": round(float(np.percentile(excess, 99.5)), 2), "at": round(float(along[i + 1]), 2)}
+                tight, at = excess(moved, coarse)
+                fine = excess(moved, 1)[0]
+                out[f"{side} {name} {sid}"] = {"tightDeg": round(tight, 2), "at": round(at, 2), "jumpDeg": round(max(2 * fine - excess(moved, 2)[0], 0.0), 2)}
     return out
 
 
@@ -180,11 +190,14 @@ def main() -> None:
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(report, indent=1, ensure_ascii=False) + "\n")
     failures = []
-    worst = max(report["creases"].items(), key=lambda item: item[1]["maxDeg"])
-    print(f"vincos do mapa: pior {worst[1]['maxDeg']:.1f}° em {worst[0]} (em {worst[1]['at']} mm); limite {CREASE_MAX_DEG}°")
+    tight = max(report["creases"].items(), key=lambda item: item[1]["tightDeg"])
+    jump = max(report["creases"].items(), key=lambda item: item[1]["jumpDeg"])
+    print(f"degraus do mapa: pior {jump[1]['jumpDeg']:.1f}° em {jump[0]} (limite {JUMP_MAX_DEG}°); curva mais fechada {tight[1]['tightDeg']:.1f}° em {TIGHT_MM} mm, em {tight[0]} (em {tight[1]['at']} mm; limite {TIGHT_MAX_DEG}°)")
     for key, value in report["creases"].items():
-        if value["maxDeg"] > CREASE_MAX_DEG:
-            failures.append(f"vinco de {value['maxDeg']:.1f}° em {key} (em {value['at']} mm)")
+        if value["jumpDeg"] > JUMP_MAX_DEG:
+            failures.append(f"degrau de {value['jumpDeg']:.1f}° em {key}")
+        if value["tightDeg"] > TIGHT_MAX_DEG:
+            failures.append(f"curva fechada demais, {value['tightDeg']:.1f}° em {TIGHT_MM} mm, em {key} (em {value['at']} mm)")
     for sid, value in report["lowMovers"].items():
         print(f"pele abaixo de y = {LOW_Y_MM:.0f} mm movida pela mama em {sid}: {value['moved']} vértices (máx {value['maxMm']} mm)")
         if value["moved"]:
