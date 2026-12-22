@@ -657,7 +657,7 @@ LD = {
     "triangles": 7000,
     # the island: a spindle across the back in the bra line, this far below the tip of the scapula, its lateral end
     # this far past the anterior border of the muscle; it is the defect at its true size on the skin
-    "paddleBelowScapula": 35.0, "paddlePastBorder": -10.0, "paddleAngle": 0.0,
+    "paddleBelowScapula": 50.0, "paddlePastBorder": -10.0, "paddleAngle": 0.0,
     "tipUndermined": 1 / 3,  # the share of each end of the island lifted off the muscle so that it can be turned
     "flapMargin": 18.0, "pivotKeep": 95.0,  # the muscle taken: what the placement brings into the pocket, or near the pivot
     "curl": {"alpha": 150.0, "rho": 22.0, "beyondHilum": 28.0},

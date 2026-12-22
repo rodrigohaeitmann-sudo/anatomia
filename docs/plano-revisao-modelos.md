@@ -1,18 +1,18 @@
 # Revisão dos modelos: pele, anatomia e marcos
 
-**Situação:** revisão de dezembro de 2026 sobre o `main`, depois do [PR 17](https://github.com/rodrigohaeitmann-sudo/anatomia/pull/17). É um diagnóstico e um plano: nada daqui foi aplicado ao modelo.
+**Situação:** as seções 1 a 10 são o diagnóstico e o plano de dezembro de 2026, feitos sobre o `main` depois do [PR 17](https://github.com/rodrigohaeitmann-sudo/anatomia/pull/17). As medidas delas são as do modelo antigo. O que já foi aplicado, com o antes e o depois, está na [seção 11](#11-o-que-já-foi-aplicado).
 
-**Para refazer as medidas:**
+**Para refazer as medidas** (o script `review_model.py`, da revisão, virou a conferência de marcos):
 
 ```bash
 node scripts/hybrid/decode_model.mjs
 ```
 
 ```bash
-python3 scripts/hybrid/review_model.py
+npm run check:landmarks
 ```
 
-O script imprime a tabela de achados e grava `assets/build/checks/review-model.json`.
+A tabela sai na tela e em `assets/build/checks/landmarks.json`.
 
 ## Resumo
 
@@ -54,7 +54,7 @@ O script imprime a tabela de achados e grava `assets/build/checks/review-model.j
 **Métodos:**
 
 1. **Suítes do repositório.** As cinco suítes de conferência (seção 3).
-2. **Medições novas** (`scripts/hybrid/review_model.py`):
+2. **Medições novas** (`review_model.py`, hoje `scripts/hybrid/check_landmarks.py`):
    - os marcos contra a anatomia de superfície;
    - as relações de nervos e vasos com o osso;
    - as fixações musculares;
@@ -170,7 +170,7 @@ As medidas são feitas no lado operado. "Acima" e "abaixo" valem com o tronco em
 
 ## 8. Plano de melhoria
 
-Esforço: P (dias), M (1–2 semanas), G (3 semanas ou mais). Cada fase termina com `review_model.py` e capturas de antes e depois.
+Esforço: P (dias), M (1–2 semanas), G (3 semanas ou mais). Cada fase termina com a conferência de marcos e capturas de antes e depois.
 
 ### Fase 1 — Pele profissional (prioridade)
 
@@ -199,7 +199,7 @@ Esforço: P (dias), M (1–2 semanas), G (3 semanas ou mais). Cada fase termina 
 
 | Tarefa | Solução | Aceite | Esforço |
 |---|---|---|---|
-| 3.1 Conferência de marcos | Transformar `review_model.py` em `npm run check:landmarks`, com tolerâncias por linha e saída de erro | Roda no CI e falha fora da tolerância | P |
+| 3.1 Conferência de marcos | Transformar o script da revisão em `npm run check:landmarks`, com tolerâncias por linha e saída de erro | Roda no CI e falha fora da tolerância | P |
 | 3.2 Penetrações por estrutura | Incluir a pele do braço (depois de 1.1) e travar "Estruturas que atravessam a pele" | Zero fora do mamilo | P |
 | 3.3 Ficha do marco | Em cada um dos 71 marcos: referência bibliográfica, nível vertebral, palpabilidade e profundidade medida | Ficha completa nos 71 | M |
 | 3.4 Terminologia | Nome da Terminologia Anatômica 2 (latim, português, inglês), ao lado do identificador da FMA que a ficha já mostra, com fonte e licença por estrutura | 100% das estruturas | M |
@@ -220,7 +220,7 @@ Esforço: P (dias), M (1–2 semanas), G (3 semanas ou mais). Cada fase termina 
 ### Fase 5 — Conteúdo e governança
 
 - **Revisão por especialista:** usar o fluxo exportável que já existe, por pack, com o estado de cada achado.
-- **Versionamento:** registro de mudanças dos modelos, com a saída de `review_model.py` antes e depois de cada versão.
+- **Versionamento:** registro de mudanças dos modelos, com a saída da conferência de marcos antes e depois de cada versão.
 - **Licenças:** BodyParts3D, HRA (CC BY 4.0) e Z-Anatomy (CC BY-SA 4.0, que exige compartilhar derivados com a mesma licença), atribuídas na ficha e numa página "Fontes". Confirmar a licença vigente do BodyParts3D.
 
 ## 9. Prioridade
@@ -255,3 +255,68 @@ Esforço: P (dias), M (1–2 semanas), G (3 semanas ou mais). Cada fase termina 
 - CCF 3D Reference Object Library (Human Reference Atlas): https://hubmapconsortium.github.io/ccf/pages/ccf-3d-reference-library.html
 - Visualização 3D no ensino de anatomia, metanálise de estudos randomizados: https://link.springer.com/article/10.1186/s12909-024-05403-4
 - Espalhamento sob a pele em three.js: https://threejs.org/docs/pages/module-SubsurfaceScatteringShader.html.md
+
+## 11. O que já foi aplicado
+
+### 11.1 Andamento
+
+| Tarefa | Estado | Observação |
+|---|---|---|
+| 1.1 Fechar braço, pescoço e quadril | feito | Pele dos dois braços com as mãos, até a base do pescoço e a raiz das coxas |
+| 1.2 e 1.3 Textura e material da pele; 1.6 aréola | a fazer | |
+| 1.4 Luz e rótulos | feito | A luz acompanha a câmera, com sombra suave; o rótulo some quando a âncora fica atrás do corpo |
+| 1.5 Transparência | feito | Por ordem fixa das camadas mais a face mais próxima, em vez de transparência independente da ordem |
+| 2.1 Corpo feminino sob a pele feminina | feito, via A | Base masculina deformada para o corpo da doadora |
+| 2.2 Registro por marcos; 2.3 linha mediana; 2.5 correções locais; 2.6 completar o corpo | feito | |
+| 2.4 Mama de referência | a fazer | |
+| 2.7 Nervos que deslizam | em teste | `pose_tubes.py`, ainda fora do modelo; os nervos continuam esticando nas poses |
+| 3.1 Conferência de marcos; 3.2 penetrações | feito | 73 medidas; `npm run check` roda tudo, também no CI |
+| 3.3 Ficha do marco; 3.4 terminologia | a fazer | |
+| Fases 4 e 5 | a fazer | |
+
+### 11.2 Antes e depois
+
+| Medida | Antes | Agora |
+|---|---|---|
+| Aberturas da pele | 4 | nenhuma |
+| Estruturas que atravessam a pele, fora dos mamilos | osso do quadril (23 mm), grande dorsal (6 mm) e 21 estruturas além das aberturas | nenhuma |
+| Desvio da linha mediana | 14 mm | 3 mm |
+| Espinha ilíaca posterossuperior | 15 mm fora da pele | 21 mm abaixo dela |
+| Espinha ilíaca anterossuperior | 43 mm abaixo da pele | 26 mm |
+| Borda medial da escápula | 45 mm | 27 mm |
+| Ângulo inferior da escápula | 47 mm | 26 mm |
+| Marcos palpáveis do braço sem pele por cima | 3 de 31 | nenhum |
+| Torácica interna à borda do esterno | 0,3 cm | 1,3 cm |
+| Nervo axilar ao colo cirúrgico do úmero | 19 mm | 4 mm |
+| Nervo torácico longo | 3,2 cm à frente da linha axilar média | 0,7 cm atrás dela |
+| Músculos sobre as áreas de fixação (até 10 mm) | 51 de 55 | 53 de 53 |
+| Topo da mama na linha hemiclavicular | 3,9 cm acima da 4ª costela | 2º espaço intercostal |
+| Sulco inframamário; mamilo | 7ª costela; 5º espaço, a 11,0 cm da linha do esterno | iguais: é a mama real da doadora |
+
+As fixações passaram de 55 para 53 porque duas áreas da origem do peitoral maior eram da metade oposta do esterno.
+
+### 11.3 O que mudou em relação ao plano
+
+- **Decisões da seção 10.** Sem resposta, segui o que não tem custo nem fecha portas: via A em 2.1; manter a mama da doadora e acrescentar a didática em 2.4; escopo de tronco com os dois braços, base do pescoço e raiz das coxas.
+- **Braço (1.1).** A pele do braço não foi trazida para a posição do BodyParts3D. Foi o contrário: ossos, músculos, vasos e nervos do braço foram para o braço da doadora, que fica uns 20° afastado do tronco. Assim a pele real não é deformada em repouso.
+- **Axila.** No exame o braço encosta no tórax e a pele da axila não existe. As duas faces foram modeladas e só aparecem com o braço levantado.
+- **Linha mediana (A3).** A causa era uma rotação de 2,65° no registro entre as fontes, não um desvio do esterno.
+- **Peitoral maior (A6).** Parte do desvio vinha de comparar o músculo com a metade oposta do esterno; o resto era a origem dentro do osso, corrigida.
+- **Mama ptótica.** A bolsa pendente tinha uma quina no polo inferior; agora é redonda, com o mesmo volume.
+- **Mamoplastia.**
+  - Os ramos da marcação vertical passavam a 1,5 mm do sulco na ptose I; agora ficam a pelo menos 2 cm.
+  - A pele dos passos foi refinada onde não acompanhava a superfície. A face inferior da mama aparecia serrilhada nas técnicas verticais.
+  - No resultado, retalhos e pedículos atravessavam a pele em até 28% dos pontos, por até 53 mm. Agora são no máximo 0,7% dos pontos (o retalho lateral do T invertido em G3, onde a pele é franzida no sulco), por cerca de 3 mm.
+  - A aréola nova saía oval em G3 e G4 (33 × 51 mm). Agora é um círculo de 42 mm em todas as técnicas.
+- **Grande dorsal.** O fuso desceu de 3,5 para 5 cm abaixo da ponta da escápula, para a ilha não encostar na linha onde começa a pele do braço.
+
+### 11.4 Referências acrescentadas
+
+- Epigástrica inferior a 4–8 cm da linha mediana (100 tomografias): https://pmc.ncbi.nlm.nih.gov/articles/PMC1356210
+- Nervo axilar abaixo do acrômio: https://pmc.ncbi.nlm.nih.gov/articles/PMC2840821/ e https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4544516/
+- Nervo musculocutâneo e coracoide (Flatow et al., 1989): https://scholars.mssm.edu/en/publications/an-anatomic-study-of-the-musculocutaneous-nerve-and-its-relations-2/
+- Nervo torácico longo: https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3642740/ (só o resumo foi lido)
+- Espinha ilíaca posterossuperior e crista ilíaca (McGaugh et al., 2007): https://researchexperts.utmb.edu/en/publications/comparing-the-anatomical-consistency-of-the-posterior-superior-il/
+- Nível da crista ilíaca (Chakraverty et al., 2007): https://pmc.ncbi.nlm.nih.gov/articles/PMC2100271
+- Hilo do grande dorsal (StatPearls): https://www.ncbi.nlm.nih.gov/books/NBK448120/
+- Sulco inframamário em ressonância de 120 mulheres: https://gs.amegroups.org/article/view/116761/html

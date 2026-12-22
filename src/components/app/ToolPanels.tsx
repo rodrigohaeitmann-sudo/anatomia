@@ -113,7 +113,7 @@ export function ArmPanel({ ctl, factCount = 2 }: { ctl: ViewerController; factCo
           );
         })}
       </div>
-      <div className="text-[13px] text-muted">{active ? active.label : "Braço pendente ao lado do corpo, como no modelo original"}</div>
+      <div className="text-[13px] text-muted">{active ? active.label : "Braço ao lado do corpo, um pouco afastado, como no exame de origem"}</div>
       {active && (
         <ul className="flex flex-col gap-2">
           {facts(active.description, factCount).map((fact) => (
@@ -135,7 +135,7 @@ export function ArmPanel({ ctl, factCount = 2 }: { ctl: ViewerController; factCo
           ))}
         </p>
       )}
-      {active && <p className="text-[12px] leading-snug text-faint">Músculos, vasos e nervos são deformados pela posição; a pele do tronco não acompanha e fica oculta.</p>}
+      {active && <p className="text-[12px] leading-snug text-faint">Pele, músculos, vasos e nervos acompanham a posição. É um modelo geométrico: vasos e nervos aparecem mais esticados do que ficariam, porque no corpo eles deslizam.</p>}
     </div>
   );
 }

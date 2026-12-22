@@ -209,8 +209,12 @@ export function AboutContent() {
         <Lbl className="mb-1.5">Modelo</Lbl>
         <p>
           Modelo híbrido feminino com {(hybridTorsoModel.totalTriangles / 1e6).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} milhões de triângulos: pele e mamas do Visible Human Female (HRA/NIH); esqueleto, músculos, vasos e nervos do BodyParts3D 4.3 (DBCLS); grande dorsal do
-          BodyParts3D 3.0; linfonodos e fáscias do Z-Anatomy. As malhas vêm de exames e atlas publicados. A exceção, marcada como esquemática, são os ramos vasculares e nervosos que entram na mama, o septo de Würinger e seus ligamentos, traçados pela
-          literatura sobre marcos das malhas reais.
+          BodyParts3D 3.0; linfonodos, fáscias, músculos do pescoço e do abdome e alguns nervos do Z-Anatomy. As malhas vêm de exames e atlas publicados. A exceção, marcada como esquemática, são os ramos vasculares e nervosos que entram na mama, o septo
+          de Würinger e seus ligamentos, traçados pela literatura sobre marcos das malhas reais.
+        </p>
+        <p className="mt-2">
+          Esqueleto e músculos são de um homem na fonte. Aqui eles foram deformados, todos juntos, para o corpo da doadora da pele, e algumas relações foram corrigidas segundo a literatura. O lado oposto ao operado é a imagem espelhada dele, com menos detalhe.
+          A pele da axila é modelada, porque no exame o braço encosta no tórax.
         </p>
       </section>
       <section>

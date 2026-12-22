@@ -29,3 +29,38 @@ jobs:
 
       - name: Build static site
         run: npm run build
+
+  # the shipped model and everything generated from it, read back as the app reads them (scripts/check.mjs)
+  model:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: scripts/hybrid/requirements.txt
+
+      - name: Install dependencies
+        run: |
+          npm install --no-audit --no-fund
+          pip install -r scripts/hybrid/requirements.txt
+
+      - name: Check the model
+        run: npm run check -- mama habito marcos pele passos poses retalhos
+
+      - name: Keep the reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: model-checks
+          path: assets/build/checks
+          if-no-files-found: ignore

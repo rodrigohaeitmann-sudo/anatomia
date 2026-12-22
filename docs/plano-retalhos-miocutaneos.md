@@ -349,6 +349,15 @@ Os triângulos invertidos que sobram ficam nas pontas dos fechamentos e, no dors
 - **TRAM: o reto gira junto.** Antes, o reto ficava no leito nos quadros intermediários e aparecia dobrado só no último. Agora a parte presa ao retalho gira com ele e a dobra com meia torção se forma aos poucos; as peles passam por cima.
 - **TRAM: cada passo isola o que mostra.** Bainha e elevação do músculo mostram só a zona I, o reto, a bainha e os vasos, sem as outras zonas nem a pelve. No túnel, o retalho fica translúcido para o reto e os vasos aparecerem dentro dele.
 
+### 7.2 Depois que o corpo passou a acompanhar a pele (dezembro de 2026)
+
+O modelo foi refeito: ossos, músculos, vasos e nervos tomaram a forma do corpo da doadora da pele ([plano de revisão dos modelos](plano-revisao-modelos.md), fase 2). As três sequências foram reconstruídas sobre ele, e o que segue substitui o que está acima:
+
+- **Parede abdominal.** Retos, oblíquos, bainha e vasos epigástricos agora fazem parte do tronco livre, já na posição certa. O campo que os trazia para a frente (`CONFORM`) e o script `build_flap_sources.py` deixaram de existir.
+- **Grande dorsal na região lombar.** O músculo não atravessa mais a pele; o recolhimento nos passos caiu de 20,7 mm para 0,3 mm.
+- **Altura do fuso.** Passou de 3,5 para 5 cm abaixo da ponta da escápula. Mais alto, a ponta lateral da ilha encostava na linha onde começa a pele do braço, que agora existe. O fuso chega à mama inclinado 79° e gira 65° sobre o músculo na inserção.
+- **Medidas da conferência** (`npm run check:flaps`): pedículo sem estiramento (×1,0); borda da ilha à borda do defeito, p95 de 1,6 mm no grande dorsal e 1,1 mm no TRAM; pele invertida de até 0,60% (dorso).
+
 ## 8. Referências
 
 - Hartrampf CR, Scheflan M, Black PW. Breast reconstruction with a transverse abdominal island flap. *Plast Reconstr Surg* 1982;69:216–225.

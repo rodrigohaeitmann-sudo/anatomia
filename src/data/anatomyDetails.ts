@@ -316,7 +316,8 @@ export const anatomyDetails: Record<string, AnatomyDetail> = {
   },
   "long-thoracic-nerve": {
     summary: "Nervo motor do serrátil anterior (nervo de Bell).",
-    course: "Raízes C5–C7; desce posterior ao plexo braquial e percorre a face superficial do serrátil anterior, na linha axilar média, aderido à fáscia.",
+    course: "Raízes C5–C7; desce posterior ao plexo braquial e percorre a face superficial do serrátil anterior, na linha axilar média ou logo atrás dela, aderido à fáscia.",
+    landmarks: ["Fica atrás da artéria torácica lateral e à frente do pedículo toracodorsal", "No modelo o trajeto foi corrigido: na fonte ele corria 2,5 a 4,5 cm à frente da linha axilar média"],
     innervation: "Serrátil anterior.",
     surgical: ["Lesão causa escápula alada", "Na axila, fica medial e profundo; identificá-lo junto à parede torácica antes de dissecar o tecido linfonodal"],
   },
@@ -344,7 +345,9 @@ export const anatomyDetails: Record<string, AnatomyDetail> = {
   },
   "arm-nerves": {
     summary: "Ramos terminais do plexo braquial para o membro superior: axilar, radial, mediano, ulnar e musculocutâneo.",
-    landmarks: ["Axilar passa pelo espaço quadrangular com a circunflexa posterior do úmero"],
+    course: "Axilar: contorna o colo cirúrgico do úmero, por trás, e chega à face profunda do deltoide. Musculocutâneo: perfura o coracobraquial e segue entre o bíceps e o braquial. Mediano: desce medial ao bíceps, com os vasos braquiais. Ulnar: passa atrás do epicôndilo medial. Radial: corre no sulco posterior do úmero, sob o tríceps.",
+    landmarks: ["Axilar passa pelo espaço quadrangular com a circunflexa posterior do úmero, a cerca de 5 a 6 cm da borda do acrômio", "Musculocutâneo entra no coracobraquial 3 a 8 cm abaixo do processo coracoide"],
+    surgical: ["Afastamento do coracobraquial ou da cabeça curta do bíceps pode lesar o musculocutâneo", "Posição na mesa: abdução acima de 90° traciona o plexo; no cotovelo, o ulnar fica exposto à compressão e deve ser protegido"],
   },
   "contralateral-nerves": { summary: "Nervos do outro lado (plexo braquial, ramos para os músculos do ombro, nervos do braço e intercostais), para orientação e simetria. São a imagem espelhada dos do lado operado, com menos detalhe." },
   "axillary-lymph-nodes": {
@@ -428,7 +431,7 @@ export const anatomyDetails: Record<string, AnatomyDetail> = {
     summary: "Ligamento do sulco inframamário (Bayati e Seckel): faixa de tecido conjuntivo da parede torácica à derme profunda do sulco. Sua existência como ligamento verdadeiro é discutida.",
     origin: "Periósteo da 5ª costela medialmente; fáscia entre a 5ª e a 6ª costelas lateralmente.",
     insertion: "Derme profunda do sulco inframamário.",
-    landmarks: ["No modelo foi traçado sobre o sulco medido na pele, que aqui fica na altura da 6ª–7ª costela"],
+    landmarks: ["No modelo foi traçado sobre o sulco medido na pele, que nesta doadora fica na altura da 7ª costela"],
     surgical: ["Fixa o sulco: é o ponto que não desce na ptose", "Rompê-lo na dissecção inferior da loja pode produzir a deformidade em dupla bolha", "As incisões horizontais do T invertido ficam sobre ele"],
   },
   "fourth-intercostal-lateral-branch": {

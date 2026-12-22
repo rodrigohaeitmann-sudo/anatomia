@@ -91,6 +91,7 @@ DOME_BASE = 28.0  # the dome ends this far below the new nipple ...
 DOME_HALF = 40.0  # ... with this half-width at its base: both scaled on each breast for a dome DOME_ARC long (vertical)
 VERTICAL_HALF = 48.0  # widest half-width of the vertical pattern
 VERTICAL_STOP = 30.0  # the vertical pattern ends this far above the fold (skin length)
+LIMB_MARGIN = 20.0  # ... and its limbs come no closer to it: the fold climbs towards the sternum, and the medial limb is less wide
 # Where the blood of each pedicle comes in: the arteries of the schematic layer that it is built on (those the technique
 # does not cut, Planner.build). The pedicle is drawn from where they come through the chest wall to the areola (its
 # stalk, round their courses: SUPPLY_CORRIDOR each side,
@@ -173,6 +174,7 @@ def default_design(case: str) -> dict:
 
 
 MARK_LIFT = 0.5  # the pen line sits on the skin
+UNDER_SKIN = 0.6  # mm: the pieces of tissue stay this far under it
 MARK_RADIUS = 0.75
 COLORS = {"marking": "#2536a8", "reference": "#111827", "pedicle": "#3fae6b", "resection": "#e08a2e"}
 
@@ -231,7 +233,7 @@ class Front:
         return map_coordinates(field, [(uv[:, 0] - self.u0) / self.cell, (uv[:, 1] - self.v0) / self.cell], order=1, mode="nearest")
 
     def top(self, uv):  # just under the skin
-        return self.sample(self.front_filled, uv) - 0.6
+        return self.sample(self.front_filled, uv) - UNDER_SKIN
 
     def bottom_full(self, uv):
         return self.sample(self.deep, uv)
@@ -280,9 +282,38 @@ class Inverse:
         self.rest = rest
         self.moved = self.forward(rest)
         self.tree = cKDTree(self.moved)
+        self.skin = None
 
     def forward(self, q: np.ndarray) -> np.ndarray:
         return bb.deform(self.b, q, only=self.k)[self.k]
+
+    def within(self, standing: np.ndarray, st: Standing) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """What a frontal design leaves in the air (the columns are 2 mm wide and smoothed: at the outline of the breast and
+        on the underside of the hanging pouch they end up to 5 mm outside it), taken to the nearest point just under the
+        skin. Returns the standing points, which ones moved, and the rest place of those: the skin it knows, where the
+        map undone from the air gives a place far from the breast."""
+        ch = self.b.ch
+        if self.skin is None:
+            lo, hi = self.b.fold_range
+            us = np.arange(lo - 8, hi + 8.01, 1.0)
+            fold, top = np.interp(us, ch.us, self.b.fold), np.interp(us, ch.us, self.b.top) + 30.0
+            v = fold[:, None] + (top - fold)[:, None] * np.linspace(0, 1, 800)[None]
+            u = np.repeat(us[:, None], v.shape[1], 1)
+            rest = np.stack([u, v, st.skin_r(u, v)], -1)
+            place = ch.to_model(self.forward(rest.reshape(-1, 3))).reshape(rest.shape)
+            normal = np.cross(np.gradient(place, axis=0), np.gradient(place, axis=1))
+            normal /= np.maximum(np.linalg.norm(normal, axis=-1, keepdims=True), 1e-9)
+            deeper = ch.to_model(self.forward((rest - [0.0, 0.0, 1.0]).reshape(-1, 3))).reshape(rest.shape)
+            normal *= np.sign(((place - deeper) * normal).sum(-1, keepdims=True))
+            self.skin = rest.reshape(-1, 3), place.reshape(-1, 3), normal.reshape(-1, 3), cKDTree(place.reshape(-1, 3))
+        rest, place, normal, tree = self.skin
+        p = ch.to_model(standing)
+        near = tree.query(p)[1]
+        out = ((p - place[near]) * normal[near]).sum(1) > -0.3
+        known = rest[near[out]] - [0.0, 0.0, UNDER_SKIN]
+        kept = standing.copy()
+        kept[out] = self.forward(known)
+        return kept, out, known
 
     def newton(self, target: np.ndarray, q: np.ndarray, iterations: int) -> tuple[np.ndarray, np.ndarray]:
         h = 0.05
@@ -383,14 +414,30 @@ def vertical(st: Standing):
     k = (lo + hi) / 2
     dome = dome_of(k)
     half, s_base = DOME_HALF * k, DOME_BASE * k
+    across = np.linspace(-90.0, 90.0, 400)
+    fold = cKDTree(st.model(st.skin(np.c_[across, st.fold_s(across)])))
 
     def limb(sign: float) -> np.ndarray:
-        p0 = np.array([sign * half, s_base])
-        p1 = np.array([sign * VERTICAL_HALF * 1.2, s_base + 0.30 * (s_end - s_base)])
-        p2 = np.array([sign * VERTICAL_HALF * 0.9, s_base + 0.85 * (s_end - s_base)])
-        p3 = np.array([0.0, s_end])
-        u = np.linspace(0, 1, 80)[:, None]
-        return (1 - u) ** 3 * p0 + 3 * u * (1 - u) ** 2 * p1 + 3 * u**2 * (1 - u) * p2 + u**3 * p3
+        """The widest limb that keeps its distance from the fold."""
+
+        def curve(wide: float) -> np.ndarray:
+            p0 = np.array([sign * half, s_base])
+            p1 = np.array([sign * VERTICAL_HALF * 1.2 * wide, s_base + 0.30 * (s_end - s_base)])
+            p2 = np.array([sign * VERTICAL_HALF * 0.9 * wide, s_base + 0.85 * (s_end - s_base)])
+            p3 = np.array([0.0, s_end])
+            u = np.linspace(0, 1, 80)[:, None]
+            return (1 - u) ** 3 * p0 + 3 * u * (1 - u) ** 2 * p1 + 3 * u**2 * (1 - u) * p2 + u**3 * p3
+
+        def clear(wide: float) -> bool:
+            return fold.query(st.model(st.skin(curve(wide))))[0].min() >= LIMB_MARGIN
+
+        narrow, wide = 0.3, 1.0
+        if clear(wide):
+            return curve(wide)
+        for _ in range(12):
+            middle = (narrow + wide) / 2
+            narrow, wide = (middle, wide) if clear(middle) else (narrow, middle)
+        return curve(narrow)
 
     medial, lateral = limb(-1.0), limb(1.0)
     points = {"A": a, "T": dome[len(dome) // 2], "M": dome[0], "L": dome[-1], "F": np.array([0.0, s_end])}
@@ -497,7 +544,8 @@ class Piece:
                     offset += len(v)
             if group is self.parts:
                 self.core_vertices, core_faces = offset, sum(len(f) for f in faces)
-        self.standing = np.vstack(verts)
+        # `known`: the rest place of the vertices that were outside the breast (`outside`)
+        self.standing, self.outside, self.known = inverse.within(np.vstack(verts), front.st)
         self.faces = np.vstack(faces)
         ch = front.st.b.ch
         model = trimesh.Trimesh(ch.to_model(self.standing), self.faces, process=False)
@@ -514,7 +562,9 @@ class Piece:
     @property
     def rest(self) -> np.ndarray:
         if self._rest is None:
-            self._rest, residual = self.inverse(self.standing)
+            self._rest, residual = np.zeros_like(self.standing), np.zeros(len(self.standing))
+            self._rest[self.outside] = self.known
+            self._rest[~self.outside], residual[~self.outside] = self.inverse(self.standing[~self.outside])
             lost = residual > 0.2
             self.lost = int(lost.sum())
             self.residual = float(residual[~lost].max())

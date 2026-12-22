@@ -859,6 +859,17 @@ class SkinRig:
                 out[name] += spread
         return {name: p * MM for name, p in out.items()}
 
+    def give(self, deep: dict[str, np.ndarray], skin: np.ndarray) -> np.ndarray:
+        """The skin once `tuck` is done: in the depth of the crease of the axilla a nerve pressed between two sheets of skin
+        finds no room by itself, and the skin gives way over it by the millimetre or so that is missing."""
+        points, rest, room = [], [], []
+        for name, posed in deep.items():
+            corners, weights, at, depth, _ = self._probes(name)
+            points.append((posed[corners] * weights[..., None]).sum(1) / MM)
+            rest.append(at)
+            room.append(np.minimum(depth, 0.6))
+        return self.skin.lift(skin, np.vstack(points), np.vstack(rest), np.concatenate(room))
+
     def parts(self, skin: np.ndarray) -> dict[str, np.ndarray]:
         """Posed vertices of the meshes of the skin and of the closure of the armhole (model units)."""
         posed = {SKIN_PARTS[key]: q * MM for key, q in self.skin.split(skin).items()}
@@ -1244,6 +1255,7 @@ def pose_meshes(pose: dict, frames: list, weights: dict[str, np.ndarray]) -> tup
                 if most > 1:
                     tucked[BY_NAME[name]["sourceName"]] = max(tucked.get(BY_NAME[name]["sourceName"], 0.0), round(most, 1))
             under.update(after)
+        skin = rig.give({name: under[name] for name in soft}, skin)
         for name, posed in {**under, **rig.parts(skin)}.items():
             out.setdefault(name, []).append((posed - raw_mesh(variant, name)[0]) / MM)
     log = f"{pose['id']}: thoracic sliding {slid}, bone push-outs {pushed}; put back under the skin (mm): {dict(sorted(tucked.items(), key=lambda x: -x[1]))}"

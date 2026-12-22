@@ -153,7 +153,7 @@ MOBILE_KEEP = {
     "ligament": 0.35, "fascia": 0.35, "artery": 0.3, "vein": 0.3, "cartilage": 0.3, "bone": 0.2, "muscle": 0.17,
 }
 MOBILE_MAX_ERROR = (0.015, 2.0)
-MOBILE_LOOSE = {"intercostal-muscles": (0.015, 3.6)}  # thin sheets behind the others: 99% of the surface within 1.7 mm
+MOBILE_LOOSE = {"intercostal-muscles": (0.015, 3.6)}  # thin sheets behind the others: 99% of the surface within 2 mm
 MOBILE_CONTEXT_KEEP = 0.5  # on top of that, for what is only context: the mirrored side and the inside of the other breast
 # the skin has its own rule (reduce_skin): the breasts, their surroundings and the borders keep every triangle
 ARM_SKIN_KEEP, MOBILE_ARM_SKIN_KEEP, MOBILE_TRUNK_SKIN_KEEP = 0.6, 0.27, 0.45
