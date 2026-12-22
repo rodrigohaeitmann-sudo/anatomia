@@ -14,13 +14,16 @@ keep their relations.
      compression;
    * `pelvis`: one affine map of hip bones and sacrum (wider, deeper and tilted, the sex difference of the bony pelvis),
      solved for the depth of the spines, the crest, the sacrum and the pubis;
-   * `spine`: each vertebra follows the median furrow of the back at its height (depth of the spinous process);
+   * `spine`: each vertebra follows the median furrow of the back at its height (depth of the spinous process) and turns
+     with the curve of the column;
    * `shoulder`: glenohumeral centre, acromion, clavicle, spine, medial border and inferior angle of the scapula.
+   The controls of the landmarks (spinous processes, shoulder girdle) are then corrected by the depth that is still
+   missing in the fitted body (`settle`), because the interpolation is smoothed.
 2. Arm (`BodyFit.arm`): the donor lies with the arms some 20 degrees away from the trunk. The humerus and the forearm
    are carried from joint centre to joint centre (shoulder, elbow, wrist) by two affine maps blended at the elbow. The
    share of this map at every vertex is the weight of the humerus in the arm poses (build_poses.compute_weights), so
    the muscles and vessels that cross the axilla follow the same field as when the arm moves in the app.
-3. Bones that must not bend: the vertebrae take the closest similarity of the field; the pelvis takes the affine map.
+3. Bones that must not bend: the vertebrae take the pose they have in the column; the pelvis takes the affine map.
 Local corrections and the least depth under the skin come after it (body_local.py).
 
 `python3 scripts/hybrid/body_fit.py` solves the controls and writes scripts/hybrid/body-fit.json (committed, so the
@@ -33,7 +36,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from scipy.interpolate import RBFInterpolator, RegularGridInterpolator
+from scipy.interpolate import RBFInterpolator, RegularGridInterpolator, make_smoothing_spline
 from scipy.ndimage import gaussian_filter
 from scipy.optimize import least_squares
 
@@ -71,12 +74,20 @@ HEIGHTS = np.arange(760.0, 1471.0, 10.0)
 ANGLES = np.arange(-180.0, 180.0, 5.0)
 BREAST_SQUEEZE = 6.0
 RBF_SMOOTHING = 30.0
-# depth of the tip of each spinous process under the median furrow
+# depth of the tip of each spinous process under the median furrow; the fat of the loins thickens from L1 (16 mm in MRI) to L5 (23 mm)
 SPINOUS_DEPTH = {
     "Seventh cervical": 14, "First thoracic": 14, "Second thoracic": 13, "Third thoracic": 13, "Fourth thoracic": 13, "Fifth thoracic": 13,
     "Sixth thoracic": 12, "Seventh thoracic": 12, "Eighth thoracic": 12, "Ninth thoracic": 12, "Tenth thoracic": 13, "Eleventh thoracic": 14,
-    "Twelfth thoracic": 15, "First lumbar": 17, "Second lumbar": 18, "Third lumbar": 18, "Fourth lumbar": 17, "Fifth lumbar": 16,
+    "Twelfth thoracic": 15, "First lumbar": 17, "Second lumbar": 19, "Third lumbar": 20, "Fourth lumbar": 22, "Fifth lumbar": 23,
 }
+# of the shoulder girdle: acromion, front of the clavicle at four points, crest of the spine of the scapula, its medial border and its inferior angle
+ACROMION_DEPTH, SCAPULA_TIP_DEPTH = 12, 22
+CLAVICLE_DEPTH = ((32, 8), (68, 11), (106, 15), (139, 12))  # x, depth
+SCAPULAR_SPINE_DEPTH = ((78, 20), (100, 17), (125, 15))  # x, depth
+MEDIAL_BORDER_DEPTH = ((1300, 26), (1270, 27), (1240, 26), (1215, 24))  # height, depth
+SETTLE_ROUNDS = 4
+# how closely the curve of the column follows the depth asked for each process, against its bending
+SPINE_WEIGHT, SPINE_STIFFNESS = 1.0, 2e4
 PELVIS = {"Left hip bone", "Right hip bone", "Sacrum", "Coccyx"}
 ARM_BONES = {"Left humerus", "Left radius", "Left ulna"}
 PELVIS_CENTRE = np.array([0.0, -75.0, 870.0])
@@ -152,6 +163,7 @@ class BodyFit:
         self._field = RBFInterpolator(points, moves, kernel="linear", smoothing=RBF_SMOOTHING, degree=1)
         self.arm_map = ArmMap(**data["arm"])
         self._pelvis = np.array(data["pelvis"], float)
+        self._spine = {f"{name} vertebra": np.array(pose, float) for name, pose in data["spine"].items()}
 
     @classmethod
     def load(cls) -> "BodyFit":
@@ -178,10 +190,13 @@ class BodyFit:
 
     def bone(self, name: str, verts: np.ndarray, points: np.ndarray | None = None) -> np.ndarray:
         """Points of the bone `name` (its vertices, or others given with them) carried as that bone is: the pelvis by its
-        affine map, a vertebra by the closest similarity of the field, humerus and forearm by the map of the arm."""
+        affine map, a vertebra by its pose in the column (above C7, by the closest similarity of the field), humerus and
+        forearm by the map of the arm."""
         points = verts if points is None else points
         if name in PELVIS:
             return self.pelvis(points)
+        if name in self._spine:
+            return vertebra(self._spine[name], points)
         if name.endswith("vertebra"):
             return apply(similarity_umeyama(verts, self.trunk(verts)), points)
         if name in ARM_BONES:
@@ -195,6 +210,14 @@ def affine(q: np.ndarray, p: np.ndarray) -> np.ndarray:
     c, s = np.cos(tilt), np.sin(tilt)
     m = np.array([[1, 0, 0], [0, c, -s], [0, s, c]]) @ np.diag([sx, sy, sz])
     return (np.asarray(p, float) - PELVIS_CENTRE) @ m.T + PELVIS_CENTRE + np.array([0, ty, tz])
+
+
+def vertebra(pose: np.ndarray, p: np.ndarray) -> np.ndarray:
+    """Pose of a vertebra: centre of its body (y, z), shift (y, z) and slope of the shift along the column, by which it turns."""
+    y, z, ty, tz, slope = pose
+    c, s = np.cos(np.arctan(slope)), np.sin(np.arctan(slope))
+    q = np.asarray(p, float) - [0, y, z]
+    return np.stack([q[:, 0], q[:, 1] * c + q[:, 2] * s + y + ty, -q[:, 1] * s + q[:, 2] * c + z + tz], 1)
 
 
 # --------------------------------------------------------------------------------------------------
@@ -214,6 +237,7 @@ class Solver:
         self.controls: list[np.ndarray] = []
         self.moves: list[np.ndarray] = []
         self.tags: list[str] = []
+        self.pairs: list[tuple[int, np.ndarray, float]] = []  # landmarks of the shoulder girdle: first of the two controls, point, depth
 
     def add(self, p, d, tag: str) -> None:
         p, d = np.atleast_2d(p), np.atleast_2d(d)
@@ -370,49 +394,87 @@ class Solver:
 
     # --- spine ------------------------------------------------------------------------------------
     def spine(self, pelvis: np.ndarray) -> None:
-        anchor = np.array([[0.0, -70.0, 935.0]])
-        lowest = (affine(pelvis, anchor) - anchor)[0]
-        shift, level = [], []
+        """Every vertebra goes to the depth of its spinous process and turns with the curve that the column takes, from
+        C7 to the plate of S1, so that the discs keep their shape."""
+        sacrum = self.points["Sacrum"]
+        plate = sacrum[(np.abs(sacrum[:, 0]) < 15) & (sacrum[:, 1] < -50) & (sacrum[:, 2] > 890)].mean(0) * [0, 1, 1]
+        self.plate = plate, (affine(pelvis, plate[None]) - plate)[0]
+        self.column = []
         for name, depth in SPINOUS_DEPTH.items():
             v = self.points[f"{name} vertebra"]
-            shift.append(self.skin.depth(v[np.argmax(v[:, 1])])[0] - depth)
-            level.append(v[:, 2].mean())
-        shift = gaussian_filter(np.array(shift), 1.0, mode="nearest")
-        for name, z, y in zip(SPINOUS_DEPTH, level, shift):
-            v = self.points[f"{name} vertebra"]
-            a = np.clip((1060 - z) / (1060 - 935), 0, 1)  # the lower lumbar vertebrae ease into the pelvis
-            a = a * a * (3 - 2 * a)
-            d = np.array([0, y, 0]) * (1 - a) + a * np.array([0, 0.5 * y + 0.5 * lowest[1], lowest[2]])
-            body = v[v[:, 1] < np.quantile(v[:, 1], 0.4)].mean(0)
-            tip = v[np.argmax(v[:, 1])]
-            self.add([[0, body[1], body[2]], [25, body[1], body[2]], [-25, body[1], body[2]], [0, tip[1], tip[2]]], d, "spine")
+            body, tip = v[v[:, 1] < np.quantile(v[:, 1], 0.4)].mean(0) * [0, 1, 1], v[np.argmax(v[:, 1])] * [0, 1, 1]
+            self.column.append({"name": name, "body": body, "tip": tip, "row": len(self.tags)})
+            self.add(np.stack([body, body + [25, 0, 0], body - [25, 0, 0], tip]), np.zeros((4, 3)), "spine")
+        self.wanted = np.array([self.skin.depth(c["tip"])[0] - SPINOUS_DEPTH[c["name"]] for c in self.column])
+        self.tilt = -float(pelvis[3])
+
+    def poses(self) -> dict[str, list[float]]:
+        """Pose of each vertebra (see `vertebra`). The shift of the column is one smooth curve, close to what the depth of
+        each process asks for and joined to the plate of S1 with its tilt; its slope is the turn of each vertebra."""
+        at, (_, end_y, end_z) = self.plate[0][2], self.plate[1]
+        z = np.array([at - 25, at] + [c["body"][2] for c in reversed(self.column)])
+        y = np.r_[end_y - 25 * self.tilt, end_y, self.wanted[::-1]]
+        weight = np.r_[50.0, 50.0, SPINE_WEIGHT * np.ones(len(self.column))]
+        weight[2] *= 0.1  # L5 follows the pelvis more than the skin
+        curve = make_smoothing_spline(z, y, weight, SPINE_STIFFNESS)
+        slope = curve.derivative()
+        out = {}
+        for c in self.column:
+            height = c["body"][2]
+            # the lower lumbar vertebrae come down with the pelvis
+            out[c["name"]] = [*c["body"][1:].tolist(), float(curve(height)), float(end_z * smootherstep((1060 - height) / 125)), float(slope(height))]
+        return out
 
     # --- shoulder girdle --------------------------------------------------------------------------
     def shoulder(self) -> None:
         scapula, clavicle = self.points["Left scapula"], self.points["Left clavicle"]
 
-        def under(p, depth):  # the move along the normal of the skin that puts p at this depth
+        def place(p, depth):  # moved along the normal of the skin to this depth
             _, d, n = self.skin.query(p)
-            return np.clip((d[0] - depth) * n[0], -20, 20)
+            self.pairs.append((len(self.tags), p, depth))
+            self.both(p, np.clip((d[0] - depth) * n[0], -20, 20), "shoulder")
 
         for offset in ([0, 0, 0], [18, 0, 0], [0, -18, 0], [0, 14, 0], [0, 0, 18], [0, 0, -18]):
             self.both(SHOULDER + offset, SHOULDER_DONOR - SHOULDER, "shoulder")
-        acromion = scapula[np.argmax(scapula[:, 0])]
-        self.both(acromion, under(acromion, 12), "shoulder")
-        for x, depth in ((32, 8), (68, 11), (106, 15), (139, 12)):
+        place(scapula[np.argmax(scapula[:, 0])], ACROMION_DEPTH)
+        for x, depth in CLAVICLE_DEPTH:
             b = clavicle[np.abs(clavicle[:, 0] - x) < 4]
-            p = b[np.argmin(self.skin.depth(b))]
-            self.both(p, under(p, depth), "shoulder")
-        for x, depth in ((78, 20), (100, 17), (125, 15)):  # crest of the spine of the scapula
+            place(b[np.argmin(self.skin.depth(b))], depth)
+        for x, depth in SCAPULAR_SPINE_DEPTH:
             b = scapula[(np.abs(scapula[:, 0] - x) < 4) & (scapula[:, 2] > 1285)]
-            p = b[np.argmax(b[:, 1] + 0.5 * b[:, 2])]
-            self.both(p, under(p, depth), "shoulder")
-        for z, depth in ((1300, 26), (1270, 27), (1240, 26), (1215, 24)):  # medial border
+            place(b[np.argmax(b[:, 1] + 0.5 * b[:, 2])], depth)
+        for z, depth in MEDIAL_BORDER_DEPTH:
             b = scapula[np.abs(scapula[:, 2] - z) < 5]
-            p = b[np.argmin(b[:, 0])]
-            self.both(p, under(p, depth), "shoulder")
-        tip = scapula[np.argmin(scapula[:, 2])]
-        self.both(tip, under(tip, 22), "shoulder")
+            place(b[np.argmin(b[:, 0])], depth)
+        place(scapula[np.argmin(scapula[:, 2])], SCAPULA_TIP_DEPTH)
+
+    # --- what the smoothing takes from the landmarks --------------------------------------------------
+    def settle(self, data: dict) -> dict:
+        """The interpolation is smoothed, so a landmark gets most of the move it was given, not all of it. The depth each
+        one has in the fitted body is measured and what is missing is added to its controls. The vertebrae get it blurred
+        over their neighbours: their processes differ in length, their bodies stay in line."""
+        moves = np.vstack(self.moves).astype(float)
+        points = np.array([p for _, p, _ in self.pairs])
+        wanted = np.array([d for *_, d in self.pairs], float)
+
+        def fitted() -> dict:
+            spine = self.poses()
+            for c in self.column:
+                p = np.stack([c["body"], c["body"] + [25, 0, 0], c["body"] - [25, 0, 0], c["tip"]])
+                moves[c["row"]:c["row"] + 4] = vertebra(np.array(spine[c["name"]]), p) - p
+            return {**data, "displacements": np.round(moves, 2).tolist(), "spine": {k: np.round(v, 5).tolist() for k, v in spine.items()}}
+
+        for _ in range(SETTLE_ROUNDS):
+            fit = BodyFit(fitted())
+            _, depth, normal = self.skin.query(fit.trunk(points))
+            step = 0.9 * np.clip(depth - wanted, -8, 8)[:, None] * normal
+            for (row, *_), move in zip(self.pairs, step):
+                moves[row] += move
+                moves[row + 1] += move * [-1, 1, 1]
+            tips = np.vstack([fit.bone(f"{c['name']} vertebra", c["tip"][None]) for c in self.column])
+            missing = self.skin.depth(tips) - [SPINOUS_DEPTH[c["name"]] for c in self.column]
+            self.wanted = np.array([fit.data["spine"][c["name"]][2] for c in self.column]) + missing
+        return fitted()
 
     # --- arm --------------------------------------------------------------------------------------
     def arm(self) -> dict:
@@ -447,11 +509,11 @@ class Solver:
         self.spine(pelvis)
         self.shoulder()
         arm = self.arm()
-        return {
+        return self.settle({
             "comment": "Written by scripts/hybrid/body_fit.py: control points and displacements of the trunk (mm, source frame), affine map of the pelvis, joint centres of the donor's arm.",
-            "controls": np.round(np.vstack(self.controls), 2).tolist(), "displacements": np.round(np.vstack(self.moves), 2).tolist(),
+            "controls": np.round(np.vstack(self.controls), 2).tolist(), "displacements": [],
             "tags": {t: self.tags.count(t) for t in sorted(set(self.tags))}, "pelvis": np.round(pelvis, 5).tolist(), "arm": arm,
-        }
+        })
 
 
 def main() -> None:
@@ -460,7 +522,9 @@ def main() -> None:
     skin, fat = hm.load_sources()
     data = Solver(hm.MESHES, skin, fat).solve()
     text = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
-    FIT_JSON.write_text(text.replace('"controls"', '\n"controls"').replace('"displacements"', '\n"displacements"').replace('"tags"', '\n"tags"') + "\n")
+    for key in ('"controls":[', '"displacements":[', '"tags":{', '"spine":{'):
+        text = text.replace(key, "\n" + key, 1)
+    FIT_JSON.write_text(text + "\n")
     print(f"wrote {FIT_JSON.name}: {len(data['controls'])} controls {data['tags']}, arm {data['arm']}, pelvis {data['pelvis']}")
 
 

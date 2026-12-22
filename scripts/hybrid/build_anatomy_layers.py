@@ -44,6 +44,7 @@ from scipy.spatial import ConvexHull, cKDTree
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from body_fit import BodyFit  # noqa: E402
 from frame import to_view  # noqa: E402
+from surface import slice_segments  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 SKELETON = ROOT / "assets/source/hybrid/z-anatomy/extracted/skeleton.json"
@@ -320,11 +321,10 @@ def landmark(ident, name, zbone, point, normal, source, note, palpable, offset_m
 
 def computed_landmarks() -> list[dict]:
     out = []
-    manubrium = app_mesh("Manubrium").vertices
-    mid_x = np.median(manubrium[:, 0])
-    near_mid = manubrium[np.abs(manubrium[:, 0] - mid_x) < 6 * MM]
-    top = near_mid[np.argmax(near_mid[:, 1])]
-    p, _, n = snap("Manubrium", top[None])
+    manubrium = app_mesh("Manubrium")
+    mid_x = 0.5 * (manubrium.vertices[:, 0].min() + manubrium.vertices[:, 0].max())
+    outline = slice_segments(np.asarray(manubrium.vertices), np.asarray(manubrium.faces), 0, mid_x).reshape(-1, 3)
+    p, _, n = snap("Manubrium", outline[np.argmax(outline[:, 1])][None])
     out.append(landmark("esterno.incisura-jugular", "Incisura jugular", "Manubrium_of_sternum", p[0], n[0], "calculado", "Borda superior do manúbrio, na linha mediana.", True))
     xiphoid = app_mesh("Xiphoid process").vertices
     tip = xiphoid[np.argmin(xiphoid[:, 1])]
@@ -341,15 +341,19 @@ def computed_landmarks() -> list[dict]:
 
 
 def rib_labels() -> list[dict]:
-    """A label point on each rib at its most lateral point (roughly the mid-axillary line)."""
+    """A label point on each rib at its most lateral point (roughly the mid-axillary line). There the ribs are felt from
+    the sixth down: with the arm at the side the third to the fifth lie behind the folds of the axilla and the breast."""
+    notes = {i: "Ponto mais lateral da costela (aproximadamente a linha axilar média)." for i in range(2, 13)}
+    notes[1] = "A 1ª costela fica sob a clavícula; conte a partir do ângulo esternal (2ª)."
+    for i in (3, 4, 5):
+        notes[i] += " Com o braço ao lado do corpo fica atrás das pregas da axila: palpe à frente, junto ao esterno, contando a partir do ângulo esternal (2ª)."
     out = []
     for i, name in enumerate(RIBS, 1):
         verts = app_mesh(f"Left {name} rib").vertices
         lateral = verts[np.argmin(verts[:, 0])]
         p, _, n = snap(f"Left {name} rib", lateral[None])
         out.append(landmark(f"costela.{i}", f"{i}ª costela", f"{name.capitalize()}_ribl", p[0], n[0], "calculado",
-                            "Ponto mais lateral da costela (aproximadamente a linha axilar média)." if i > 1 else "A 1ª costela fica sob a clavícula; conte a partir do ângulo esternal (2ª).",
-                            i > 2 and i < 11, category="costela"))
+                            notes[i], 6 <= i <= 10, category="costela"))
     return out
 
 

@@ -33,35 +33,54 @@
     },
     "localCorrections": {
       "companionVeins": {
-        "internalThoracicMm": 170,
+        "internalThoracicMm": 168,
         "medialToArteryMm": 5.2
       },
       "internalThoracic": {
         "shiftMm": [
-          -2.1,
+          -2.2,
           30.2
         ],
-        "behindCartilageMm": 10.2
+        "behindCartilageMm": 10.3
       },
       "pectoralOrigin": {
-        "forwardMm": 10.4
+        "forwardMm": 10.7
       },
       "latissimusCrest": {
-        "moveMm": 21.5
+        "moveMm": 22.5
       },
       "thoracodorsal": {
-        "arteryEndMm": 4.1,
-        "veinMm": 54.2
+        "arteryEndMm": 3.8,
+        "veinMm": 55.3
+      },
+      "longThoracic": {
+        "moveMm": 57.8,
+        "behindMidAxillaryLineMm": 6.0
+      },
+      "coracobrachialis": {
+        "lateralMm": 7.3,
+        "thinnerMm": 8.4,
+        "bundleMm": {
+          "artery": 6.8,
+          "median": 7.6,
+          "vein": 12.2
+        }
+      },
+      "musculocutaneous": {
+        "moveMm": 17.8,
+        "entryHeight": 1282,
+        "fromCoracoidMm": 56.0
       },
       "skinClearance": {
         "largestPushMm": 4.2,
         "meshes": {
           "Left cephalic vein": 0.2,
           "Left basilic vein": 1.4,
-          "Transverse part of left trapezius": 2.1,
+          "Transverse part of left trapezius": 3.2,
           "Left ulnar nerve": 2.6,
           "Left musculocutaneous nerve": 0.4,
           "Left radial nerve": 3.3,
+          "Left latissimus dorsi": 0.1,
           "Left ulna": 1.6,
           "Right cephalic vein": 0.5,
           "Right basilic vein": 2.0,
@@ -74,22 +93,22 @@
     },
     "breastConformation": {
       "left": {
-        "minDepthRatio": 0.55,
-        "maxPosteriorAdvanceMm": 12.2,
-        "columnsCompressedPct": 48.9,
-        "chestWallPointsInsideFatBefore": 1317,
-        "chestWallPointsInsideFatAfter": 173
+        "minDepthRatio": 0.539,
+        "maxPosteriorAdvanceMm": 12.4,
+        "columnsCompressedPct": 49.2,
+        "chestWallPointsInsideFatBefore": 1336,
+        "chestWallPointsInsideFatAfter": 204
       },
       "right": {
-        "minDepthRatio": 0.395,
-        "maxPosteriorAdvanceMm": 16.3,
-        "columnsCompressedPct": 49.9,
-        "chestWallPointsInsideFatBefore": 1956,
-        "chestWallPointsInsideFatAfter": 156
+        "minDepthRatio": 0.386,
+        "maxPosteriorAdvanceMm": 16.4,
+        "columnsCompressedPct": 50.5,
+        "chestWallPointsInsideFatBefore": 1952,
+        "chestWallPointsInsideFatAfter": 45
       }
     }
   },
-  "totalTriangles": 2276077,
+  "totalTriangles": 2276406,
   "landmarks": {
     "frame": "viewer (frame.py): y cranial, z anterior; operative side presented as right, at negative x",
     "nipple": [
@@ -100,7 +119,7 @@
     "breastCenter": [
       -0.3936,
       0.003,
-      0.6239
+      0.6237
     ],
     "breastBounds": {
       "min": [
@@ -117,18 +136,18 @@
     "inframammaryFold": [
       -0.3552,
       -0.4519,
-      0.5835
+      0.5832
     ],
     "latissimusCenter": [
-      -0.3444,
-      -0.496,
-      -0.6831
+      -0.356,
+      -0.4863,
+      -0.6813
     ],
     "latissimusBounds": {
       "min": [
         -0.9942,
-        -2.1286,
-        -1.0942
+        -2.1338,
+        -1.104
       ],
       "max": [
         0.2965,
@@ -143,25 +162,25 @@
         -0.3281
       ],
       [
-        -0.734,
-        -0.405,
-        -0.4087
+        -0.7341,
+        -0.4051,
+        -0.4094
       ]
     ],
     "latissimusInferior": [
-      0.2407,
-      -2.1286,
-      -0.5625
+      0.2408,
+      -2.1338,
+      -0.5615
     ],
     "scapulaInferiorAngle": [
-      -0.4253,
-      -0.0394,
-      -0.9835
+      -0.4387,
+      -0.0467,
+      -1.0153
     ],
     "trapeziusInferiorBorder": [
       0.2965,
-      -0.9258,
-      -0.7208
+      -0.9112,
+      -0.7263
     ],
     "iliacCrestTop": [
       -0.4902,
@@ -169,29 +188,29 @@
       -0.2783
     ],
     "thoracodorsalArteryOrigin": [
-      -0.6179,
-      0.6527,
-      -0.3395
+      -0.6187,
+      0.6556,
+      -0.3454
     ],
     "thoracodorsalArteryDistal": [
-      -0.7404,
-      0.086,
-      -0.527
+      -0.7366,
+      0.0909,
+      -0.5406
     ],
     "thoracodorsalNerveDistal": [
-      -0.4692,
-      -0.8245,
-      -0.5827
+      -0.4693,
+      -0.8244,
+      -0.5837
     ],
     "axillaryArteryCenter": [
-      -0.5541,
-      0.8259,
-      -0.2992
+      -0.5576,
+      0.83,
+      -0.3013
     ],
     "skinPaddleCenter": [
-      -0.7174,
-      -0.3918,
-      -0.8127
+      -0.6913,
+      -0.387,
+      -0.86
     ],
     "unitsPerMm": 0.006953
   },
@@ -264,7 +283,7 @@
       "labelAnchor": [
         -0.3793,
         0.0014,
-        0.6292
+        0.6295
       ],
       "meshNames": [
         "hra_VH_F_fat_L"
@@ -305,7 +324,7 @@
       "labelAnchor": [
         1.0249,
         -0.0565,
-        0.7235
+        0.7261
       ],
       "meshNames": [
         "hra_VH_F_suspensory_ligaments_R",
@@ -323,9 +342,9 @@
       "group": "Músculos",
       "visible": true,
       "labelAnchor": [
-        -0.4351,
-        -0.5421,
-        -0.6901
+        -0.4355,
+        -0.5423,
+        -0.6928
       ],
       "meshNames": [
         "bp30_FMA13359"
@@ -336,9 +355,9 @@
       "group": "Músculos",
       "visible": false,
       "labelAnchor": [
-        -0.5957,
-        0.3259,
-        -0.4968
+        -0.5967,
+        0.3274,
+        -0.5097
       ],
       "meshNames": [
         "bp43_FJ1459M"
@@ -349,9 +368,9 @@
       "group": "Músculos",
       "visible": false,
       "labelAnchor": [
-        -0.3525,
-        0.404,
-        0.127
+        -0.3528,
+        0.405,
+        0.1238
       ],
       "meshNames": [
         "bp43_FJ1464M",
@@ -364,9 +383,9 @@
       "group": "Músculos",
       "visible": false,
       "labelAnchor": [
-        -0.4435,
-        0.4683,
-        -0.0284
+        -0.4441,
+        0.4699,
+        -0.0332
       ],
       "meshNames": [
         "bp43_FJ1456M"
@@ -377,9 +396,9 @@
       "group": "Músculos",
       "visible": false,
       "labelAnchor": [
-        -0.199,
-        0.9839,
-        -0.1521
+        -0.203,
+        0.9918,
+        -0.1403
       ],
       "meshNames": [
         "bp43_FJ1460M"
@@ -390,9 +409,9 @@
       "group": "Músculos",
       "visible": false,
       "labelAnchor": [
-        -0.0017,
-        0.8181,
-        -1.0105
+        0.0005,
+        0.8219,
+        -1.0219
       ],
       "meshNames": [
         "bp43_FJ1520M",
@@ -405,9 +424,9 @@
       "group": "Músculos",
       "visible": false,
       "labelAnchor": [
-        0.0705,
-        0.7673,
-        -0.9435
+        0.0722,
+        0.7758,
+        -0.9572
       ],
       "meshNames": [
         "bp43_FJ1536M",
@@ -419,9 +438,9 @@
       "group": "Músculos",
       "visible": false,
       "labelAnchor": [
-        -0.0748,
-        1.2438,
-        -0.6959
+        -0.0759,
+        1.2525,
+        -0.6899
       ],
       "meshNames": [
         "bp43_FJ1532M"
@@ -432,9 +451,9 @@
       "group": "Músculos",
       "visible": false,
       "labelAnchor": [
-        -0.7122,
-        0.4079,
-        -0.6202
+        -0.7125,
+        0.4089,
+        -0.6255
       ],
       "meshNames": [
         "bp43_FJ1507M"
@@ -445,9 +464,9 @@
       "group": "Músculos",
       "visible": false,
       "labelAnchor": [
-        -0.673,
-        0.6242,
-        -0.6739
+        -0.6738,
+        0.6282,
+        -0.6827
       ],
       "meshNames": [
         "bp43_FJ1508M"
@@ -458,9 +477,9 @@
       "group": "Músculos",
       "visible": false,
       "labelAnchor": [
-        -0.4284,
-        0.6097,
-        -0.7474
+        -0.4286,
+        0.6164,
+        -0.7665
       ],
       "meshNames": [
         "bp43_FJ1504M"
@@ -471,9 +490,9 @@
       "group": "Músculos",
       "visible": false,
       "labelAnchor": [
-        -0.5895,
-        0.7187,
-        -0.7025
+        -0.5906,
+        0.7251,
+        -0.7141
       ],
       "meshNames": [
         "bp43_FJ1500M"
@@ -484,9 +503,9 @@
       "group": "Músculos",
       "visible": false,
       "labelAnchor": [
-        -0.6277,
-        0.9576,
-        -0.5641
+        -0.629,
+        0.9628,
+        -0.5691
       ],
       "meshNames": [
         "bp43_FJ1506M"
@@ -497,9 +516,9 @@
       "group": "Músculos",
       "visible": false,
       "labelAnchor": [
-        -0.9956,
-        0.839,
-        -0.5761
+        -0.9958,
+        0.8397,
+        -0.5752
       ],
       "meshNames": [
         "bp43_FJ1468M",
@@ -542,9 +561,9 @@
       "group": "Músculos",
       "visible": false,
       "labelAnchor": [
-        0.0557,
-        1.2886,
-        -0.2461
+        0.0544,
+        1.29,
+        -0.2298
       ],
       "meshNames": [
         "za_Sternocleidomastoid_musclel",
@@ -559,8 +578,8 @@
       "visible": false,
       "labelAnchor": [
         -0.3404,
-        -1.2243,
-        0.5096
+        -1.2241,
+        0.5084
       ],
       "meshNames": [
         "bp43_FJ1452M"
@@ -572,8 +591,8 @@
       "visible": false,
       "labelAnchor": [
         -0.1752,
-        -1.2894,
-        0.467
+        -1.2884,
+        0.4604
       ],
       "meshNames": [
         "za_Internal_abdominal_oblique_musclel"
@@ -585,8 +604,8 @@
       "visible": false,
       "labelAnchor": [
         -0.3702,
-        -1.1448,
-        0.0633
+        -1.144,
+        0.0573
       ],
       "meshNames": [
         "za_Transversus_abdominis_musclel"
@@ -598,8 +617,8 @@
       "visible": false,
       "labelAnchor": [
         0.3604,
-        -0.9515,
-        0.6139
+        -0.9509,
+        0.6105
       ],
       "meshNames": [
         "za_Rectus_abdominis_musclel",
@@ -614,8 +633,8 @@
       "visible": false,
       "labelAnchor": [
         -0.1025,
-        -0.551,
-        -0.8795
+        -0.5512,
+        -0.8802
       ],
       "meshNames": [
         "bp43_FJ1541M",
@@ -627,9 +646,9 @@
       "group": "Músculos",
       "visible": false,
       "labelAnchor": [
-        0.496,
-        -0.121,
-        -0.7223
+        0.4966,
+        -0.1279,
+        -0.7345
       ],
       "meshNames": [
         "bp43_FJ1451M",
@@ -645,9 +664,9 @@
       "group": "Músculos",
       "visible": false,
       "labelAnchor": [
-        0.997,
-        0.4382,
-        0.0803
+        0.9973,
+        0.4393,
+        0.0768
       ],
       "meshNames": [
         "bp43_FJ1456",
@@ -661,9 +680,9 @@
       "group": "Músculos",
       "visible": false,
       "labelAnchor": [
-        1.0663,
-        -0.511,
-        -0.6088
+        1.0865,
+        -0.462,
+        -0.6223
       ],
       "meshNames": [
         "mirror_bp43_FJ1452M",
@@ -681,9 +700,9 @@
       "group": "Músculos",
       "visible": false,
       "labelAnchor": [
-        1.0982,
-        -0.3669,
-        -0.2698
+        1.0988,
+        -0.3668,
+        -0.274
       ],
       "meshNames": [
         "mirror_bp43_FJ1459M",
@@ -717,9 +736,9 @@
       "group": "Fáscias",
       "visible": false,
       "labelAnchor": [
-        -0.2975,
-        0.5188,
-        0.0847
+        -0.2981,
+        0.5204,
+        0.0819
       ],
       "meshNames": [
         "za_Pectoral_fascial",
@@ -732,8 +751,8 @@
       "visible": false,
       "labelAnchor": [
         -0.0153,
-        -1.4128,
-        -0.5948
+        -1.4161,
+        -0.6043
       ],
       "meshNames": [
         "za_Anterior_layer_of_thoracolumbar_fascial",
@@ -747,8 +766,8 @@
       "visible": false,
       "labelAnchor": [
         -0.9832,
-        0.7316,
-        -0.4575
+        0.7317,
+        -0.4573
       ],
       "meshNames": [
         "za_Deltoid_fascial"
@@ -760,8 +779,8 @@
       "visible": false,
       "labelAnchor": [
         0.2903,
-        -1.4455,
-        -0.6917
+        -1.4162,
+        -0.7022
       ],
       "meshNames": [
         "bp43_FJ7211",
@@ -776,9 +795,9 @@
       "group": "Fáscias",
       "visible": false,
       "labelAnchor": [
-        1.1756,
-        0.4476,
-        -0.146
+        1.1761,
+        0.4488,
+        -0.1508
       ],
       "meshNames": [
         "mirror_za_Pectoral_fascial",
@@ -794,9 +813,9 @@
       "group": "Vasos",
       "visible": false,
       "labelAnchor": [
-        -0.6165,
-        0.831,
-        -0.2264
+        -0.617,
+        0.8328,
+        -0.2274
       ],
       "meshNames": [
         "bp43_FJ2217",
@@ -808,9 +827,9 @@
       "group": "Vasos",
       "visible": false,
       "labelAnchor": [
-        -0.0987,
-        1.086,
-        -0.2151
+        -0.1017,
+        1.0921,
+        -0.2015
       ],
       "meshNames": [
         "bp43_FJ3479",
@@ -822,9 +841,9 @@
       "group": "Vasos",
       "visible": false,
       "labelAnchor": [
-        0.9428,
-        0.8663,
-        -0.1948
+        0.9456,
+        0.8729,
+        -0.1924
       ],
       "meshNames": [
         "bp43_FJ2361",
@@ -842,9 +861,9 @@
       "group": "Vasos",
       "visible": false,
       "labelAnchor": [
-        -0.574,
-        0.2301,
-        -0.038
+        -0.5743,
+        0.2308,
+        -0.0429
       ],
       "meshNames": [
         "bp43_FJ2233",
@@ -856,9 +875,9 @@
       "group": "Vasos",
       "visible": false,
       "labelAnchor": [
-        -0.6836,
-        0.7308,
-        -0.3597
+        -0.6841,
+        0.7327,
+        -0.3629
       ],
       "meshNames": [
         "bp43_FJ2222",
@@ -872,9 +891,9 @@
       "group": "Vasos",
       "visible": true,
       "labelAnchor": [
-        -0.6549,
-        0.4412,
-        -0.424
+        -0.6559,
+        0.4427,
+        -0.4337
       ],
       "meshNames": [
         "bp43_FJ2253",
@@ -887,8 +906,8 @@
       "visible": false,
       "labelAnchor": [
         -0.9085,
-        0.7274,
-        -0.2718
+        0.7273,
+        -0.2719
       ],
       "meshNames": [
         "bp43_FJ2212",
@@ -902,9 +921,9 @@
       "group": "Vasos",
       "visible": false,
       "labelAnchor": [
-        -1.2031,
-        -0.4358,
-        -0.1265
+        -1.2171,
+        -0.438,
+        -0.1861
       ],
       "meshNames": [
         "bp43_FJ2220",
@@ -920,8 +939,8 @@
       "visible": false,
       "labelAnchor": [
         -0.0538,
-        -0.2141,
-        0.3685
+        -0.2138,
+        0.3678
       ],
       "meshNames": [
         "bp43_FJ1972",
@@ -937,9 +956,9 @@
       "group": "Vasos",
       "visible": false,
       "labelAnchor": [
-        0.1135,
-        -0.1846,
-        -0.3948
+        0.1139,
+        -0.1826,
+        -0.4092
       ],
       "meshNames": [
         "bp43_FJ1994",
@@ -963,9 +982,9 @@
       "group": "Vasos",
       "visible": false,
       "labelAnchor": [
-        -0.3139,
-        0.9964,
-        -0.7255
+        -0.316,
+        1.0089,
+        -0.7391
       ],
       "meshNames": [
         "bp43_FJ2232",
@@ -980,9 +999,9 @@
       "group": "Vasos",
       "visible": false,
       "labelAnchor": [
-        0.0066,
-        -1.7655,
-        0.4849
+        0.0065,
+        -1.7638,
+        0.479
       ],
       "meshNames": [
         "bp43_FJ3511",
@@ -1064,9 +1083,9 @@
       "group": "Nervos",
       "visible": true,
       "labelAnchor": [
-        -0.5567,
-        -0.2701,
-        -0.7316
+        -0.5583,
+        -0.2709,
+        -0.7376
       ],
       "meshNames": [
         "bp43_FJ4256"
@@ -1077,9 +1096,9 @@
       "group": "Nervos",
       "visible": false,
       "labelAnchor": [
-        -0.2947,
-        0.6942,
-        -0.0178
+        -0.4516,
+        0.7438,
+        -0.3096
       ],
       "meshNames": [
         "bp43_FJ4222"
@@ -1090,9 +1109,9 @@
       "group": "Nervos",
       "visible": false,
       "labelAnchor": [
-        -0.3275,
-        0.4423,
-        0.094
+        -0.3278,
+        0.4436,
+        0.0904
       ],
       "meshNames": [
         "bp43_FJ4223",
@@ -1104,9 +1123,9 @@
       "group": "Nervos",
       "visible": false,
       "labelAnchor": [
-        -0.8339,
-        0.5485,
-        -0.3628
+        -0.834,
+        0.5489,
+        -0.3643
       ],
       "meshNames": [
         "bp43_FJ4185"
@@ -1117,9 +1136,9 @@
       "group": "Nervos",
       "visible": false,
       "labelAnchor": [
-        -0.5629,
-        -0.0586,
-        -0.1089
+        -0.5635,
+        -0.0581,
+        -0.1143
       ],
       "meshNames": [
         "bp43_FJ4197",
@@ -1145,9 +1164,9 @@
       "group": "Nervos",
       "visible": false,
       "labelAnchor": [
-        -0.2264,
-        1.1728,
-        -0.4887
+        -0.229,
+        1.1819,
+        -0.4834
       ],
       "meshNames": [
         "bp43_FJ4264",
@@ -1172,9 +1191,9 @@
       "group": "Nervos",
       "visible": false,
       "labelAnchor": [
-        -1.1356,
+        -1.1157,
         -0.3272,
-        -0.1891
+        -0.2263
       ],
       "meshNames": [
         "bp43_FJ4240",
@@ -1191,9 +1210,9 @@
       "group": "Nervos",
       "visible": false,
       "labelAnchor": [
-        1.106,
-        0.2021,
-        -0.1752
+        1.1066,
+        0.2031,
+        -0.1838
       ],
       "meshNames": [
         "mirror_bp43_FJ4240",
@@ -1246,9 +1265,9 @@
       "group": "Linfáticos",
       "visible": false,
       "labelAnchor": [
-        -0.4984,
-        0.4693,
-        -0.0717
+        -0.499,
+        0.4708,
+        -0.0769
       ],
       "meshNames": [
         "za_Anterior_axillary_nodesl",
@@ -1265,9 +1284,9 @@
       "group": "Esqueleto",
       "visible": true,
       "labelAnchor": [
-        0.2923,
-        -0.0373,
-        -0.4327
+        0.2915,
+        -0.0288,
+        -0.4491
       ],
       "meshNames": [
         "bp43_FJ3233",
@@ -1329,8 +1348,8 @@
       "visible": true,
       "labelAnchor": [
         0.4322,
-        -0.2384,
-        0.4641
+        -0.2382,
+        0.4635
       ],
       "meshNames": [
         "bp43_FJ3345",
@@ -1360,9 +1379,9 @@
       "group": "Esqueleto",
       "visible": true,
       "labelAnchor": [
-        -0.0972,
-        0.8241,
-        -0.9348
+        -0.0989,
+        0.8596,
+        -0.9526
       ],
       "meshNames": [
         "bp43_FJ3279",
@@ -1876,7 +1895,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA33587",
       "sourceId": "FJ1521M",
-      "triangles": 5180
+      "triangles": 5142
     },
     {
       "name": "bp43_FJ3225",
@@ -1953,7 +1972,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA32541",
       "sourceId": "FJ1532M",
-      "triangles": 3414
+      "triangles": 3394
     },
     {
       "name": "bp43_FJ3178",
@@ -2129,6 +2148,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA37066",
       "sourceId": "FJ4225",
+      "derived": "Trajeto refeito no braço: atravessa o coracobraquial e segue sob o bíceps (na fonte ele passa por dentro do bíceps).",
       "triangles": 3264
     },
     {
@@ -2581,7 +2601,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA24105",
       "sourceId": "FJ4264",
-      "triangles": 1924
+      "triangles": 1794
     },
     {
       "name": "bp43_FJ1513M",
@@ -2669,7 +2689,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA65416",
       "sourceId": "FJ4244",
-      "triangles": 1684
+      "triangles": 1680
     },
     {
       "name": "bp43_FJ2254",
@@ -2747,6 +2767,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA79667",
       "sourceId": "FJ4222",
+      "derived": "Trajeto recuado para a linha axilar média, sobre o serrátil (na fonte ele desce à frente dos vasos torácicos laterais).",
       "triangles": 1560
     },
     {
@@ -3495,7 +3516,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA12521",
       "sourceId": "FJ3161",
-      "triangles": 260
+      "triangles": 250
     },
     {
       "name": "bp43_FJ3164",
@@ -3506,7 +3527,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA12522",
       "sourceId": "FJ3164",
-      "triangles": 732
+      "triangles": 680
     },
     {
       "name": "bp43_FJ3167",
@@ -3517,7 +3538,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA12523",
       "sourceId": "FJ3167",
-      "triangles": 2236
+      "triangles": 2214
     },
     {
       "name": "bp43_FJ3172",
@@ -4016,7 +4037,7 @@
       "source": "Z-Anatomy",
       "sourceName": "Left scalenus medius",
       "license": "CC BY-SA 4.0",
-      "triangles": 1826
+      "triangles": 1792
     },
     {
       "name": "za_Scalenus_posterior_musclel",
@@ -4278,7 +4299,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 918
+      "triangles": 926
     },
     {
       "name": "mirror_bp43_FJ1532M",
@@ -4289,7 +4310,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 634
+      "triangles": 636
     },
     {
       "name": "mirror_bp43_FJ2232",
@@ -4410,6 +4431,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
+      "derived": "Trajeto refeito no braço: atravessa o coracobraquial e segue sob o bíceps (na fonte ele passa por dentro do bíceps).",
       "triangles": 1304
     },
     {
@@ -4520,7 +4542,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 842
+      "triangles": 1264
     },
     {
       "name": "mirror_bp43_FJ1537M",
@@ -4564,7 +4586,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 800
+      "triangles": 1198
     },
     {
       "name": "mirror_bp43_FJ4256",
@@ -4608,7 +4630,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 816
+      "triangles": 814
     },
     {
       "name": "mirror_bp43_FJ1513M",
@@ -4619,7 +4641,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 484
+      "triangles": 726
     },
     {
       "name": "mirror_bp43_FJ1512M",
@@ -4719,6 +4741,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
+      "derived": "Trajeto recuado para a linha axilar média, sobre o serrátil (na fonte ele desce à frente dos vasos torácicos laterais).",
       "triangles": 624
     },
     {
@@ -4763,7 +4786,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 330
+      "triangles": 220
     },
     {
       "name": "mirror_bp43_FJ4197",
@@ -4939,7 +4962,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 532
+      "triangles": 236
     },
     {
       "name": "mirror_bp43_FJ1986",
@@ -5093,7 +5116,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 112
+      "triangles": 74
     },
     {
       "name": "mirror_bp43_FJ3486",
@@ -5368,7 +5391,7 @@
       "license": "CC BY-SA 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 2879
+      "triangles": 2880
     },
     {
       "name": "mirror_za_Internal_abdominal_oblique_musclel",
@@ -5401,7 +5424,7 @@
       "license": "CC BY-SA 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 916
+      "triangles": 930
     },
     {
       "name": "mirror_za_Scalenus_anterior_musclel",
@@ -5412,7 +5435,7 @@
       "license": "CC BY-SA 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 244
+      "triangles": 242
     },
     {
       "name": "mirror_za_Scalenus_medius_musclel",
@@ -5467,7 +5490,7 @@
       "license": "CC BY-SA 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 1611
+      "triangles": 1612
     },
     {
       "name": "mirror_za_Intercostal_nerve_4l",
@@ -5489,7 +5512,7 @@
       "license": "CC BY-SA 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 1957
+      "triangles": 1958
     },
     {
       "name": "mirror_za_Intercostal_nerve_6l",
@@ -5544,7 +5567,7 @@
       "license": "CC BY-SA 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 2188
+      "triangles": 2187
     },
     {
       "name": "mirror_za_Intercostal_nerve_11l",
@@ -5566,7 +5589,7 @@
       "license": "CC BY-SA 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 1958
+      "triangles": 1957
     },
     {
       "name": "mirror_za_Axillary_nervel",
@@ -5577,7 +5600,7 @@
       "license": "CC BY-SA 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 459
+      "triangles": 460
     },
     {
       "name": "mirror_za_Muscular_branches_of_axillary_nervel",
@@ -5588,7 +5611,7 @@
       "license": "CC BY-SA 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 460
+      "triangles": 459
     },
     {
       "name": "mirror_derived_internal_thoracic_vein",

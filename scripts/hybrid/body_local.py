@@ -13,17 +13,23 @@ records of build_hybrid_model.MESHES (source frame: mm, +x left, -y anterior, +z
 * `thoracodorsal_hilum`: the end of the thoracodorsal artery reaches the deep face of the latissimus.
 * `pectoral_origin`: the sternocostal head runs inside the sternum in the source; it is brought to its anterior surface.
 * `latissimus_crest`: the lower border of the latissimus reaches the posterior third of the iliac crest.
+* `long_thoracic`: the source has the long thoracic nerve 25 to 45 mm in front of the mid-axillary line, before the
+  lateral thoracic vessels. It runs in that line or behind it, on the serratus, and that is where it goes.
+* `coracobrachialis`: the source draws the median nerve and the axillary and brachial arteries through this muscle. Its
+  belly goes lateral, against the short head of the biceps, and the bundle comes out on its medial side.
+* `musculocutaneous`: the nerve pierces the coracobrachialis NERVE_ENTRY_MM from the coracoid and goes on deep to the
+  biceps; in the source it runs in front of the first and inside the second.
 * `clear_skin`: nothing deep lies closer to the skin than MIN_DEPTH.
 """
 from __future__ import annotations
 
 import numpy as np
 from scipy.interpolate import CubicSpline
-from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinates, maximum_filter
+from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinates, maximum_filter, maximum_filter1d
 from scipy.spatial import cKDTree
 
 from meshio_utils import sample_surface
-from surface import Surface
+from surface import Surface, slice_segments
 
 STERNUM = {"Manubrium", "Body of sternum", "Xiphoid process"}
 # height -> distance from the midline of the internal thoracic artery and, below the xiphoid, of the superior epigastric
@@ -34,6 +40,8 @@ ITA_LINE = {
 ITA_REACH = 78.0  # the shift fades out laterally at this distance from the midline
 ITA_STRUCTURES = {"internal-thoracic-vessels", "intercostal-vessels", "intercostal-nerves"}
 ITA_NAMES = {"Left parasternal nodes", "Right superior epigastric artery"}
+NERVE_ENTRY_MM = 56.0  # musculocutaneous nerve: mean distance from the coracoid to the coracobrachialis (31 to 82 in 93 cadavers)
+LTN_BEHIND_MM = 6.0  # long thoracic nerve: behind the most lateral point of the ribs
 # clearance under the skin by tissue (mm)
 MIN_DEPTH = {"bone": 4.0, "cartilage": 4.0, "muscle": 3.0}
 MIN_DEPTH_OTHER = 2.5
@@ -79,6 +87,13 @@ def by_name(meshes: list[dict]) -> dict[str, dict]:
 def by_height(v: np.ndarray, levels: np.ndarray, half: float = 2.0) -> np.ndarray:
     """Centre of a vessel that runs mostly vertically, at each height."""
     return np.array([v[np.abs(v[:, 2] - z) < half].mean(0) * [1, 1, 0] + [0, 0, z] for z in levels])
+
+
+def centreline(v: np.ndarray, levels: np.ndarray) -> np.ndarray:
+    """`by_height` for a mesh whose rings may lie further apart than the levels: the gaps are interpolated."""
+    rows = [(z, *v[k, :2].mean(0)) for z in levels if (k := np.abs(v[:, 2] - z) < 2.0).any()]
+    z, x, y = np.array(rows).T
+    return np.stack([np.interp(levels, z, x), np.interp(levels, z, y), levels], 1)
 
 
 def tube(path: np.ndarray, radii: np.ndarray, sides: int = 12, spacing: float = 2.5) -> tuple[np.ndarray, np.ndarray]:
@@ -239,6 +254,150 @@ def latissimus_crest(meshes: list[dict], report: dict) -> None:
 
 
 # --------------------------------------------------------------------------------------------------
+def section(mesh: dict, z: float) -> np.ndarray:
+    """Outline of a mesh at a height: points (x, y), 0.7 mm apart at most."""
+    s = slice_segments(mesh["verts"], mesh["faces"], 2, z)[:, :, :2]
+    if not len(s):
+        return np.zeros((0, 2))
+    n = int(np.ceil(np.linalg.norm(s[:, 1] - s[:, 0], axis=1).max() / 0.7)) + 1
+    return (s[:, None, 0] + np.linspace(0, 1, n)[None, :, None] * (s[:, 1] - s[:, 0])[:, None]).reshape(-1, 2)
+
+
+def along(values: np.ndarray, levels: np.ndarray, z: np.ndarray) -> np.ndarray:
+    """Values given at ascending levels, at the heights z."""
+    return np.stack([np.interp(z, levels, column) for column in np.atleast_2d(np.asarray(values).T)], 1)
+
+
+def long_thoracic(meshes: list[dict], report: dict) -> None:
+    named = by_name(meshes)
+    nerve = named["Trunk of left long thoracic nerve"]
+    v = nerve["verts"]
+    ribs = [named[f"Left {n} rib"]["verts"] for n in ("second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth")]
+    sides = np.array([r[np.argmax(r[:, 0])] for r in ribs])
+    line = np.poly1d(np.polyfit(sides[:, 2], sides[:, 1], 2))  # the mid-axillary line
+    wall = [named["Left serratus anterior"], *[m for m in meshes if m["structure"] == "intercostal-muscles" or m["sourceName"].startswith("Left") and m["sourceName"].endswith(" rib")]]
+    levels = np.arange(v[:, 2].min() + 2, v[:, 2].max() - 1, 4.0)
+    own = centreline(v, levels)[:, :2]
+    radius = float(np.median(np.linalg.norm(v[:, :2] - along(own, levels, v[:, 2]), axis=1)))
+    path = own.copy()
+    share = smoothstep((1345 - levels) / 65)
+    for i, z in enumerate(levels):
+        if share[i] <= 0:
+            continue
+        y = (1 - share[i]) * own[i, 1] + share[i] * (line(z) + LTN_BEHIND_MM)
+        outline = np.vstack([section(m, z) for m in wall])
+        near = outline[(np.abs(outline[:, 1] - y) < 2.5) & (outline[:, 0] > 0)]
+        x = near[:, 0].max() + radius + 0.6 if len(near) else own[i, 0]
+        path[i] = [(1 - share[i]) * own[i, 0] + share[i] * x, y]
+    shift = gaussian_filter(path - own, [2.0, 0], mode="nearest")
+    nerve["verts"] = v + np.c_[along(shift, levels, v[:, 2]), np.zeros(len(v))]
+    nerve["derived"] = "Trajeto recuado para a linha axilar média, sobre o serrátil (na fonte ele desce à frente dos vasos torácicos laterais)."
+    report["longThoracic"] = {"moveMm": round(float(np.linalg.norm(shift, axis=1).max()), 1), "behindMidAxillaryLineMm": LTN_BEHIND_MM}
+
+
+def coracobrachialis(meshes: list[dict], report: dict) -> None:
+    named = by_name(meshes)
+    muscle, biceps, humerus = named["Left coracobrachialis"], named["Short head of left biceps brachii"], named["Left humerus"]
+    bundle = [named[n] for n in ("Left axillary artery", "Left brachial artery", "Left median nerve")]
+    v = muscle["verts"]
+    bottom, top = v[:, 2].min(), v[:, 2].max()
+    levels = np.arange(bottom + 3, top - 2, 3.0)
+    rows = []
+    for z in levels:
+        own = section(muscle, z)
+        medial, lateral = own[:, 0].min(), own[:, 0].max()
+        in_reach = lambda s: s[(s[:, 1] > own[:, 1].min() - 1) & (s[:, 1] < own[:, 1].max() + 1)]  # noqa: E731
+        need = max([0.0, *[s[:, 0].max() + 1.0 - medial for m in bundle if len(s := in_reach(section(m, z))) and s[:, 0].min() < lateral]])
+        room = min([12.0, *[s[:, 0].min() - 0.5 - lateral for m in (biceps, humerus) if len(s := in_reach(section(m, z)))]])
+        move = min(need, max(room, 0.0))
+        rows.append((medial, lateral, move, min(need - move, 0.45 * (lateral - medial))))
+    rows = np.array(rows)
+    ends = smoothstep((top - levels) / 22) * smoothstep((levels - bottom) / 25)
+    rows[:, 2:] = gaussian_filter(maximum_filter1d(rows[:, 2:], 5, axis=0), [2.5, 0], mode="nearest") * ends[:, None]
+    medial, lateral, move, squeeze = along(rows, levels, v[:, 2]).T
+    x = lateral + move - (lateral - v[:, 0]) * (1 - squeeze / np.maximum(lateral - medial, 1.0))
+    muscle["verts"] = np.c_[x, v[:, 1:]]
+    moved = untangle(
+        {"artery": [named["Left axillary artery"], named["Left brachial artery"]], "median": [named["Left median nerve"]], "vein": [named["Left axillary vein"], named["Left medial brachial vein"]]},
+        {"artery": 0.5}, [muscle, biceps, humerus], [named["Left basilic vein"], named["Left ulnar nerve"]], (1080.0, 1325.0))
+    report["coracobrachialis"] = {"lateralMm": round(float(rows[:, 2].max()), 1), "thinnerMm": round(float(rows[:, 3].max()), 1), "bundleMm": moved}
+
+
+def untangle(tubes: dict[str, list[dict]], mobility: dict[str, float], solids: list[dict], still: list[dict], reach: tuple[float, float], gap: float = 0.4) -> dict[str, float]:
+    """Moves the vessels and nerves of a bundle that runs mostly vertically out of the solids around it and off each
+    other and of the ones that stay `still`, section by section and by the shortest way. Returns the largest moves."""
+    levels = np.arange(reach[0], reach[1], 3.0)
+    ends = smoothstep((levels - reach[0]) / 18) * smoothstep((reach[1] - levels) / 18)
+    surfaces = [Surface(m["verts"], m["faces"]) for m in solids + still]
+    ropes = {}
+    for name, parts in tubes.items():
+        v = np.vstack([m["verts"] for m in parts])
+        line = centreline(v, levels)
+        here = (levels > v[:, 2].min()) & (levels < v[:, 2].max())
+        radius = float(np.median(np.linalg.norm(v[:, :2] - along(line[:, :2], levels, v[:, 2]), axis=1)[(v[:, 2] > reach[0]) & (v[:, 2] < reach[1])]))
+        ropes[name] = {"line": line, "here": here, "radius": radius, "move": np.zeros((len(levels), 2)), "mobility": mobility.get(name, 1.0)}
+    for _ in range(40):
+        for name, rope in ropes.items():
+            push = np.zeros((len(levels), 2))
+            at = rope["line"] + np.c_[rope["move"], np.zeros(len(levels))]
+            for surface in surfaces:
+                _, depth, normal = surface.query(at)
+                push += normal[:, :2] * np.clip(depth + rope["radius"] + gap, 0, 6)[:, None]
+            for other, rival in ropes.items():
+                if other == name:
+                    continue
+                apart = at[:, :2] - rival["line"][:, :2] - rival["move"]
+                distance = np.maximum(np.linalg.norm(apart, axis=1), 1e-6)
+                need = np.clip(rope["radius"] + rival["radius"] + gap - distance, 0, None) * rival["here"]
+                push += (need / distance)[:, None] * apart * rope["mobility"] / (rope["mobility"] + rival["mobility"])
+            rope["move"] = gaussian_filter(rope["move"] + 0.5 * push * (rope["here"] * ends)[:, None], [1.5, 0], mode="nearest")
+    for name, parts in tubes.items():
+        for m in parts:
+            v = m["verts"]
+            inside = (v[:, 2] > reach[0]) & (v[:, 2] < reach[1])
+            m["verts"] = v + np.c_[along(ropes[name]["move"] * ends[:, None], levels, v[:, 2]) * inside[:, None], np.zeros(len(v))]
+    return {name: round(float(np.linalg.norm(rope["move"], axis=1).max()), 1) for name, rope in ropes.items()}
+
+
+def musculocutaneous(meshes: list[dict], report: dict) -> None:
+    named = by_name(meshes)
+    nerve, muscle, humerus = named["Left musculocutaneous nerve"], named["Left coracobrachialis"], named["Left humerus"]
+    biceps = [named["Short head of left biceps brachii"], named["Long head of left biceps brachii"]]
+    v = nerve["verts"]
+    origin = muscle["verts"][np.argmax(muscle["verts"][:, 2])]  # tip of the coracoid
+    levels = np.arange(v[:, 2].min() + 2, v[:, 2].max() - 1, 4.0)
+    own = centreline(v, levels)[:, :2]
+    outline = {z: section(muscle, z) for z in levels}
+    reach = np.array([np.hypot(np.linalg.norm(o.mean(0) - origin[:2]), z - origin[2]) if len(o := outline[z]) else np.nan for z in levels])
+    entry = float(levels[np.nanargmin(np.abs(np.where(levels < origin[2], reach, np.nan) - NERVE_ENTRY_MM))])
+    path = own.copy()
+    weight = np.zeros(len(levels))
+    for i, z in enumerate(levels):
+        across = (entry - z) / 14 - 1  # -1 where it enters, on the medial side of the muscle, 1 where it comes out on the lateral side
+        if -3.2 < across <= 1 and len(outline[z]):
+            o = outline[z]
+            side = np.clip(0.5 * (across + 1), 0, 1)
+            x = (1 - side) * (o[:, 0].min() - 1.6) + side * (o[:, 0].max() + 1.6)
+            near = o[np.abs(o[:, 0] - np.clip(x, o[:, 0].min() + 1, o[:, 0].max() - 1)) < 1.5]
+            path[i], weight[i] = [x, 0.5 * (near[:, 1].min() + near[:, 1].max())], smoothstep((across + 3.2) / 2.0)
+        elif across > 1 and z > 1085:  # deep to the biceps, from its medial third to its lateral border at the elbow
+            belly = np.vstack([section(m, z) for m in biceps])
+            t = smoothstep((entry - 28 - z) / (entry - 28 - 1100))
+            lo, hi = belly[:, 0].min(), belly[:, 0].max()
+            x = lo + (0.35 + 0.6 * t) * (hi - lo)
+            y = belly[np.abs(belly[:, 0] - x) < 1.5][:, 1].max() + 1.6
+            bone = section(humerus, z)
+            bone = bone[np.abs(bone[:, 0] - x) < 1.5]
+            if len(bone):
+                y = min(y, bone[:, 1].min() - 1.4)
+            path[i], weight[i] = [x, y], smoothstep((z - 1085) / 35)
+    shift = gaussian_filter((path - own) * weight[:, None], [1.8, 0], mode="nearest")
+    nerve["verts"] = v + np.c_[along(shift, levels, v[:, 2]), np.zeros(len(v))]
+    nerve["derived"] = "Trajeto refeito no braço: atravessa o coracobraquial e segue sob o bíceps (na fonte ele passa por dentro do bíceps)."
+    report["musculocutaneous"] = {"moveMm": round(float(np.linalg.norm(shift, axis=1).max()), 1), "entryHeight": round(entry), "fromCoracoidMm": NERVE_ENTRY_MM}
+
+
+# --------------------------------------------------------------------------------------------------
 def spread(v: np.ndarray, value: np.ndarray, radius: float, sigma: float) -> np.ndarray:
     """A push needed at some vertices, given to their surroundings: the largest one within `radius`, then a Gaussian mean."""
     if value.max(initial=0.0) <= 0:
@@ -290,4 +449,7 @@ def correct(meshes: list[dict]) -> dict:
     pectoral_origin(meshes, report)
     latissimus_crest(meshes, report)
     thoracodorsal_hilum(meshes, report)
+    long_thoracic(meshes, report)
+    coracobrachialis(meshes, report)
+    musculocutaneous(meshes, report)
     return report
