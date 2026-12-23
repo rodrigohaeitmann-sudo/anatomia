@@ -82,6 +82,14 @@ export type ModelLandmarks = {
   thoracodorsalNerveDistal: Landmark;
   axillaryArteryCenter: Landmark;
   skinPaddleCenter: Landmark;
+  /** the middle of every group of lymph nodes (scripts/hybrid/body_local.py, lymph_nodes) */
+  nodesAnterior: Landmark;
+  nodesPosterior: Landmark;
+  nodesLateral: Landmark;
+  nodesCentral: Landmark;
+  nodesApical: Landmark;
+  nodesInterpectoral: Landmark;
+  nodesParasternal: Landmark;
   unitsPerMm: number;
 };
 

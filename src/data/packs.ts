@@ -75,6 +75,15 @@ export type PackFolder = { id: string; title: string; short: string; description
 
 const breastParts = ["breast", "breast-fat", "breast-ligaments", "nipple-areola"];
 const thoracicCage = ["chest-wall", "costal-cartilages"];
+/** the groups of axillary nodes by level: their colours are those of the space (surgicalSpaces.ts, nodeTints) */
+const bergLabels: PackLabel[] = [
+  { structure: "axillary-lymph-nodes", near: "nodesAnterior", text: "Nível I: anterior" },
+  { structure: "axillary-lymph-nodes", near: "nodesPosterior", text: "Nível I: posterior" },
+  { structure: "axillary-lymph-nodes", near: "nodesLateral", text: "Nível I: lateral" },
+  { structure: "axillary-lymph-nodes", near: "nodesCentral", text: "Nível II: central" },
+  { structure: "axillary-lymph-nodes", near: "nodesApical", text: "Nível III: apical" },
+  { structure: "axillary-lymph-nodes", near: "nodesInterpectoral", text: "Interpeitorais (Rotter)" },
+];
 const axillaryNerves = ["thoracodorsal-nerve", "long-thoracic-nerve", "intercostobrachial-nerve", "pectoral-nerves"];
 const axillaryVessels = ["axillary-vessels", "lateral-thoracic-vessels", "subscapular-vessels", "thoracodorsal-vessels", "thoracoacromial-vessels"];
 // Schematic structures traced from the literature (src/data/breastAnatomy.json).
@@ -492,16 +501,20 @@ export const packGroups: PackGroup[] = [
           {
             id: "grupos",
             title: "Grupos linfonodais",
-            description: "Linfonodos em relação à mama, à veia axilar e à cadeia torácica interna.",
-            structures: ["breast", "nipple-areola", "axillary-lymph-nodes", "axillary-vessels", "internal-thoracic-vessels", "pectoralis-minor", ...thoracicCage],
+            description: "Cada grupo acompanha um vaso: o anterior, a torácica lateral; o posterior, a subescapular e a toracodorsal; o lateral, a veia axilar junto ao braço. O central fica atrás do peitoral menor e o apical, medial a ele.",
+            structures: ["breast", "nipple-areola", "axillary-lymph-nodes", "axillary-vessels", "lateral-thoracic-vessels", "subscapular-vessels", "thoracodorsal-vessels", "internal-thoracic-vessels", "pectoralis-minor", ...thoracicCage],
             focus: ["axillary-lymph-nodes"],
             orientation: "anterolateral",
             anchor: "axillaryArteryCenter",
             distance: 0.8,
             labels: [
-              { structure: "axillary-lymph-nodes", near: "axillaryArteryCenter", nearOffsetMm: [9, -46, 28], text: "Grupo anterior (peitoral)" },
-              { structure: "axillary-lymph-nodes", near: "axillaryArteryCenter", nearOffsetMm: [-20, -50, -32], text: "Central / apical" },
-              { structure: "axillary-lymph-nodes", near: "internal-thoracic-vessels", text: "Paraesternais" },
+              { structure: "axillary-lymph-nodes", near: "nodesAnterior", text: "Anterior (peitoral)" },
+              { structure: "axillary-lymph-nodes", near: "nodesPosterior", text: "Posterior (subescapular)" },
+              { structure: "axillary-lymph-nodes", near: "nodesLateral", text: "Lateral (umeral)" },
+              { structure: "axillary-lymph-nodes", near: "nodesCentral", text: "Central" },
+              { structure: "axillary-lymph-nodes", near: "nodesApical", text: "Apical" },
+              { structure: "axillary-lymph-nodes", near: "nodesInterpectoral", text: "Interpeitorais (Rotter)" },
+              { structure: "axillary-lymph-nodes", near: "nodesParasternal", text: "Paraesternais" },
               { structure: "pectoralis-minor", near: "axillaryArteryCenter", text: "Peitoral menor" },
             ],
             relations: ["~75% da linfa mamária drena para a axila; quadrantes mediais também para a cadeia paraesternal", "O sentinela costuma estar no nível I, no grupo anterior"],
@@ -513,6 +526,7 @@ export const packGroups: PackGroup[] = [
             structures: ["pectoralis-minor", "axillary-lymph-nodes", "axillary-vessels", "serratus-anterior", ...thoracicCage],
             orientation: "anterolateral",
             space: "berg-levels",
+            labels: bergLabels,
             relations: ["Nível I: lateral à borda lateral do peitoral menor", "Nível II: posterior ao peitoral menor", "Nível III: medial à borda medial, até o ápice"],
           },
         ],
@@ -638,6 +652,7 @@ export const packGroups: PackGroup[] = [
             structures: ["pectoralis-minor", "axillary-lymph-nodes", "axillary-vessels", "serratus-anterior", "long-thoracic-nerve", "thoracodorsal-nerve", ...thoracicCage],
             orientation: "anterolateral",
             space: "berg-levels",
+            labels: bergLabels,
             relations: ["O nível III exige afastar ou seccionar o peitoral menor", "Veia axilar é o limite superior dos níveis I e II"],
           },
         ],

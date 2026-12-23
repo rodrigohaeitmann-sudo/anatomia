@@ -353,7 +353,14 @@ export const anatomyDetails: Record<string, AnatomyDetail> = {
   "axillary-lymph-nodes": {
     summary: "Linfonodos axilares (grupos anterior/peitoral, posterior/subescapular, lateral/umeral, central e apical), interpeitorais (Rotter) e paraesternais.",
     drainage: "Recebem ~75% da drenagem linfática da mama; os paraesternais drenam os quadrantes mediais.",
-    landmarks: ["Níveis de Berg: I lateral, II posterior e III medial ao peitoral menor"],
+    landmarks: [
+      "Anterior: ao longo dos vasos torácicos laterais, na borda do peitoral menor",
+      "Posterior: ao longo dos vasos subescapulares e toracodorsais, sobre a parede posterior",
+      "Lateral: atrás e medial à veia axilar, junto ao braço",
+      "Central: na gordura atrás do peitoral menor; recebe os três anteriores",
+      "Apical: ao longo da veia axilar, medial ao peitoral menor, até a primeira costela",
+      "Níveis de Berg: I lateral, II posterior e III medial ao peitoral menor",
+    ],
     surgical: ["Linfonodo sentinela geralmente no nível I (grupo anterior)", "Linfadenectomia clássica: níveis I e II, abaixo da veia axilar, preservando toracodorsal e torácico longo"],
   },
   skin: {

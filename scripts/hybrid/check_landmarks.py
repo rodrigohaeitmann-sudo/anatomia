@@ -5,7 +5,8 @@ Every row is a measurement with the range it has to stay in and where the range 
 in the plan):
   1. vertebral levels of the surface landmarks;            2. midline, front against back;
   3. the breast of the donor on the chest wall;            4. abdomen and pelvis;
-  5. nerves and vessels against bone and muscle;           6. muscles on their attachment areas;
+  5. nerves and vessels against bone and muscle, lymph nodes along their vessels and at their level;
+  6. muscles on their attachment areas;
   7. soft tissue over every palpable landmark, and against the depths the body was fitted to;
   8. the skin closed, and nothing out through it but the nipples;
   9. both sides of the body present, and the landmark cards up to date.
@@ -20,6 +21,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import trimesh
 from scipy.spatial import cKDTree
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -51,6 +53,8 @@ REFERENCES = {
     "Toracico-longo": "Nervo torácico longo em 32 lados de cadáveres: na linha axilar média ou atrás dela (PMC3642740)",
     "Flatow": "Flatow et al., 1989 (musculocutâneo a 31–82 mm do coracoide, média 56)",
     "Grande-dorsal": "StatPearls, retalho do grande dorsal (hilo a 1–4 cm da borda lateral)",
+    "Linfonodos": "StatPearls, linfonodos axilares (NBK559188): 20 a 30, cinco grupos, níveis pelo peitoral menor",
+    "Linfonodos-R": "Radiopaedia, linfonodos axilares: vaso que cada grupo acompanha",
     "Modelo": "limite do próprio modelo",
 }
 
@@ -190,6 +194,33 @@ def relations() -> None:
     within("Relações", "Artéria torácica lateral à frente do nervo torácico longo", float(min(before)) / 10, 0.3, 8, ("Moore",), "cm", digits=1)
 
 
+def lymph_nodes() -> None:
+    """Every group along the vessels it is named after, at its level of Berg: lateral to, behind or medial to the pectoralis minor."""
+    b = body()
+    nodes = {}
+    for key in ("anterior", "posterior", "lateral", "central", "apical"):
+        v, f = b.source(f"Left {key} axillary nodes")
+        nodes[key] = np.array([part.vertices.mean(0) for part in trimesh.Trimesh(v, f, process=True).split(only_watertight=False)])
+    total = sum(map(len, nodes.values()))
+    within("Linfonodos", "Linfonodos axilares", total, 20, 30, ("Linfonodos",), "", norm="cinco grupos")
+    minor = b.source("Left pectoralis minor")[0]
+    heights = np.arange(minor[:, 1].min() + 4, minor[:, 1].max() - 2, 4.0)
+    edges = np.array([[np.percentile(x, 2), np.percentile(x, 98)] for y in heights for x in [minor[np.abs(minor[:, 1] - y) < 3, 0]]])  # lateral (smaller x), medial
+    names = {"anterior": ("I", ["Left lateral thoracic vein", "Left lateral thoracic artery"], "vasos torácicos laterais"), "posterior": ("I", ["Left thoracodorsal vein", "Left subscapular vein", "Left thoracodorsal artery", "Trunk of left subscapular artery"], "vasos subescapulares e toracodorsais"),
+             "lateral": ("I", ["Left axillary vein"], "veia axilar"), "central": ("II", ["Left axillary vein"], "veia axilar"), "apical": ("III", ["Left axillary vein"], "veia axilar")}
+    for key, (level, vessels, called) in names.items():
+        p = nodes[key]
+        lateral, medial = (np.interp(p[:, 1], heights, edges[:, k]) for k in (0, 1))
+        at = np.where(p[:, 0] > medial, "III", np.where(p[:, 0] < lateral, "I", "II"))
+        right = int((at == level).sum())
+        record("Linfonodos", f"Grupo {key}: nível de Berg", f"{right} de {len(p)} no nível {level}", f"nível {level}", right == len(p), ("Linfonodos",), value=right)
+        behind_minor = key == "central"
+        within("Linfonodos", f"Grupo {key}: o mais distante, até {called}", max(b.distance(vessels, q) for q in p), 0, 35 if behind_minor else 18, ("Linfonodos-R",), norm="na gordura atrás do peitoral menor" if behind_minor else "acompanha o vaso")
+    vein = b.source("Left axillary vein")[0]
+    behind = [float(np.median(near[:, 2])) - q[2] for q in nodes["lateral"] if len(near := vein[np.linalg.norm(vein[:, :2] - q[:2], axis=1) < 14])]
+    record("Linfonodos", "Grupo lateral atrás da veia axilar", f"{np.median(behind):.0f} mm atrás", "posteromedial à veia", np.median(behind) > 0, ("Linfonodos-R",), value=float(np.median(behind)))
+
+
 # ---- 6. muscles on their attachments ------------------------------------------------------------------------------------
 def attachments() -> None:
     b = body()
@@ -318,7 +349,7 @@ def completeness() -> None:
 
 
 def main() -> None:
-    for part in (levels, midline, breast, abdomen, relations, attachments, soft_tissue, skin, completeness):
+    for part in (levels, midline, breast, abdomen, relations, lymph_nodes, attachments, soft_tissue, skin, completeness):
         part()
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps({"rows": rows, "references": REFERENCES}, ensure_ascii=False, indent=1) + "\n")

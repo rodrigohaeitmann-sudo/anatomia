@@ -268,10 +268,10 @@ Esforço: P (dias), M (1–2 semanas), G (3 semanas ou mais). Cada fase termina 
 | 1.4 Luz e rótulos | feito | A luz acompanha a câmera, com sombra suave; o rótulo some quando a âncora fica atrás do corpo. Falta rever os rótulos nas 267 vistas |
 | 1.5 Transparência | feito | Por ordem fixa das camadas mais a face mais próxima, em vez de transparência independente da ordem |
 | 2.1 Corpo feminino sob a pele feminina | feito, via A | Base masculina deformada para o corpo da doadora |
-| 2.2 Registro por marcos; 2.3 linha mediana; 2.5 correções locais; 2.6 completar o corpo | feito | |
+| 2.2 Registro por marcos; 2.3 linha mediana; 2.5 correções locais; 2.6 completar o corpo | feito | Inclui os linfonodos axilares, refeitos ao longo dos vasos |
 | 2.4 Mama de referência | a fazer | |
 | 2.7 Nervos que deslizam | em teste | `pose_tubes.py`, ainda fora do modelo; os nervos continuam esticando nas poses |
-| 3.1 Conferência de marcos; 3.2 penetrações | feito | 73 medidas; `npm run check` roda tudo, também no CI |
+| 3.1 Conferência de marcos; 3.2 penetrações | feito | 85 medidas; `npm run check` roda tudo, também no CI |
 | 3.3 Ficha do marco; 3.4 terminologia | a fazer | |
 | Fases 4 e 5 | a fazer | |
 
@@ -292,6 +292,7 @@ Esforço: P (dias), M (1–2 semanas), G (3 semanas ou mais). Cada fase termina 
 | Nervo torácico longo | 3,2 cm à frente da linha axilar média | 0,7 cm atrás dela |
 | Músculos sobre as áreas de fixação (até 10 mm) | 51 de 55 | 53 de 53 |
 | Topo da mama na linha hemiclavicular | 3,9 cm acima da 4ª costela | 2º espaço intercostal |
+| Linfonodos axilares | 18; o grupo posterior ficava junto da veia axilar, e o lateral, o central e o apical, amontoados junto dos vasos toracodorsais | 25, cada grupo junto do seu vaso e no seu nível de Berg |
 | Sulco inframamário; mamilo | 7ª costela; 5º espaço, a 11,0 cm da linha do esterno | iguais: é a mama real da doadora |
 
 As fixações passaram de 55 para 53 porque duas áreas da origem do peitoral maior eram da metade oposta do esterno.
@@ -307,6 +308,7 @@ As fixações passaram de 55 para 53 porque duas áreas da origem do peitoral ma
 - **Material da pele (1.3).** A luz difundida sob a pele alarga a borda da sombra e avermelha onde a superfície se curva muito (dedos, mamilo, dobras). O tom muda por região com uma função só da posição em repouso, a mesma para todas as peças: por isso não há emenda de cor no dorso nem no abdome dos resultados. Ficaram de fora, de propósito, o segundo brilho (dava aspecto molhado) e o mapa de espessura (só aparece em orelhas e dedos contra a luz).
 - **Veias da pele.** As manchas azuladas que apareciam em G4 viraram veias superficiais desenhadas, que saem da aréola para a axila, o esterno e a clavícula. São ilustrativas.
 - **Aréola e mamilo (1.6).** O complexo da fonte tem 26 mm de largura, e ao ser levado pelo mapa da mama saía oval (65 × 39 mm em G4) e com um degrau na borda. Agora só o lugar do mamilo vem da fonte. A aréola é um círculo em volta dele, com os tubérculos de Montgomery em relevo: 40 mm em repouso, que é a média publicada, e de 50 a 90 mm nos graus de ptose, que são os valores do desenho cirúrgico (não achei série que os meça). O mamilo tem 13 × 7 mm e não estica com a pele.
+- **Linfonodos axilares (2.5).** Na fonte (Z-Anatomy) os grupos não ficam onde o nome diz. Foram refeitos como grãos de 5 a 14 mm: o grupo anterior ao longo dos vasos torácicos laterais, o posterior ao longo dos subescapulares e toracodorsais, o lateral atrás da veia axilar, o central na gordura atrás do peitoral menor e o apical junto da veia, medial ao músculo. Nas vistas dos níveis de Berg, a cor de cada grupo é a do seu nível, e os linfonodos acompanham o braço nas poses. Número e tamanho são de desenho, dentro da faixa publicada (20 a 30).
 - **Mama ptótica.** A bolsa pendente tinha uma quina no polo inferior; agora é redonda, com o mesmo volume.
 - **Mamoplastia.**
   - Os ramos da marcação vertical passavam a 1,5 mm do sulco na ptose I; agora ficam a pelo menos 2 cm.
@@ -327,6 +329,7 @@ As fixações passaram de 55 para 53 porque duas áreas da origem do peitoral ma
 
 - Aréola de 4,0 cm e mamilo de 1,3 × 0,9 cm, em média, em 600 mamas (Sanuki, Fukuma e Uchida, 2009; só o resumo foi lido): https://link.springer.com/doi/10.1007/s00266-008-9194-y
 - Tubérculos de Montgomery, de 4 a 25 por lado: https://radiopaedia.org/articles/25745
+- Linfonodos axilares: 20 a 30, cinco grupos, três níveis (StatPearls): https://www.ncbi.nlm.nih.gov/books/NBK559188/; grupo lateral atrás e medial à veia: https://radiopaedia.org/articles/axillary-nodes; número por grupo: https://www.kenhub.com/en/library/anatomy/axillary-lymph-nodes
 - Epigástrica inferior a 4–8 cm da linha mediana (100 tomografias): https://pmc.ncbi.nlm.nih.gov/articles/PMC1356210
 - Nervo axilar abaixo do acrômio: https://pmc.ncbi.nlm.nih.gov/articles/PMC2840821/ e https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4544516/
 - Nervo musculocutâneo e coracoide (Flatow et al., 1989): https://scholars.mssm.edu/en/publications/an-anatomic-study-of-the-musculocutaneous-nerve-and-its-relations-2/

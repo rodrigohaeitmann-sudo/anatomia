@@ -22,6 +22,18 @@ export type SurgicalSpace = {
   pearls: string[];
 };
 
+/** Colours of the levels of Berg: I lateral to, II behind and III medial to the pectoralis minor. */
+export const bergColors = { I: "#facc15", II: "#fb923c", III: "#a78bfa" };
+/** the groups of lymph nodes (meshes of the model) by their level; the interpectoral ones count as level II */
+export const nodeTints: Record<string, string> = {
+  za_Anterior_axillary_nodesl: bergColors.I,
+  za_Posterior_axillary_nodesl: bergColors.I,
+  za_Lateral_axillary_nodesl: bergColors.I,
+  za_Central_axillary_nodesl: bergColors.II,
+  za_Interpectoral_nodesl: bergColors.II,
+  za_Apical_axillary_nodesl: bergColors.III,
+};
+
 export const surgicalSpaces: SurgicalSpace[] = [
   {
     id: "axilla",
@@ -52,7 +64,8 @@ export const surgicalSpaces: SurgicalSpace[] = [
     contents: ["axillary-lymph-nodes", "thoracodorsal-nerve", "long-thoracic-nerve", "intercostobrachial-nerve"],
     view: "anterior",
     hide: ["skin", "breast", "breast-fat", "nipple-areola", "breast-ligaments", "pectoralis-major", "pectoral-fascia"],
-    pearls: ["Nível I: lateral à borda lateral do peitoral menor (sentinela, grupos anterior, posterior e lateral)", "Nível II: posterior ao peitoral menor (grupo central, Rotter)", "Nível III: medial à borda medial (apical, infraclavicular)"],
+    tint: nodeTints,
+    pearls: ["Nível I (amarelo): lateral à borda lateral do peitoral menor; grupos anterior, posterior e lateral, onde costuma estar o sentinela", "Nível II (laranja): atrás do peitoral menor (grupo central) e entre os dois peitorais (Rotter)", "Nível III (violeta): medial à borda medial; grupo apical, até a primeira costela"],
   },
   {
     id: "rotter",

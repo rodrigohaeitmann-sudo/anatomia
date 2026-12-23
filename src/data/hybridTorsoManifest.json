@@ -71,6 +71,56 @@
         "entryHeight": 1282,
         "fromCoracoidMm": 56.0
       },
+      "lymphNodes": {
+        "nodes": 38,
+        "movedMm": 10.2,
+        "insideMm": {
+          "apical": 1.8,
+          "central": 0.4,
+          "lateral": 0.0,
+          "posterior": 0.0,
+          "anterior": 0.0,
+          "Left interpectoral nodes": 0.0,
+          "Left parasternal nodes": 0.0
+        },
+        "levels": {
+          "anterior": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "posterior": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "lateral": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "central": [
+            2,
+            2,
+            2,
+            2
+          ],
+          "apical": [
+            3,
+            3,
+            3,
+            3,
+            3
+          ]
+        }
+      },
       "skinClearance": {
         "largestPushMm": 4.2,
         "meshes": {
@@ -108,7 +158,7 @@
       }
     }
   },
-  "totalTriangles": 2208650,
+  "totalTriangles": 2215454,
   "landmarks": {
     "frame": "viewer (frame.py): y cranial, z anterior; operative side presented as right, at negative x",
     "nipple": [
@@ -211,6 +261,41 @@
       -0.6913,
       -0.387,
       -0.86
+    ],
+    "nodesAnterior": [
+      -0.6276,
+      0.3314,
+      -0.0893
+    ],
+    "nodesPosterior": [
+      -0.6571,
+      0.5247,
+      -0.3261
+    ],
+    "nodesLateral": [
+      -0.6717,
+      0.6642,
+      -0.3086
+    ],
+    "nodesCentral": [
+      -0.5317,
+      0.7191,
+      -0.2763
+    ],
+    "nodesApical": [
+      -0.3944,
+      0.912,
+      -0.2153
+    ],
+    "nodesInterpectoral": [
+      -0.4759,
+      0.5406,
+      0.0339
+    ],
+    "nodesParasternal": [
+      0.0374,
+      0.3374,
+      0.2451
     ],
     "unitsPerMm": 0.006953
   },
@@ -1024,9 +1109,9 @@
       "group": "Vasos",
       "visible": false,
       "labelAnchor": [
-        1.5253,
-        0.0515,
-        -0.2701
+        1.2572,
+        0.0331,
+        -0.0407
       ],
       "meshNames": [
         "mirror_bp43_FJ2220",
@@ -1263,9 +1348,9 @@
       "group": "Linfáticos",
       "visible": false,
       "labelAnchor": [
-        -0.499,
-        0.4708,
-        -0.0769
+        -0.5201,
+        0.5866,
+        -0.017
       ],
       "meshNames": [
         "za_Anterior_axillary_nodesl",
@@ -3864,7 +3949,8 @@
       "source": "Z-Anatomy",
       "sourceName": "Left anterior axillary nodes",
       "license": "CC BY-SA 4.0",
-      "triangles": 1008
+      "derived": "Linfonodos refeitos ao longo dos vasos que cada grupo acompanha (na fonte, os grupos axilares não ficam onde o nome diz). Tamanho e número são de desenho.",
+      "triangles": 1260
     },
     {
       "name": "za_Posterior_axillary_nodesl",
@@ -3873,7 +3959,8 @@
       "source": "Z-Anatomy",
       "sourceName": "Left posterior axillary nodes",
       "license": "CC BY-SA 4.0",
-      "triangles": 1008
+      "derived": "Linfonodos refeitos ao longo dos vasos que cada grupo acompanha (na fonte, os grupos axilares não ficam onde o nome diz). Tamanho e número são de desenho.",
+      "triangles": 1512
     },
     {
       "name": "za_Lateral_axillary_nodesl",
@@ -3882,7 +3969,8 @@
       "source": "Z-Anatomy",
       "sourceName": "Left lateral axillary nodes",
       "license": "CC BY-SA 4.0",
-      "triangles": 336
+      "derived": "Linfonodos refeitos ao longo dos vasos que cada grupo acompanha (na fonte, os grupos axilares não ficam onde o nome diz). Tamanho e número são de desenho.",
+      "triangles": 1260
     },
     {
       "name": "za_Central_axillary_nodesl",
@@ -3891,7 +3979,8 @@
       "source": "Z-Anatomy",
       "sourceName": "Left central axillary nodes",
       "license": "CC BY-SA 4.0",
-      "triangles": 336
+      "derived": "Linfonodos refeitos ao longo dos vasos que cada grupo acompanha (na fonte, os grupos axilares não ficam onde o nome diz). Tamanho e número são de desenho.",
+      "triangles": 1008
     },
     {
       "name": "za_Apical_axillary_nodesl",
@@ -3900,7 +3989,8 @@
       "source": "Z-Anatomy",
       "sourceName": "Left apical axillary nodes",
       "license": "CC BY-SA 4.0",
-      "triangles": 336
+      "derived": "Linfonodos refeitos ao longo dos vasos que cada grupo acompanha (na fonte, os grupos axilares não ficam onde o nome diz). Tamanho e número são de desenho.",
+      "triangles": 1260
     },
     {
       "name": "za_Interpectoral_nodesl",
@@ -3909,7 +3999,8 @@
       "source": "Z-Anatomy",
       "sourceName": "Left interpectoral nodes",
       "license": "CC BY-SA 4.0",
-      "triangles": 840
+      "derived": "Linfonodos refeitos ao longo dos vasos que cada grupo acompanha (na fonte, os grupos axilares não ficam onde o nome diz). Tamanho e número são de desenho.",
+      "triangles": 1260
     },
     {
       "name": "za_Parasternal_nodesl",
@@ -3918,7 +4009,8 @@
       "source": "Z-Anatomy",
       "sourceName": "Left parasternal nodes",
       "license": "CC BY-SA 4.0",
-      "triangles": 1344
+      "derived": "Linfonodos refeitos ao longo dos vasos que cada grupo acompanha (na fonte, os grupos axilares não ficam onde o nome diz). Tamanho e número são de desenho.",
+      "triangles": 2016
     },
     {
       "name": "za_Lateral_pectoral_nervel",
@@ -5312,7 +5404,8 @@
       "license": "CC BY-SA 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 504
+      "derived": "Linfonodos refeitos ao longo dos vasos que cada grupo acompanha (na fonte, os grupos axilares não ficam onde o nome diz). Tamanho e número são de desenho.",
+      "triangles": 630
     },
     {
       "name": "mirror_za_Posterior_axillary_nodesl",
@@ -5323,7 +5416,8 @@
       "license": "CC BY-SA 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 504
+      "derived": "Linfonodos refeitos ao longo dos vasos que cada grupo acompanha (na fonte, os grupos axilares não ficam onde o nome diz). Tamanho e número são de desenho.",
+      "triangles": 756
     },
     {
       "name": "mirror_za_Lateral_axillary_nodesl",
@@ -5334,7 +5428,8 @@
       "license": "CC BY-SA 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 168
+      "derived": "Linfonodos refeitos ao longo dos vasos que cada grupo acompanha (na fonte, os grupos axilares não ficam onde o nome diz). Tamanho e número são de desenho.",
+      "triangles": 630
     },
     {
       "name": "mirror_za_Central_axillary_nodesl",
@@ -5345,7 +5440,8 @@
       "license": "CC BY-SA 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 168
+      "derived": "Linfonodos refeitos ao longo dos vasos que cada grupo acompanha (na fonte, os grupos axilares não ficam onde o nome diz). Tamanho e número são de desenho.",
+      "triangles": 756
     },
     {
       "name": "mirror_za_Apical_axillary_nodesl",
@@ -5356,7 +5452,8 @@
       "license": "CC BY-SA 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 168
+      "derived": "Linfonodos refeitos ao longo dos vasos que cada grupo acompanha (na fonte, os grupos axilares não ficam onde o nome diz). Tamanho e número são de desenho.",
+      "triangles": 630
     },
     {
       "name": "mirror_za_Interpectoral_nodesl",
@@ -5367,7 +5464,8 @@
       "license": "CC BY-SA 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 420
+      "derived": "Linfonodos refeitos ao longo dos vasos que cada grupo acompanha (na fonte, os grupos axilares não ficam onde o nome diz). Tamanho e número são de desenho.",
+      "triangles": 630
     },
     {
       "name": "mirror_za_Parasternal_nodesl",
@@ -5378,7 +5476,8 @@
       "license": "CC BY-SA 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 672
+      "derived": "Linfonodos refeitos ao longo dos vasos que cada grupo acompanha (na fonte, os grupos axilares não ficam onde o nome diz). Tamanho e número são de desenho.",
+      "triangles": 1008
     },
     {
       "name": "mirror_za_Lateral_pectoral_nervel",

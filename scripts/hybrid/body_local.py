@@ -19,11 +19,15 @@ records of build_hybrid_model.MESHES (source frame: mm, +x left, -y anterior, +z
   belly goes lateral, against the short head of the biceps, and the bundle comes out on its medial side.
 * `musculocutaneous`: the nerve pierces the coracobrachialis NERVE_ENTRY_MM from the coracoid and goes on deep to the
   biceps; in the source it runs in front of the first and inside the second.
+* `lymph_nodes`: the axillary groups of the source do not lie where their names say (its "apical", "central" and
+  "lateral" nodes are together on the posterior wall, its "posterior" ones on the axillary vein beside the humerus), and
+  its nodes are spheres 2.4 mm wide. They are laid again along the vessels each group follows.
 * `clear_skin`: nothing deep lies closer to the skin than MIN_DEPTH.
 """
 from __future__ import annotations
 
 import numpy as np
+import trimesh
 from scipy.interpolate import CubicSpline
 from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinates, maximum_filter, maximum_filter1d
 from scipy.spatial import cKDTree
@@ -42,6 +46,15 @@ ITA_STRUCTURES = {"internal-thoracic-vessels", "intercostal-vessels", "intercost
 ITA_NAMES = {"Left parasternal nodes", "Right superior epigastric artery"}
 NERVE_ENTRY_MM = 56.0  # musculocutaneous nerve: mean distance from the coracoid to the coracobrachialis (31 to 82 in 93 cadavers)
 LTN_BEHIND_MM = 6.0  # long thoracic nerve: behind the most lateral point of the ribs
+# Axillary nodes (StatPearls NBK559188; Radiopaedia, axillary lymph nodes): anterior, along the lateral thoracic vessels
+# at the border of the pectoralis minor; posterior, along the subscapular and thoracodorsal vessels; lateral, behind and
+# medial to the axillary vein beside the humerus; central, in the fat behind the pectoralis minor; apical, along the vein
+# medial to that muscle, up to the first rib. 20 to 30 nodes in all; 6-7 posterior, 3-4 central and 4-5 apical (Kenhub).
+# Their sizes (semi-axes, mm) are drawn.
+NODES = {"anterior": 5, "posterior": 6, "lateral": 5, "central": 4, "apical": 5}
+NODE_MM = (4.6, 2.9, 2.3)
+SMALL_NODE_MM = {"Left interpectoral nodes": (3.0, 2.1, 1.6), "Left parasternal nodes": (2.6, 1.8, 1.5)}
+NODE_GAP = 0.7  # between a node and what is round it
 # clearance under the skin by tissue (mm)
 MIN_DEPTH = {"bone": 4.0, "cartilage": 4.0, "muscle": 3.0}
 MIN_DEPTH_OTHER = 2.5
@@ -423,6 +436,137 @@ def spread(v: np.ndarray, value: np.ndarray, radius: float, sigma: float) -> np.
     return np.maximum(out, value)
 
 
+def bean(centre: np.ndarray, along: np.ndarray, hilum: np.ndarray, size: tuple[float, float, float], sectors: int = 14, rings: int = 9) -> tuple[np.ndarray, np.ndarray]:
+    """A lymph node: an ellipsoid with its long axis `along`, dented on the side of the hilum."""
+    along = along / np.linalg.norm(along)
+    hilum = hilum - (hilum @ along) * along
+    hilum /= np.linalg.norm(hilum)
+    polar, turn = np.linspace(0, np.pi, rings + 2)[1:-1], np.linspace(0, 2 * np.pi, sectors, endpoint=False)
+    p, t = (g.ravel() for g in np.meshgrid(polar, turn, indexing="ij"))
+    unit = np.vstack([np.stack([np.cos(p), np.sin(p) * np.cos(t), np.sin(p) * np.sin(t)], 1), [[1.0, 0, 0], [-1.0, 0, 0]]])
+    local = unit * size
+    local[:, 1] -= 0.55 * size[1] * np.exp(-((unit[:, 0] / 0.42) ** 2)) * np.clip(unit[:, 1], 0, 1) ** 2  # the hilum
+    local[:, 1] -= 0.35 * size[1] * (1 - unit[:, 0] ** 2) - 0.2 * size[1]  # the whole of it bends away from it
+    v = centre + local @ np.stack([along, hilum, np.cross(along, hilum)])
+    k, j, last = np.arange(sectors), (np.arange(sectors) + 1) % sectors, len(p)
+    f = [np.vstack([np.stack([i * sectors + k, (i + 1) * sectors + k, i * sectors + j], 1), np.stack([i * sectors + j, (i + 1) * sectors + k, (i + 1) * sectors + j], 1)]) for i in range(rings - 1)]
+    f.append(np.stack([np.full(sectors, last), k, j], 1))
+    f.append(np.stack([np.full(sectors, last + 1), (rings - 1) * sectors + j, (rings - 1) * sectors + k], 1))
+    return v, np.vstack(f)
+
+
+def within(p: np.ndarray, corners: np.ndarray) -> np.ndarray:
+    """Whether points are inside a mesh (triangles [m, 3, 3]), by its winding number: also right where the mesh is open."""
+    a, b, c = (corners[None, :, k] - p[:, None] for k in range(3))
+    la, lb, lc = (np.linalg.norm(x, axis=2) for x in (a, b, c))
+    volume = np.einsum("ijk,ijk->ij", a, np.cross(b, c))
+    turn = np.arctan2(volume, la * lb * lc + (a * b).sum(2) * lc + (b * c).sum(2) * la + (c * a).sum(2) * lb)
+    return np.abs(turn.sum(1)) > np.pi
+
+
+def lymph_nodes(meshes: list[dict], report: dict) -> None:
+    named = by_name(meshes)
+    path = lambda name, axis, step=4.0: np.array([c for at in np.arange(*np.percentile(named[name]["verts"][:, axis], [1, 99]), step)  # noqa: E731
+                                                  if (k := np.abs(named[name]["verts"][:, axis] - at) < step / 2).any() for c in [named[name]["verts"][k].mean(0)]])
+    vein = path("Left axillary vein", 0)  # from the first rib to the arm
+    s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(vein, axis=0), axis=1))]
+    on_vein = lambda at: np.stack([np.interp(at, s, vein[:, k]) for k in range(3)], -1)  # noqa: E731
+    # where the vein passes behind the borders of the pectoralis minor
+    minor = named["Left pectoralis minor"]["verts"]
+    rows = np.arange(minor[:, 2].min() + 4, minor[:, 2].max() - 2, 4.0)
+    borders = np.array([[np.percentile(x, 2), np.percentile(x, 98)] for z in rows for x in [minor[np.abs(minor[:, 2] - z) < 3, 0]]])
+    s_in, s_out = (s[np.argmax(vein[:, 0] > np.interp(vein[:, 2], rows, borders[:, side]))] for side in (0, 1))
+    scapular = path("Left thoracodorsal vein", 2)[::-1]  # downwards
+    thoracic = path("Left lateral thoracic vein", 2)[::-1]
+    down = lambda line, a, b, n: np.stack([np.interp(np.linspace(a, b, n), line[0, 2] - line[:, 2], line[:, k]) for k in range(3)], 1)  # noqa: E731
+
+    seeds: dict[str, np.ndarray] = {}
+    side = np.array([1.0, -1.0, 1.0, -1.0, 1.0, -1.0])
+    n = NODES["apical"]
+    seeds["apical"] = on_vein(np.linspace(8, s_in - 5, n)) + np.stack([0 * side[:n], 3 + 3 * side[:n], -8 + 0 * side[:n]], 1)
+    seeds["central"] = on_vein((s_in + s_out) / 2) + np.array([[-14.0, 8, -16], [-5, 10, -17], [-12, 13, -28], [-6, 12, -30]])
+    n = NODES["lateral"]
+    seeds["lateral"] = on_vein(np.linspace(s_out + 8, min(s_out + 54, s[-1]), n)) + np.stack([-6 - 1.5 * side[:n], 7 + 1.5 * side[:n], 0 * side[:n]], 1)
+    n = NODES["posterior"]
+    seeds["posterior"] = down(scapular, 6, 62, n) + np.stack([1 + 5 * side[:n], -6 + 0 * side[:n], 0 * side[:n]], 1)
+    n = NODES["anterior"]
+    top = thoracic[0, 2] - (on_vein(s_out)[2] - 34)
+    seeds["anterior"] = down(thoracic, top, top + 82, n) + np.stack([2 + 2 * side[:n], 6 + 0 * side[:n], 0 * side[:n]], 1)
+    names = {key: f"Left {key} axillary nodes" for key in seeds}
+    sizes = {key: NODE_MM for key in seeds}
+    for name in SMALL_NODE_MM:
+        parts = trimesh.Trimesh(named[name]["verts"], named[name]["faces"], process=True).split(only_watertight=False)
+        seeds[name], names[name], sizes[name] = np.array(sorted((q.vertices.mean(0) for q in parts), key=lambda c: -c[2])), name, SMALL_NODE_MM[name]
+
+    centres = np.vstack(list(seeds.values()))
+    group = np.repeat(list(seeds), [len(p) for p in seeds.values()])
+    size = np.array([sizes[g] for g in group]) * (1 + 0.14 * np.sin(2.4 * np.arange(len(group)))[:, None])  # no two alike
+    along = np.empty_like(centres)
+    for key, p in seeds.items():
+        along[group == key] = np.gradient(p, axis=0) if len(p) > 2 else p[-1:] - p[:1]
+    along[group == "central"] = [0.5, 0.3, -1.0]
+    along /= np.linalg.norm(along, axis=1, keepdims=True)
+    # three balls to a node: pushed out of everything round it, and off the other nodes, near the place it was given
+    solids = []
+    for m in meshes:
+        if m["tissue"] in ("muscle", "bone", "cartilage", "artery", "vein", "nerve") and cKDTree(m["verts"]).query(centres)[0].min() < 25:
+            corners = m["verts"][m["faces"]]
+            turned = np.sign(trimesh.Trimesh(m["verts"], m["faces"], process=False).volume)  # those of Z-Anatomy face inwards
+            normals = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]) * turned
+            normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-12)
+            # the interpectoral nodes lie on the pectoralis minor: there is no room for them between the two muscles
+            keeps = group != "Left interpectoral nodes" if "pectoralis major" in m["sourceName"] else np.ones(len(group), bool)
+            solids.append((Surface(m["verts"], m["faces"]), corners, normals, m["verts"].min(0) - 6, m["verts"].max(0) + 6, np.repeat(keeps, 3)))
+    at, home = centres.copy(), centres.copy()
+    balls = lambda p: (p[:, None] + np.array([-0.55, 0.0, 0.55])[None, :, None] * size[:, :1, None] * along[:, None]).reshape(-1, 3)  # noqa: E731
+    radius = np.repeat(size[:, 1:].mean(1), 3)
+
+    def overlap(p: np.ndarray, sure: bool = False) -> tuple[np.ndarray, np.ndarray]:
+        """How far every ball is into the deepest of the solids round it (mm, with its radius), and the way out. Which
+        side it is on is told by the nearest triangle; `sure` asks the winding number for all (slow)."""
+        worst, out = np.full(len(p), -np.inf), np.zeros_like(p)
+        for solid, corners, normals, low, high, keeps in solids:
+            near = np.nonzero(((p > low) & (p < high)).all(1) & keeps)[0]
+            if not len(near):
+                continue
+            surface, distance, face, _ = solid.locate(p[near])
+            slope = np.einsum("ij,ij->i", p[near] - surface, normals[face]) / np.maximum(distance, 1e-6)
+            sign = np.where(slope < 0, 1.0, -1.0)
+            unsure = ((np.abs(slope) < 0.6) | sure) & (distance < 12)  # beside an edge the nearest triangle does not tell
+            if unsure.any():
+                sign[unsure] = np.where(within(p[near[unsure]], corners), 1.0, -1.0)
+            sign[distance >= 12] = -1.0
+            depth = sign * distance + radius[near]
+            deeper = depth > worst[near]
+            away = sign[:, None] * (surface - p[near]) / np.maximum(distance, 1e-6)[:, None]
+            worst[near[deeper]], out[near[deeper]] = depth[deeper], away[deeper]
+        return worst, out
+
+    for step in range(90):
+        worst, out = overlap(balls(at))
+        move = (np.clip(worst + NODE_GAP, 0, 5)[:, None] * out).reshape(len(at), 3, 3).mean(1)
+        gap = at[:, None] - at[None]
+        far = np.linalg.norm(gap, axis=2) + 1e3 * np.eye(len(at))
+        close = np.clip(size[:, None, 0] + size[None, :, 0] + 0.5 - far, 0, None)
+        move += 0.3 * (close[:, :, None] * gap / far[:, :, None]).sum(1)
+        at = at + 0.6 * move + (0.04 if step < 60 else 0.0) * (home - at)
+    inside = overlap(balls(at), sure=True)[0].reshape(-1, 3).max(1)
+
+    vessels = np.vstack([named[name]["verts"] for name in ("Left axillary vein", "Left thoracodorsal vein", "Left lateral thoracic vein", "Left internal thoracic vein", "Pectoral branch of left thoraco-acromial artery")])
+    towards = vessels[cKDTree(vessels).query(at)[1]] - at
+    note = "Linfonodos refeitos ao longo dos vasos que cada grupo acompanha (na fonte, os grupos axilares não ficam onde o nome diz). Tamanho e número são de desenho."
+    for key, name in names.items():
+        parts, base = [bean(at[i], along[i], towards[i], tuple(size[i])) for i in np.nonzero(group == key)[0]], 0
+        faces = []
+        for v, f in parts:
+            faces.append(f + base)
+            base += len(v)
+        named[name].update(verts=np.vstack([v for v, _ in parts]), faces=np.vstack(faces), derived=note)
+    level = np.where(at[:, 0] < np.interp(at[:, 2], rows, borders[:, 0]), 3, np.where(at[:, 0] > np.interp(at[:, 2], rows, borders[:, 1]), 1, 2))
+    report["lymphNodes"] = {"nodes": int(len(at)), "movedMm": round(float(np.linalg.norm(at - home, axis=1).max()), 1), "insideMm": {key: round(max(float(inside[group == key].max()), 0.0), 1) for key in seeds},
+                            "levels": {key: [int(x) for x in level[group == key]] for key in NODES}}
+
+
 def clear_skin(meshes: list[dict], skin: Surface, report: dict) -> None:
     """Pushes in, along the normal of the skin, what lies too close to it (or out of it)."""
     moved, worst = {}, 0.0
@@ -452,4 +596,5 @@ def correct(meshes: list[dict]) -> dict:
     long_thoracic(meshes, report)
     coracobrachialis(meshes, report)
     musculocutaneous(meshes, report)
+    lymph_nodes(meshes, report)
     return report

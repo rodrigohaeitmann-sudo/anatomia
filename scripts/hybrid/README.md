@@ -229,7 +229,7 @@ O CI roda as mesmas conferências sobre o modelo publicado em cada pull request 
 | Comando | O que confere |
 |---|---|
 | `npm run check:views` | As 267 vistas: estruturas, âncoras, poses, estados e passos existem; o que tem foco, cor ou rótulo está na tela; nada repetido; cada rótulo cai na sua estrutura a no máximo 90 mm do ponto pedido (`scripts/app/check_views.mjs`) |
-| `npm run check:landmarks` | 73 medidas do corpo contra as faixas da literatura: níveis vertebrais, linha média, mama sobre o tórax, abdome e pelve, nervos e vasos contra osso e músculo, músculos nas áreas de fixação, partes moles sobre os marcos palpáveis; pele fechada e nada através dela além dos mamilos (`check_landmarks.py`) |
+| `npm run check:landmarks` | 85 medidas do corpo contra as faixas da literatura: níveis vertebrais, linha média, mama sobre o tórax, abdome e pelve, nervos e vasos contra osso e músculo, linfonodos por grupo e nível de Berg, músculos nas áreas de fixação, partes moles sobre os marcos palpáveis; pele fechada e nada através dela além dos mamilos (`check_landmarks.py`) |
 | `npm run check:breast` | O mapa da mama do app (`breastMap.ts`) contra o pipeline, nos vetores de teste (≤ 0,02 mm) |
 | `npm run check:nipple` | Mamilo e aréola: borda do mamilo logo abaixo da pele em repouso e nos cinco estados, placa toda sob a pele, tamanhos contra a literatura, mamilo rígido sobre a nova aréola em todos os quadros das 19 mamoplastias (`check_nipple_areola.py`) |
 | `npm run check:habitus` | O hábito do app contra o pipeline (`check_habitus_map.mjs`), os perímetros, a folga entre bolsa e abdome, faces que o hábito viraria e quanto ele move vasos, nervos e fáscias (`check_habitus.py`) |
@@ -250,6 +250,6 @@ Todas falham quando um limite é excedido. As que leem o modelo precisam das mal
 - As fáscias toracolombares do Z-Anatomy são superfícies de baixa resolução (160–313 triângulos), mantidas como estão na fonte.
 - A ptose é um modelo geométrico (fluxo com volume preservado), não uma simulação física, e parte de uma única mama, de cadáver em decúbito.
 - O hábito obeso é um campo geométrico sobre o tronco do modelo: espessa a tela subcutânea por região, mas não muda músculos nem ossos, e os braços não engrossam.
-- Os linfonodos do Z-Anatomy representam grupos (anterior, posterior, lateral, central, apical, interpeitoral, paraesternal), não linfonodos individuais.
+- Os linfonodos axilares são desenhados (`body_local.lymph_nodes`): cada grupo segue o seu vaso e fica no seu nível de Berg, mas o número, o tamanho e o lugar de cada um variam muito entre pessoas.
 - Nas poses do braço, nervos e vasos ainda esticam mais do que deveriam (na realidade eles deslizam); o pior é o nervo toracodorsal na abdução de 130°.
 - Os retalhos se movem por mapas suaves, não por simulação de tecidos: a dobra do reto no TRAM estica parte dos triângulos do músculo. No TRAM, as zonas I a III (mais de 3 vezes a mama nesta paciente) são comprimidas no envelope da mama em vez de aparadas.

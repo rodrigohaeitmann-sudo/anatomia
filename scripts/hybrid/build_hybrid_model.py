@@ -697,6 +697,9 @@ def load_hra(transform: np.ndarray, skin: trimesh.Trimesh, report: dict) -> None
 # --------------------------------------------------------------------------------------
 # 6. Landmarks of the viewer
 # --------------------------------------------------------------------------------------
+LYMPH_NODES = {**{key.capitalize(): f"Left {key} axillary nodes" for key in ("anterior", "posterior", "lateral", "central", "apical")}, "Interpectoral": "Left interpectoral nodes", "Parasternal": "Left parasternal nodes"}
+
+
 def landmarks() -> dict:
     def pts(pred) -> np.ndarray:
         return np.vstack([m["verts"] for m in MESHES if pred(m)])
@@ -743,6 +746,8 @@ def landmarks() -> dict:
         "thoracodorsalNerveDistal": v(td_n[np.argmin(td_n[:, 2])]),
         "axillaryArteryCenter": v(ax_a.mean(0)),
         "skinPaddleCenter": v(paddle),
+        # one point per group of lymph nodes (body_local.lymph_nodes): the middle of the group
+        **{f"nodes{key}": v(pts(lambda m, name=name: m["sourceName"] == name).mean(0)) for key, name in LYMPH_NODES.items()},
         "unitsPerMm": VIEW_SCALE,
     }
 

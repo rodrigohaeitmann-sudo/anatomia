@@ -233,7 +233,7 @@ LANDMARKS: dict[str, dict[str, tuple[str, str, str, bool]]] = {
         "Superior_angle_of_scapula": ("angulo-superior", "Ângulo superior", "Inserção do levantador da escápula.", False),
         "Inferior_angle_of_scapula": ("angulo-inferior", "Ângulo inferior", "Palpável; a borda superior do grande dorsal cruza-o. Referência para os retalhos escapular e do grande dorsal.", True),
         "Medial_border_of_scapula": ("margem-medial", "Margem medial", "Inserção do serrátil anterior (face costal) e dos romboides.", True),
-        "Lateral_border_of_scapula": ("margem-lateral", "Margem lateral", "Origem do redondo maior (inferior) e do redondo menor. Limita os espaços triangular e quadrangular.", False),
+        "Lateral_border_of_scapula": ("margem-lateral", "Margem lateral", "Origem do redondo menor e, perto do ângulo inferior, do redondo maior. Entre os dois passa a cabeça longa do tríceps, que separa o espaço triangular (medial) do quadrangular (lateral).", False),
         "Superior_border_of_scapula": ("margem-superior", "Margem superior", "", False),
         "Scapular_notch": ("incisura", "Incisura da escápula", "O nervo supraescapular passa sob o ligamento transverso superior.", False),
         "Spinoglenoid_notch": ("incisura-espinoglenoidal", "Incisura espinoglenoidal", "Passagem do nervo supraescapular para a fossa infraespinal.", False),
