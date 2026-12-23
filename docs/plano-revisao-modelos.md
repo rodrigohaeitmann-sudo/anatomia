@@ -263,7 +263,7 @@ Esforço: P (dias), M (1–2 semanas), G (3 semanas ou mais). Cada fase termina 
 | Tarefa | Estado | Observação |
 |---|---|---|
 | 1.1 Fechar braço, pescoço e quadril | feito | Pele dos dois braços com as mãos, até a base do pescoço e a raiz das coxas |
-| 1.2 e 1.3 Textura e material da pele; 1.6 aréola | a fazer | |
+| 1.2 e 1.3 Textura e material da pele; 1.6 aréola | em parte | Sombras suaves, bordas da pele operada sem frestas nem degraus. Faltam textura, material e aréola |
 | 1.4 Luz e rótulos | feito | A luz acompanha a câmera, com sombra suave; o rótulo some quando a âncora fica atrás do corpo. Falta rever os rótulos nas 267 vistas |
 | 1.5 Transparência | feito | Por ordem fixa das camadas mais a face mais próxima, em vez de transparência independente da ordem |
 | 2.1 Corpo feminino sob a pele feminina | feito, via A | Base masculina deformada para o corpo da doadora |
@@ -309,8 +309,8 @@ As fixações passaram de 55 para 53 porque duas áreas da origem do peitoral ma
   - No resultado, retalhos e pedículos atravessavam a pele em até 28% dos pontos, por até 53 mm. Agora são no máximo 0,7% dos pontos (o retalho lateral do T invertido em G3, onde a pele é franzida no sulco), por cerca de 3 mm.
   - A aréola nova saía oval em G3 e G4 (33 × 51 mm). Agora é um círculo de 42 mm em todas as técnicas.
   - A bolsa redonda se inclina para a linha média com a profundidade, e a marcação era desenhada pelos raios do tronco: o retalho medial do T invertido saía com 4 mL em G4. O desenho agora segue o eixo da própria mama (24 mL medial e 67 mL lateral no Wise em G4).
-- **Sombra e pele dos retalhos.** As peças de pele das cirurgias, e parte dos músculos e fáscias do Z-Anatomy, têm as faces viradas para dentro. O teste de sombra caía atrás da própria superfície e elas escureciam quando a câmera chegava perto. O teste agora vai sempre para o lado da luz. No corte, essas malhas são viradas para fora, para a face cortada aparecer cheia.
-- **Abertura da pele do tronco.** Era feita tirando triângulos inteiros e deixava uma borda serrilhada sobre o retalho; agora é cortada na linha do retalho, com 1,5 mm de sobreposição.
+- **Sombra e pele dos retalhos.** As peças de pele das cirurgias, e parte dos músculos e fáscias do Z-Anatomy, têm as faces viradas para dentro. O teste de sombra caía atrás da própria superfície e elas escureciam quando a câmera chegava perto. O teste agora vai sempre para o lado da luz. No corte, essas malhas são viradas para fora, para a face cortada aparecer cheia. A borda da sombra sobre a mama e o tórax também saía em dentes, com a forma dos triângulos da malha: agora o teste usa a direção lisa da superfície e não muda de repente onde a luz passa rente à pele.
+- **Abertura da pele do tronco.** Era feita tirando triângulos inteiros e deixava uma borda serrilhada sobre o retalho; agora é cortada na linha do retalho, com 1,5 mm de sobreposição. `npm run check` confere, nos três retalhos e nas 19 mamoplastias, que a abertura nunca passa da borda da peça de pele.
 - **Pele opaca e fechada.** O que está por baixo não é desenhado: músculos e ossos que seguem para o braço saíam pela face plana que fecha o tronco onde o braço não aparece.
 - **Grande dorsal.** O fuso desceu de 3,5 para 6,6 cm abaixo da ponta da escápula, para a ilha não encostar na linha onde começa a pele do braço; fica mais perto da altura da faixa do sutiã, a 3 cm da linha média.
 - **Mastectomia e retalhos.** As três sequências foram refeitas ([plano dos retalhos](plano-retalhos-miocutaneos.md), seção 7.3). As peles e os músculos rasgavam ou amassavam nos quadros do meio da animação, o implante atravessava o músculo e a bainha aberta cobria o reto. Agora nenhum triângulo estica mais de 5 vezes (antes, até 60), nada sai da pele em nenhum quadro e o reto do TRAM gira junto com o retalho do começo ao fim. `npm run check:flaps` confere tudo isso.

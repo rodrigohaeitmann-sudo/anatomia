@@ -40,7 +40,7 @@ from pathlib import Path
 
 import numpy as np
 import shapely
-from scipy.ndimage import gaussian_filter
+from scipy.ndimage import gaussian_filter, grey_closing
 from scipy.spatial import cKDTree
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import unary_union
@@ -69,9 +69,14 @@ SKIRT = 14.0  # mm of skin round the dissection that stays as it is (the trunk s
 SPACING = 3.0
 FLAP_RAISE = 38.0  # degrees: the flaps raised as by retractors
 SCAR_EXTENSION = 12.0  # mm the scar of the closure runs past each tip of the ellipse (the dog-ears are taken up)
-REMOVAL_FADE = (25.0, 62.0)  # mm inside the limits over which the skin comes down to the wall: the thicker the tissue at the
-REMOVAL_SLOPE = 0.45  # limit, the longer the way down (steepest slope), so the limits do not show as steps in the skin
-MOUND_FADE = 16.0  # mm inside the limits over which the breast itself (what stands over the trunk) is gone
+REMOVAL_FADE = (25.0, 62.0, 95.0)  # mm inside the limits over which the skin comes down to the wall: the thicker the tissue at
+REMOVAL_SLOPE = 0.45  # the limit, the longer the way down (steepest slope), so the limits do not show as steps in the skin; the
+# last width only where the limit is that far from the wound (under the clavicle)
+FAT_FADE = 10.0  # mm from the limits over which the fat kept on the flaps reaches its thickness
+MOUND_FADE = (10.0, 60.0)  # mm inside the limits over which the breast itself (what stands over the trunk) is gone: at once
+MOUND_SLOPE = 0.12  # above the fold, slowly where it runs up past the limits (under the clavicle, towards the axilla)
+BRIDGE = 24.0  # mm: the skin of the bed is a taut cloth, it bridges the hollows up to twice this wide instead of going in
+BED_EDGE = 16.0  # mm inside the limits over which the skin that stays goes on into it
 SPECIMEN_OUT = np.array([75.0, -125.0, 95.0])  # mm: where the specimen is laid (medial, down, forward)
 
 COLORS = {
@@ -104,6 +109,9 @@ class Setup:
         self.trunk = fg.Trunk([self.skin_mesh], wall)
         self.breast = bb.Breast("op", bb.trunk_axis())
         self.notch = bb.layer_landmark("esterno.incisura-jugular")
+
+    def uv(self, plane: np.ndarray) -> np.ndarray:
+        return self.trunk.uv(plane[:, 0], plane[:, 1])
 
 
 def landmark(name: str, index: int | None = None) -> np.ndarray:
@@ -324,23 +332,31 @@ class Mastectomy:
         uv = tr.uv(ring[:, 0], ring[:, 1])
         skin = np.minimum(tr.sample(tr.skin, uv[:, 0], uv[:, 1]), self.s.breast.base(uv[:, 0], uv[:, 1]))
         thick = np.maximum(skin - tr.sample(tr.wall, uv[:, 0], uv[:, 1]) - FLAP_MM, 0.0)
+        over = np.maximum(tr.sample(tr.skin, uv[:, 0], uv[:, 1]) - skin, 0.0)
         w = 1.0 / np.maximum(np.hypot(at[:, :1] - ring[:, 0], at[:, 1:] - ring[:, 1]), 4.0) ** 3
-        width = np.clip(1.875 * (w @ thick) / w.sum(1) / REMOVAL_SLOPE, *REMOVAL_FADE)
-        removal, mound = np.zeros(len(plane)), np.zeros(len(plane))
-        removal[inside], mound[inside] = smooth01(dist / width), smooth01(dist / MOUND_FADE)
-        self.removal, self.mound_gone = removal.reshape(sig.shape), mound.reshape(sig.shape)
+        w /= w.sum(1, keepdims=True)
+        least, usual, most = REMOVAL_FADE
+        width = np.clip(1.875 * (w @ thick) / REMOVAL_SLOPE, least, np.clip(dist + shapely.distance(self.ellipse, shapely.points(at)), usual, most))
+        def on_grid(values):
+            out = np.zeros(len(plane))
+            out[inside] = values
+            return out.reshape(sig.shape)
+
+        # first the trunk without the mound (its base surface): the way down is not measured from the breast itself, whose
+        # overhang over the fold would be left as a rim round the bed
+        U, V = np.meshgrid(tr.us, tr.vs, indexing="ij")
+        base = np.minimum(tr.skin, self.s.breast.base(U.ravel(), V.ravel()).reshape(U.shape))
+        r = tr.skin - on_grid(smooth01(dist / np.clip(1.875 * (w @ over) / MOUND_SLOPE, *MOUND_FADE))) * (tr.skin - base)
         # the flaps lie over the wall as a cloth: they bridge the grooves between the ribs and beside the pectoral
-        self.floor = smooth_over(tr.wall, 9, 5.0)
+        r -= on_grid(smooth01(dist / width)) * np.maximum(r - (smooth_over(tr.wall, 9, 5.0) + FLAP_MM), 0.0)
+        self.bed_field = gaussian_filter(grey_closing(r, footprint=disk(round(BRIDGE / fg.CELL))), 3.0)
+        self.bed_share = on_grid(smooth01(dist / BED_EDGE))
 
     def bed_radius(self, uv: np.ndarray, rest_r: np.ndarray) -> np.ndarray:
         """Radius of skin points (given at rest) on the bed of the mastectomy."""
         tr = self.trunk
-        floor = tr.sample(self.floor, uv[:, 0], uv[:, 1])
-        # first the trunk without the mound (its base surface): the way down is not measured from the breast itself, whose
-        # overhang over the fold would be left as a rim round the bed
-        trunk_r = np.minimum(rest_r, self.s.breast.base(uv[:, 0], uv[:, 1]))
-        r = rest_r - tr.sample(self.mound_gone, uv[:, 0], uv[:, 1]) * (rest_r - trunk_r)
-        return r - tr.sample(self.removal, uv[:, 0], uv[:, 1]) * np.maximum(r - (floor + FLAP_MM), 0.0)
+        share = tr.sample(self.bed_share, uv[:, 0], uv[:, 1])
+        return rest_r + share * (tr.sample(self.bed_field, uv[:, 0], uv[:, 1]) - rest_r)
 
     # ---- poses of the skin ------------------------------------------------------------------------
     def hinge(self, sigma: np.ndarray, upper: bool) -> np.ndarray:
@@ -432,8 +448,6 @@ class Mastectomy:
         closed_xy = self.closure()
         uv2 = tr.uv(closed_xy[:, 0], closed_xy[:, 1])
         r2 = self.bed_radius(uv2, tr.sample(tr.skin, uv2[:, 0], uv2[:, 1]) + LIFT)
-        keep_skirt = region == "skirt"
-        r2[keep_skirt] = bed_r[keep_skirt]
         closed = np.c_[closed_xy, r2 - tr.sample(tr.wall, uv2[:, 0], uv2[:, 1])]
         return {"rest": rest, "raised": raised, "bed": bed, "closed": closed, "region": region}
 
@@ -456,8 +470,12 @@ class Mastectomy:
         flap_faces |= self.labels == "lower"
         fpts, ftri, used = fg.compact(self.pts, self.tri, flap_faces)
         spts, frac, sfaces = fg.slab(fpts, ftri)
-        depth = FLAP_MM * (1 - frac) + 0.35 * frac
         src = np.r_[used, used]
+        # thinner towards the limits, where the dissection ends in the fat that stays, and no wall there: almost edge-on to
+        # the camera, it showed through the skin as a dotted line
+        from_limits = shapely.distance(self.limits.exterior, shapely.points(self.pts[src]))
+        depth = (0.8 + (FLAP_MM - 0.8) * smooth01(from_limits / FAT_FADE)) * (1 - frac) + 0.6 * frac
+        sfaces = sfaces[~(from_limits[sfaces] < 0.01).all(1)]
         fat_frames = []
         for p in pose:
             flat = sk[p][src].copy()
@@ -466,7 +484,7 @@ class Mastectomy:
                 rest[:, 2] -= depth
                 flat = self.raised(rest, sk["region"][src])
             else:
-                flat[:, 2] = np.maximum(flat[:, 2] - depth, 0.3 * (1 - frac) + (flat[:, 2] - 0.35) * frac)
+                flat[:, 2] = np.maximum(flat[:, 2] - depth, 0.3 * (1 - frac) + (flat[:, 2] - 0.6) * frac)
             fat_frames.append(tr.model(flat))
         writer.add("recon_mast_flap_fat", sid("flap-fat"), "Subcutâneo dos retalhos", COLORS["fat"], 1.0, "fat", sfaces, fat_frames)
         # the specimen: skin of the ellipse with the nipple-areola complex, the breast and its fascia, taken en bloc
@@ -808,6 +826,7 @@ LD = {
     "gather": 0.5, "transitLift": 6.0, "liftFree": 5.0,
     "implantMargin": 10.0, "implantTall": 1.12, "implantGap": 0.8, "implantOut": 130.0,
     "backLift": 16.0, "spacing": 4.0, "muscleThin": 0.9,
+    "hollowMm": 14.0,  # how softly the hollow of the donor site begins (smoothing of the part of the muscle taken)
     "tendon": (30.0, 80.0),  # mm from the insertion: the flap does not move nearer, turns fully this much farther
     "underSkin": 4.0,  # mm: the muscle is kept at least this far under the skin
 }
@@ -1229,13 +1248,15 @@ class Latissimus:
         solved = mr.mean_value_solve(geom[used], index[tri], fixed[used], target[used])
         closed_xy[used] = untangle(solved, index[tri], fixed[used], pts[used])
         self.back_flips = signed_area_flips(closed_xy, tri, pts)
-        # where the muscle was taken the skin lies on the serratus and the ribs: lower by its mean thickness, with a
-        # smooth way in from the edge of the part taken
-        flap_region = occupancy(self.flat[self.flap_used][:, :2], 3.0).buffer(-4.0).simplify(1.0)
-        inside = shapely.contains_xy(flap_region, closed_xy[:, 0], closed_xy[:, 1])
-        depth_in = shapely.distance(flap_region.exterior, shapely.points(closed_xy[:, 0], closed_xy[:, 1]))
-        taken = np.where(inside & (region != "skirt"), 0.6 * self.muscle_mm * smooth01(depth_in / 25.0), 0.0)
+        # where the muscle was taken the skin lies on the serratus and the ribs, lower by most of its thickness: a shallow
+        # hollow without edges, that does not show the outline of the muscle and is over before the skin that stays
+        flap_region = occupancy(self.flat[self.flap_used][:, :2], 3.0)
+        V = np.broadcast_to(tr.vs[None, :], tr.sigma.shape)
+        plane = shapely.points(tr.sigma.ravel(), V.ravel())
+        hollow = gaussian_filter(shapely.contains(flap_region, plane).reshape(V.shape).astype(float), LD["hollowMm"] / fg.CELL)
+        within = shapely.contains(self.undermined, plane) * smooth01(shapely.distance(self.undermined.exterior, plane) / (2.5 * LD["hollowMm"]))
         uv2 = tr.uv(closed_xy[:, 0], closed_xy[:, 1])
+        taken = 0.6 * self.muscle_mm * tr.sample(hollow * within.reshape(V.shape), uv2[:, 0], uv2[:, 1])
         r2 = tr.sample(tr.skin, uv2[:, 0], uv2[:, 1]) + LIFT - taken
         closed = np.c_[closed_xy, r2 - tr.sample(tr.wall, uv2[:, 0], uv2[:, 1])]
         closed[region == "skirt"] = rest[region == "skirt"]
@@ -2456,13 +2477,6 @@ TRAM_LABELS = {
 }
 
 
-def hole_outline(trunk: fg.Trunk, polygon: Polygon, inset: float = 1.5) -> list:
-    """Outline (u, v) of a skin patch, `inset` mm inside it: the skin of the trunk gives way there."""
-    ring = np.array(polygon.buffer(-inset).simplify(0.3).exterior.coords)
-    uv = trunk.uv(ring[:, 0], ring[:, 1])
-    return [[round(float(u), 2), round(float(v), 2)] for u, v in uv]
-
-
 def write_sequences(results: list[dict]) -> None:
     """Writes the binaries of the sequences built and merges them into src/data/reconstructionSteps.json (the
     sequences not built this time are kept as they were)."""
@@ -2507,7 +2521,7 @@ def main() -> None:
         if figures is not None:
             review(writer, "mastectomia", figures, [(0, 0), (40, -10)], tuple(s.trunk.ch.to_model(np.array([[110.0, 10.0, 150.0]]))[0]))
         results.append({"key": "mastectomia", "writer": writer, "info": info,
-                        "holes": [{"outline": hole_outline(s.trunk, mast.domain), "depth": True}],
+                        "holes": [{"outline": fg.opening(mast.domain, s.uv), "depth": True}],
                         "replaces": {"structures": ["pectoral-fascia"], "meshes": []}})
     if only in (None, "grande-dorsal"):
         ld = Latissimus(s, mast)
@@ -2516,7 +2530,7 @@ def main() -> None:
         if figures is not None:
             review(writer, "grande-dorsal", figures, [(0, 0), (150, 0), (95, 0)], tuple(s.trunk.ch.to_model(np.array([[200.0, -20.0, 150.0]]))[0]), half=230.0)
         results.append({"key": "grande-dorsal", "writer": writer, "info": info,
-                        "holes": [{"outline": hole_outline(s.trunk, mast.domain), "depth": True}, {"outline": hole_outline(s.trunk, ld.back_domain), "depth": False}],
+                        "holes": [{"outline": fg.opening(mast.domain, s.uv), "depth": True}, {"outline": fg.opening(ld.back_domain, s.uv), "depth": False}],
                         "replaces": {"structures": ["latissimus-dorsi", "thoracodorsal-vessels", "thoracodorsal-nerve", "pectoral-fascia"], "meshes": []},
                         "labels": LD_LABELS})
     if only in (None, "tram"):
@@ -2526,7 +2540,7 @@ def main() -> None:
         if figures is not None:
             review(writer, "tram", figures, [(0, 0), (60, 0), (90, 0)], tuple(s.trunk.ch.to_model(np.array([[60.0, -150.0, 150.0]]))[0]), half=260.0)
         results.append({"key": "tram", "writer": writer, "info": info,
-                        "holes": [{"outline": hole_outline(s.trunk, mast.domain), "depth": True}, {"outline": hole_outline(s.trunk, tram.abd_domain), "depth": False}],
+                        "holes": [{"outline": fg.opening(mast.domain, s.uv), "depth": True}, {"outline": fg.opening(tram.abd_domain, s.uv), "depth": False}],
                         "replaces": {"structures": ["pectoral-fascia", "external-oblique", "rectus-abdominis", "abdominal-fascia", "epigastric-vessels"],
                                      "meshes": ["bp43_FJ1971", "bp43_FJ3530", "mirror_bp43_FJ1452M"]},
                         "labels": TRAM_LABELS})

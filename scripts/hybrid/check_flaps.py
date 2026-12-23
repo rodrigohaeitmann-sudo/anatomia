@@ -11,6 +11,8 @@ app loads: src/data/reconstructionSteps.json and the binaries of public/models/h
     of the breast (the rectus of the TRAM, which lifts the skin over the costal margin, against the skin posed over it);
   * way: from the tunnel to the result, no tissue of the flap comes out through the skin posed over it, at any frame,
     the ones in between included;
+  * openings: the outline along which the trunk skin opens lies on the skin of the operation that fills it, all round (a
+    slit shows what is behind), and at every frame the edge of that skin stays on the trunk and leaves it without a step;
   * whole: no triangle of the skin, the fat, the muscle or the vessels is pulled out more than 6 times its length at any
     frame (a tear), none of the skin is a sliver, and the skin lying on the body has no creases;
   * implant: the muscle covers it, and it does not come out through the muscle;
@@ -26,11 +28,14 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import shapely
 from scipy.spatial import cKDTree
+from shapely.geometry import Polygon
 
 sys.path.insert(0, str(Path(__file__).parent))
 import build_breast as bb  # noqa: E402
 import build_flaps as bf  # noqa: E402
+from body_reference import Surface, body  # noqa: E402
 
 DATA = bb.ROOT / "src/data/reconstructionSteps.json"
 BIN_DIR = bb.ROOT / "public/models/hybrid"
@@ -39,6 +44,8 @@ LIMITS = {
     "edge": 6.0,  # times: the longest edge of a triangle against its rest length (edges under 1 mm count as 1 mm)
     "altitudeMm": 0.1,  # the skin: no triangle thinner than this at rest
     "creaseMm": 130.0,  # the skin lying on the body: length of its edges bent more than 45 degrees
+    "openingMm": 0.3,  # how far inside the edge of the patch the opening of the trunk stays, at least
+    "edgeMm": 0.3, "edgeSlope": 0.5,  # the edge of the patch against the trunk skin, and how steeply it leaves it (mm/mm)
     "implantBarePct": 3.0, "implantOutMm": 0.5, "navelMm": 0.5,
     "islandMidlineMm": 20.0, "islandOffMusclePct": 3.0,  # the island of the back: off the midline, over the muscle
 }
@@ -218,6 +225,58 @@ def check_whole(key: str, meshes: dict, tissue: dict, ids: list[str], on_body: d
     print(f"  whole: the longest pull is x{pulled[0]:.1f} ({pulled[1]}, {pulled[2]})")
 
 
+def patch_border(tr, p: np.ndarray, idx: np.ndarray):
+    """The outside of a patch of skin at rest in the chart of the trunk (u, v), the slits and openings of the design closed,
+    and which of its vertices are on it."""
+    q = tr.chart(p)
+    edges = np.sort(np.vstack([idx[:, [0, 1]], idx[:, [1, 2]], idx[:, [2, 0]]]), axis=1)
+    uniq, counts = np.unique(edges, axis=0, return_counts=True)
+    border = uniq[counts == 1]
+    faces = shapely.polygonize(shapely.linestrings(q[border][:, :, :2]).tolist())
+    outside = shapely.unary_union([Polygon(g.exterior) for g in faces.geoms]).buffer(0.01).buffer(-0.01)
+    outside = Polygon(max(getattr(outside, "geoms", [outside]), key=lambda g: g.area).exterior)
+    ids = np.unique(border)
+    return outside, ids[shapely.distance(outside.exterior, shapely.points(q[ids, :2])) < 0.3]
+
+
+def check_openings(tr, key: str, tech: dict, meshes: dict, tissue: dict, ids: list[str], failures: list[str]) -> None:
+    trunk = Surface(*body().mesh("hra_VH_F_skin"))
+    patches = {}
+    for name, mesh in meshes.items():
+        if tissue[name] == "skin" and not any(part in name for part in ("island", "specimen", "window", "excess")):
+            patches[name] = (mesh, *patch_border(tr, mesh["frames"][0], mesh["idx"]))
+    for hole in tech["holes"]:
+        outline = Polygon(hole["outline"])
+        name = max(patches, key=lambda n: patches[n][1].intersection(outline).area)
+        mesh, outside, edge = patches[name]
+        at = shapely.points(shapely.get_coordinates(shapely.segmentize(outline.exterior, 1.0)))
+        room = np.where(shapely.contains(outside, at), 1.0, -1.0) * shapely.distance(outside.exterior, at)
+        # the first ring of vertices inside the edge: how far from the trunk skin at each frame, against its width
+        idx = mesh["idx"]
+        on_edge = np.zeros(len(mesh["frames"][0]), dtype=bool)
+        on_edge[edge] = True
+        pairs = np.vstack([idx[:, [0, 1]], idx[:, [1, 2]], idx[:, [2, 0]]])
+        pairs = np.vstack([pairs, pairs[:, ::-1]])
+        pairs = np.unique(pairs[on_edge[pairs[:, 0]] & ~on_edge[pairs[:, 1]]], axis=0)
+        wide = np.linalg.norm(mesh["frames"][0][pairs[:, 0]] - mesh["frames"][0][pairs[:, 1]], axis=1)
+        off, slope = (0.0, ""), (0.0, "")
+        for k, p in enumerate(mesh["frames"]):
+            lift = -trunk.depth(p[edge])
+            off = max(off, (float(np.abs(lift - bf.LIFT).max()), ids[k]))
+            rise = np.zeros(len(p))
+            inner = np.unique(pairs[:, 1])
+            rise[inner] = -trunk.depth(p[inner]) - bf.LIFT
+            steep = np.abs(rise[pairs[:, 1]]) / np.maximum(wide, 1.0)
+            slope = max(slope, (float(np.quantile(steep, 0.99)), ids[k]))
+        print(f"  opening on {name}: {room.min():.1f} mm inside its edge at least; the edge {off[0]:.2f} mm off the trunk at most ({off[1]}), leaving it at {slope[0]:.2f} mm/mm ({slope[1]})")
+        if room.min() < LIMITS["openingMm"]:
+            failures.append(f"{key} {name}: the opening of the trunk passes its edge ({room.min():.1f} mm, {100 * float((room < 0).mean()):.0f}% of it)")
+        if off[0] > LIMITS["edgeMm"]:
+            failures.append(f"{key} {name}: its edge is {off[0]:.1f} mm off the trunk skin ({off[1]})")
+        if slope[0] > LIMITS["edgeSlope"]:
+            failures.append(f"{key} {name}: a step inside its edge ({slope[0]:.2f} mm/mm, {slope[1]})")
+
+
 def check_back_island(tr, meshes: dict, failures: list[str]) -> None:
     """The island as marked: on its own side of the back and over the muscle that feeds it; the scar off the midline too."""
     midline = bb.layer_landmark("vertebra.t7-espinhoso")[0]
@@ -308,7 +367,9 @@ def main() -> int:
             print(f"  skin {name}: turned over at worst {worst:.2f}% ({on_body[name][int(np.argmax(flips))]}){flag}")
             if flag:
                 failures.append(f"{key} {name}: {worst:.2f}% of its triangles turned over")
-        check_whole(key, meshes, {r["name"]: r["tissue"] for r in data["meshes"]}, ids, on_body, failures)
+        kinds = {r["name"]: r["tissue"] for r in data["meshes"]}
+        check_openings(tr, key, tech, meshes, kinds, ids, failures)
+        check_whole(key, meshes, kinds, ids, on_body, failures)
         if key in WAY:
             navel = tr.flat(np.array(tech["points"]["navel"])[None] / bb.MM)[0, :2] if key == "tram" else None
             check_way(tr, key, meshes, removed, navel, ids, failures)

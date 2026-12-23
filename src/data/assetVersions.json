@@ -37,9 +37,9 @@
  "models/hybrid/poses/mobile-abducao-90.bin": "6c06c43510",
  "models/hybrid/poses/mobile-flexao-90.bin": "7c59df7e04",
  "models/hybrid/poses/mobile-index.bin": "4107e83ab4",
- "models/hybrid/reconstruction-grande-dorsal.bin": "5a320b0b2c",
- "models/hybrid/reconstruction-mastectomia.bin": "d2f8d9cf22",
- "models/hybrid/reconstruction-tram.bin": "e730634cf1",
+ "models/hybrid/reconstruction-grande-dorsal.bin": "7fb80a86ab",
+ "models/hybrid/reconstruction-mastectomia.bin": "78693d30fe",
+ "models/hybrid/reconstruction-tram.bin": "6a44bd3137",
  "models/hybrid/torso-female-hybrid-mobile.glb": "cecd8a03a1",
  "models/hybrid/torso-female-hybrid.glb": "96354103a0"
 }

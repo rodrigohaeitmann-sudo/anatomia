@@ -5,7 +5,8 @@ binaries of public/models/hybrid (build_mammaplasty_steps.py).
   * skin: standing and in the result, no edge of the skin longer than `edgeMm` (one row of long triangles would cut the
     lower pole into a saw) and little of it folded over: length of the edges whose two triangles, of more than 1 mm2, look
     more than 110 degrees apart;
-  * border: the outer edge of the patch, where it meets the trunk, stays where it is in every frame;
+  * border: the outer edge of the patch, where it meets the trunk, stays where it is in every frame, and the opening of
+    the trunk skin (`hole`, in the chart of the breast) lies inside it all round: a slit would show what is behind;
   * tissue: in the result, nothing of the pillars and of the pedicle more than `outsideMm` out of the closed skin with
     the areola in place (points past the outer edge of the patch do not count: the skin of the trunk covers them);
   * measures: the nipple over the fold, the areola and the volume left are those of the plan.
@@ -20,13 +21,16 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
+import shapely
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).parent))
 LIMITS = {
     "edgeMm": 20.0,
     "foldedMm": 400.0,
     "borderMm": 0.2,
-    # the lateral flap of the inverted T comes out by about 3 mm where the skin is gathered into the fold (0.7% of it in G3)
+    "openingMm": 0.0,  # how far inside that edge the opening of the trunk stays, at least
+    # the lateral flap of the inverted T comes out by about 3 mm where the skin is gathered into the fold (0.5% of it in G3)
     "outsideMm": 2.5,
     "outsidePct": 1.0,
     "nippleMm": 1.0,
@@ -106,7 +110,33 @@ def outside(points: np.ndarray, p: np.ndarray, faces: np.ndarray, border: np.nda
     return height
 
 
-def check(key: str, technique: dict, units: float) -> tuple[list[str], list[str]]:
+def carried_opening(hole: list, state: str) -> np.ndarray:
+    """The outline of the opening of the trunk skin (rest chart), every millimetre, where the skin of that state is: carried
+    by the map of the breast and by the habitus, as the vertices of the trunk are in the app. Points in the chart (u, v)."""
+    import build_breast as bb
+    import build_habitus as bh
+    from scipy.interpolate import RegularGridInterpolator
+
+    breast, k = bb.Breast("op", bb.trunk_axis()), [s["id"] for s in bb.STATES].index(state)
+    at = shapely.get_coordinates(shapely.segmentize(shapely.LinearRing(hole), 1.0))
+    rest = np.c_[at, RegularGridInterpolator((breast.ch.us, breast.ch.vs), breast.RS, bounds_error=False, fill_value=None)(at)]
+    moved = breast.ch.to_model(bb.deform(breast, rest, only=k)[k]) + bh.displacements(breast.ch.to_model(rest), skin=True)[k]
+    return breast.ch.to_chart(moved)[:, :2]
+
+
+def opening_room(opening: np.ndarray, p: np.ndarray, edges: np.ndarray) -> float:
+    """Least distance (mm) from the opening to the outer edge of the patch, less than 0 past it, in the chart (breastMap.ts)."""
+    model = json.loads((ROOT / "src/data/breastModel.json").read_text())
+    side = model["sides"]["op"]
+    x, z = -side["s"] * (p[:, 0] - side["xc"]), p[:, 2] - side["zc"]
+    flat = np.c_[model["rref"] * np.arctan2(x, z), p[:, 1] - side["y0"]]
+    faces = shapely.polygonize(shapely.linestrings(flat[edges]).tolist())
+    patch = max((shapely.Polygon(g.exterior) for g in faces.geoms), key=lambda g: g.area)
+    at = shapely.points(opening)
+    return float((np.where(shapely.contains(patch, at), 1.0, -1.0) * shapely.distance(patch.exterior, at)).min())
+
+
+def check(key: str, technique: dict, opening: np.ndarray, units: float) -> tuple[list[str], list[str]]:
     meshes, failed = load(technique, units), []
     frames, faces = meshes["skin"]
     edges, pair = edges_of(faces)
@@ -126,6 +156,7 @@ def check(key: str, technique: dict, units: float) -> tuple[list[str], list[str]
     outer = max(loops, key=lambda i: np.ptp(frames[0][(label == i) & rim], axis=0).sum())
     border = (label == outer) & rim
     moved = max(float(np.linalg.norm(f[border] - frames[0][border], axis=1).max()) for f in frames)
+    room = opening_room(opening, frames[0], open_edges[border[open_edges].all(1)])
     shapes = [skin_shape(f, faces, edges, pair) for f in (frames[0], frames[-1])]
     longest, folded = max(s[0] for s in shapes), max(s[1] for s in shapes)
     # the closed skin: that of the flaps, which faces forwards, and the areola in its opening
@@ -148,6 +179,8 @@ def check(key: str, technique: dict, units: float) -> tuple[list[str], list[str]
         failed.append(f"{key}: {folded:.0f} mm de pele dobrada sobre si")
     if moved > LIMITS["borderMm"]:
         failed.append(f"{key}: a borda da pele operada sai {moved:.1f} mm do tronco")
+    if room < LIMITS["openingMm"]:
+        failed.append(f"{key}: a abertura do tronco passa {-room:.1f} mm da borda da pele operada")
     for name, (far, share) in out.items():
         if share > LIMITS["outsidePct"]:
             failed.append(f"{key}: {name} atravessa a pele ({share:.1f}% dos pontos, até {far:.1f} mm)")
@@ -158,7 +191,7 @@ def check(key: str, technique: dict, units: float) -> tuple[list[str], list[str]
     if not 0.2 * technique["measurements"]["before"]["volumeMl"] < after["volumeMl"] < technique["measurements"]["before"]["volumeMl"]:
         failed.append(f"{key}: volume de {after['volumeMl']} mL depois da operação")
     pieces = "; ".join(f"{name} até {far:.1f} mm ({share:.1f}%)" for name, (far, share) in out.items())
-    lines = [f"{key}: {len(frames[0])} vértices de pele, maior aresta {longest:.0f} mm, dobrada {folded:.0f} mm; borda {moved:.2f} mm; fora da pele: {pieces}"]
+    lines = [f"{key}: {len(frames[0])} vértices de pele, maior aresta {longest:.0f} mm, dobrada {folded:.0f} mm; borda {moved:.2f} mm, abertura {room:.1f} mm para dentro dela; fora da pele: {pieces}"]
     return lines, failed
 
 
@@ -166,9 +199,11 @@ def main() -> None:
     units = json.loads((ROOT / "src/data/hybridTorsoManifest.json").read_text())["landmarks"]["unitsPerMm"]
     chosen, jobs = set(sys.argv[1:]), []
     for path in sorted((ROOT / "src/data").glob("mammaplastySteps*.json")):
-        for key, technique in json.loads(path.read_text())["techniques"].items():
-            if not chosen or key in chosen:
-                jobs.append((key, technique))
+        data = json.loads(path.read_text())
+        named = [(key, technique) for key, technique in data["techniques"].items() if not chosen or key in chosen]
+        if named:
+            opening = carried_opening(data["hole"], data["state"])
+            jobs += [(key, technique, opening) for key, technique in named]
     failed: list[str] = []
     with ProcessPoolExecutor(max_workers=3) as pool:
         for lines, wrong in pool.map(check, *zip(*jobs), [units] * len(jobs)):

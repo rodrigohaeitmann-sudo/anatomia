@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
-import { lampRadius } from "@/lib/softShadows";
+import { SHADOW_LENS, lampRadius } from "@/lib/softShadows";
 
 /**
  * Lights that travel with the camera, as in an examination room where the lamp follows the examiner: the back, the
@@ -19,7 +19,6 @@ const BOUNCE = new THREE.Vector3(0.05, -0.7, 0.71).normalize();
 const REACH = 9;
 /** half width of the shadow map: what the camera sees, in steps, so that the texels do not crawl while zooming */
 const SHADOW = { min: 1.25, max: 4.25, step: 0.5, perDistance: 0.55 };
-const LENS = { near: 1, far: 18 };
 
 type Props = { intensity: { key: number; fill: number; rim: number; bounce: number }; shadows: boolean };
 
@@ -63,14 +62,14 @@ export function CameraLights({ intensity, shadows }: Props) {
         lens.right = lens.top = half;
         lens.updateProjectionMatrix();
       }
-      key.current.shadow.radius = lampRadius(half, LENS.far - LENS.near);
+      key.current.shadow.radius = lampRadius(half);
     }
   });
   return (
     <>
       <primitive object={target} />
-      <directionalLight ref={key} intensity={intensity.key} castShadow={shadows} shadow-mapSize={[2048, 2048]} shadow-bias={-0.0002} shadow-normalBias={0.01}>
-        <orthographicCamera attach="shadow-camera" args={[-SHADOW.max, SHADOW.max, SHADOW.max, -SHADOW.max, LENS.near, LENS.far]} />
+      <directionalLight ref={key} intensity={intensity.key} castShadow={shadows} shadow-mapSize={[2048, 2048]} shadow-bias={-0.0002}>
+        <orthographicCamera attach="shadow-camera" args={[-SHADOW.max, SHADOW.max, SHADOW.max, -SHADOW.max, SHADOW_LENS.near, SHADOW_LENS.far]} />
       </directionalLight>
       <directionalLight ref={fill} intensity={intensity.fill} color="#cfe0f5" />
       <directionalLight ref={rim} intensity={intensity.rim} color="#dbe8ff" />

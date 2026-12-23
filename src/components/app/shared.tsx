@@ -118,7 +118,7 @@ export function ViewDetails({ ctl, showText = true }: { ctl: ViewerController; s
         <div>
           <Lbl className="mb-2">Relações</Lbl>
           <ul className="flex flex-col gap-2">
-            {[...ctl.view.relations, ...(space?.pearls ?? [])].map((item) => (
+            {[...new Set([...ctl.view.relations, ...(space?.pearls ?? [])])].map((item) => (
               <li key={item} className="flex gap-2.5 text-sm leading-[1.45] text-ink-2">
                 <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-rose" />
                 {item}

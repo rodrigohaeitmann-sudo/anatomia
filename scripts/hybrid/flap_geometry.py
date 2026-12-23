@@ -102,7 +102,10 @@ class Trunk:
         from scipy.ndimage import binary_closing
 
         self.covered = binary_closing(~np.isnan(raw), iterations=1)
-        self.skin = bb.fill_nan(raw)
+        # the radius at the nodes themselves, not the highest sample round each: a skin laid by the field goes on into the
+        # trunk skin without a step
+        exact = self.nodes(skin)
+        self.skin = np.where(np.isnan(exact), bb.fill_nan(raw), exact)
         self.wall = gaussian_filter(bb.fill_nan(self.field(wall)), wall_sigma)
         self.wall = np.minimum(self.wall, self.skin - 1.0)
         # unrolled plane: arc length along the wall at each height, from the front midline (u = 0). The wall is smoothed
@@ -132,6 +135,34 @@ class Trunk:
             iv = np.round((q[:, 1] - self.vs[0]) / CELL).astype(int)
             ok = (iu >= 0) & (iu < len(self.us)) & (iv >= 0) & (iv < len(self.vs))
             (np.maximum if outer else np.minimum).at(grid, (iu[ok], iv[ok]), q[ok, 2])
+        grid[~np.isfinite(grid)] = np.nan
+        return grid
+
+    def nodes(self, meshes: list) -> np.ndarray:
+        """Outermost radius of the meshes on the radial line of every node of the grid (nan where they are not crossed)."""
+        grid = np.full((len(self.us), len(self.vs)), -np.inf)
+        for pos, idx in meshes:
+            q = self.chart(pos)
+            corner = np.stack([(q[idx][:, :, 0] - self.us[0]) / CELL, (q[idx][:, :, 1] - self.vs[0]) / CELL], 2)
+            r = q[idx][:, :, 2]
+            lo, hi = np.ceil(corner.min(1)).astype(int), np.floor(corner.max(1)).astype(int)
+            lo, hi = np.maximum(lo, 0), np.minimum(hi, np.array(grid.shape) - 1)
+            size = hi - lo + 1
+            ok = (size > 0).all(1) & (np.ptp(corner[:, :, 0], axis=1) < 60)  # not the triangles across the seam of the chart
+            a, b, c = corner[:, 0], corner[:, 1], corner[:, 2]
+            area = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0])
+            ok &= np.abs(area) > 1e-9
+            for i in range(size[ok, 0].max()):
+                for j in range(size[ok, 1].max()):
+                    f = np.nonzero(ok & (size[:, 0] > i) & (size[:, 1] > j))[0]
+                    if not len(f):
+                        continue
+                    n = lo[f] + [i, j]
+                    d = n - a[f]
+                    w1 = (d[:, 0] * (c[f, 1] - a[f, 1]) - d[:, 1] * (c[f, 0] - a[f, 0])) / area[f]
+                    w2 = ((b[f, 0] - a[f, 0]) * d[:, 1] - (b[f, 1] - a[f, 1]) * d[:, 0]) / area[f]
+                    hit = (w1 >= -1e-6) & (w2 >= -1e-6) & (w1 + w2 <= 1 + 1e-6)
+                    np.maximum.at(grid, (n[hit, 0], n[hit, 1]), ((1 - w1 - w2) * r[f, 0] + w1 * r[f, 1] + w2 * r[f, 2])[hit])
         grid[~np.isfinite(grid)] = np.nan
         return grid
 
@@ -198,6 +229,14 @@ class Trunk:
     def flat_of(self, uv: np.ndarray, r: np.ndarray) -> np.ndarray:
         """(sigma, tau, h) of chart points (u, v) at radii r."""
         return np.c_[self.sigma_of(uv[:, 0], uv[:, 1]), uv[:, 1], r - self.sample(self.wall, uv[:, 0], uv[:, 1])]
+
+
+def opening(polygon: Polygon, to_uv, inset: float = 1.5, chord: float = 0.1) -> list:
+    """Outline, in the chart (u, v), of the opening of the trunk skin for a patch: `inset` mm inside the patch all round. A
+    straight side of the plane is a curve in the chart: the outline is followed step by step before it is simplified."""
+    ring = np.array(shapely.segmentize(polygon.buffer(-inset).exterior, 2.0).coords)
+    line = shapely.LineString(to_uv(ring)).simplify(chord)
+    return [[round(float(u), 2), round(float(v), 2)] for u, v in line.coords]
 
 
 def ray_skin(trunk: Trunk, pos: np.ndarray, idx: np.ndarray, uv: np.ndarray, guess: np.ndarray | None = None) -> np.ndarray:
