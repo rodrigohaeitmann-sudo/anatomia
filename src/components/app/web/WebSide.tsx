@@ -59,7 +59,7 @@ export function WebSide({ nav, collapsed = false, onSearch }: { nav: AppNav; col
   }
   return (
     <nav aria-label="Navegação principal" className="flex w-[256px] shrink-0 flex-col gap-1 border-r border-line bg-surface px-3.5 pb-4 pt-5">
-      <button type="button" onClick={() => nav.go({ name: "home" })} className="px-2 pb-5 text-left" aria-label="Início">
+      <button type="button" onClick={() => nav.go({ name: "home" })} className="px-2 pb-5 text-left" title="Início">
         <Brand size={18} />
       </button>
       <button type="button" onClick={onSearch} className="mb-3.5 flex h-10 items-center gap-2.5 rounded-xl border border-line px-3 text-sm text-muted hover:bg-surface-alt">
@@ -98,7 +98,7 @@ export function WebSide({ nav, collapsed = false, onSearch }: { nav: AppNav; col
           <span className="block text-sm font-semibold">Ajustes</span>
           <span className="block truncate text-xs text-muted">Salvo neste aparelho</span>
         </span>
-        <Icon name="more" size={18} color="#8C8389" />
+        <Icon name="more" size={18} color="#6D646A" />
       </button>
     </nav>
   );

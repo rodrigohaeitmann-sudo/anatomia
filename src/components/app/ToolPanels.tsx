@@ -7,6 +7,7 @@ import { betweenNipples, breastStateById, breastStates, habitusOf, measurementsO
 import { modelStructures } from "@/lib/modelConfig";
 import { deleteNote } from "@/lib/store";
 import { hiddenByLayer } from "@/lib/viewerTypes";
+import { onGroupKeys } from "@/components/ui/focus";
 import { Icon } from "@/components/ui/Icon";
 import { Btn, cx, Lbl, Pick, Stat, Switch, toneOfGroup } from "@/components/ui/kit";
 import { layerGroups, type LayerPreset, type ViewerController } from "./useViewerController";
@@ -92,7 +93,7 @@ export function ArmPanel({ ctl, factCount = 2 }: { ctl: ViewerController; factCo
   const summary = ctl.poseSettled && ctl.poseSettled === pose ? stretchSummary(ctl.poseSettled, 4) : [];
   return (
     <div className="flex flex-col gap-3.5">
-      <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-label="Posição do braço">
+      <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-label="Posição do braço" onKeyDown={onGroupKeys}>
         {poseTiles.map((tile) => {
           const on = tile.id === pose;
           return (
@@ -101,6 +102,7 @@ export function ArmPanel({ ctl, factCount = 2 }: { ctl: ViewerController; factCo
               type="button"
               role="radio"
               aria-checked={on}
+              tabIndex={on ? 0 : -1}
               onClick={() => ctl.choosePose(tile.id)}
               className={cx("rounded-2xl px-1.5 py-3 text-center transition-colors", on ? "bg-ink text-on-ink" : "border border-line-soft bg-surface-alt text-ink active:bg-warm")}
             >
@@ -132,7 +134,7 @@ export function ArmPanel({ ctl, factCount = 2 }: { ctl: ViewerController; factCo
           ))}
         </p>
       )}
-      {active && <p className="text-[12px] leading-snug text-faint">Pele, músculos, vasos e nervos acompanham a posição. É um modelo geométrico: vasos e nervos aparecem mais esticados do que ficariam, porque no corpo eles deslizam.</p>}
+      {active && <p className="text-[12px] leading-snug text-muted">Pele, músculos, vasos e nervos acompanham a posição. É um modelo geométrico: vasos e nervos aparecem mais esticados do que ficariam, porque no corpo eles deslizam.</p>}
     </div>
   );
 }
@@ -197,6 +199,21 @@ export function LayersPanel({ ctl, onStructures }: { ctl: ViewerController; onSt
   );
 }
 
+/** While a tool waits for a tap on the model, its panel keeps out of the way: what to do and the way back, nothing else. */
+export function TapPrompt({ text, back, onBack }: { text: string; back: string; onBack: () => void }) {
+  return (
+    <div className="flex items-center gap-2.5 rounded-2xl bg-rose-bg px-3.5 py-2.5 text-[13.5px] leading-snug text-rose-deep">
+      <Icon name="pin" size={18} />
+      <span className="flex-1" role="status">
+        {text}
+      </span>
+      <button type="button" onClick={onBack} className="shrink-0 font-semibold text-ink underline underline-offset-2">
+        {back}
+      </button>
+    </div>
+  );
+}
+
 // ---- Anotar ----------------------------------------------------------------------------------------------
 
 export function NotePanel({ ctl }: { ctl: ViewerController }) {
@@ -205,7 +222,8 @@ export function NotePanel({ ctl }: { ctl: ViewerController }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   useEffect(() => setConfirmDelete(false), [draft?.id]);
   if (!draft) return null;
-  const pointMode = draft.awaitingPoint || Boolean(draft.point);
+  if (draft.awaitingPoint) return <TapPrompt text="Toque no modelo para marcar o ponto da nota." back={draft.point ? "Voltar" : "Sem ponto"} onBack={() => ctl.setDraft({ ...draft, awaitingPoint: false })} />;
+  const pointMode = Boolean(draft.point);
   const structureLabel = draft.structure ? modelStructures.find((item) => item.id === draft.structure)?.label : null;
   return (
     <div className="flex flex-col gap-3">
@@ -226,15 +244,13 @@ export function NotePanel({ ctl }: { ctl: ViewerController }) {
           </button>
         ))}
       </div>
-      {pointMode && (
-        <div className={cx("flex items-center gap-2.5 rounded-2xl px-3.5 py-2.5 text-[13.5px] leading-snug", draft.awaitingPoint ? "bg-rose-bg text-rose-deep" : "bg-surface-alt text-ink-2")}>
+      {draft.point && (
+        <div className="flex items-center gap-2.5 rounded-2xl bg-surface-alt px-3.5 py-2.5 text-[13.5px] leading-snug text-ink-2">
           <Icon name="pin" size={18} />
-          <span className="flex-1">{draft.awaitingPoint ? "Toque no modelo para marcar o ponto da nota." : `Ponto marcado${structureLabel ? ` em ${structureLabel}` : ""}.`}</span>
-          {!draft.awaitingPoint && (
-            <button type="button" onClick={() => ctl.setDraft({ ...draft, awaitingPoint: true })} className="shrink-0 font-semibold text-ink underline underline-offset-2">
-              Mudar
-            </button>
-          )}
+          <span className="flex-1">{`Ponto marcado${structureLabel ? ` em ${structureLabel}` : ""}.`}</span>
+          <button type="button" onClick={() => ctl.setDraft({ ...draft, awaitingPoint: true })} className="shrink-0 font-semibold text-ink underline underline-offset-2">
+            Mudar
+          </button>
         </div>
       )}
       <textarea
@@ -267,7 +283,7 @@ export function NotePanel({ ctl }: { ctl: ViewerController }) {
         <Btn variant="ghost" className="h-[50px] text-[15px]" onClick={ctl.cancelNote}>
           Cancelar
         </Btn>
-        <Btn className="h-[50px] text-[15px]" disabled={!draft.text.trim() || draft.awaitingPoint} onClick={ctl.saveNote}>
+        <Btn className="h-[50px] text-[15px]" disabled={!draft.text.trim()} onClick={ctl.saveNote}>
           {draft.id ? "Salvar" : "Salvar nota"}
         </Btn>
       </div>

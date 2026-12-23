@@ -45,7 +45,7 @@ const markTones: Record<Row["tone"], string> = {
   placed: "bg-ink text-on-ink",
   right: "bg-sage-deep text-on-ink",
   wrong: "bg-amber-deep text-on-ink",
-  rest: "border border-line-soft text-faint",
+  rest: "border border-line-soft text-muted",
 };
 
 /**

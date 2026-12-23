@@ -455,7 +455,8 @@ class Courses:
                 continue
             rows, cols, w = part.skin
             v = part.rest + np.stack([np.bincount(rows, w * move[cols, k], len(part.rest)) for k in range(3)], 1)
-            out.append(NearlyRigid(part)(v, part.pos + move)[part.inverse])
+            # (the bends made here are slight: the rings need nothing else to keep their calibre)
+            out.append(NearlyRigid(part, keep=0)(v, part.pos + move)[part.inverse])
         return out
 
 

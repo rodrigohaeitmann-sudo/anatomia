@@ -53,7 +53,7 @@ export function ComparePanel({ ctl }: { ctl: ViewerController }) {
       )}
       {ctl.comparisons.map((group) => (
         <section key={group.title}>
-          <Lbl className={group.short ? "mb-2" : "mb-1"}>{group.title}</Lbl>
+          <Lbl as="h3" className={group.short ? "mb-2" : "mb-1"}>{group.title}</Lbl>
           {group.short ? (
             <div className="flex flex-wrap gap-2">
               {group.items.map((item) => (
@@ -83,7 +83,7 @@ function Row({ icon, label, hint, on = false, onClick }: { icon?: "pin"; label: 
         <span className={cx("block text-[14.5px] leading-snug", on ? "font-semibold text-rose-deep" : "font-medium")}>{label}</span>
         {hint && <span className="block text-xs leading-snug text-muted">{hint}</span>}
       </span>
-      <Icon name={on ? "check" : "chevR"} size={15} color={on ? "#8E5C68" : "#B6ADB1"} />
+      <Icon name={on ? "check" : "chevR"} size={15} color={on ? "#8A5864" : "#B6ADB1"} />
     </button>
   );
 }

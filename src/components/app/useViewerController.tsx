@@ -16,7 +16,8 @@ import { planCaseOf } from "@/lib/breastAnatomy";
 import { breastStateById } from "@/lib/breastStates";
 import { captionOf, comparisonsOf, type Comparison, type Other } from "@/lib/comparisons";
 import { isReconstruction, stepCaseOf, stepSkinIdsOf, stepStructuresOf, stepVesselIdsOf } from "@/lib/mammaplastySteps";
-import { hybridTorsoModel, modelStructures, structureGroups, type Landmark } from "@/lib/modelConfig";
+import { modelStructures, structureGroups, type Landmark } from "@/lib/modelConfig";
+import { useModelFile } from "@/lib/modelFile";
 import type { Palpation } from "@/lib/palpation";
 import { FOUND_MM, landmarksOn, nextKind, nextQuestion, palpableLandmarks, type QuizKind, type QuizResult } from "@/lib/quiz";
 import { isRight, questionIds, questionOf, type Question } from "@/lib/quizQuestions";
@@ -234,7 +235,9 @@ export function useViewerController({ compact, active }: { compact: boolean; act
   const [touring, setTouring] = useState(false);
   // the pieces, vessels and sutures of the technique on screen can be shown or hidden like any structure
   const stepStructures = useMemo(() => (view.surgery ? stepStructuresOf(view.surgery.technique) : []), [view.surgery]);
-  const modelPath = lowPower ? hybridTorsoModel.modelPath.replace(/\.glb$/, "-mobile.glb") : hybridTorsoModel.modelPath;
+  // (who asks the browser to save data gets the light model, unless the whole one was chosen in the settings)
+  const saving = settings.quality === "auto" && typeof navigator !== "undefined" && Boolean((navigator as { connection?: { saveData?: boolean } }).connection?.saveData);
+  const modelFile = useModelFile(lowPower === null ? null : !lowPower && !saving);
   const space = useMemo(() => surgicalSpaces.find((item) => item.id === dissection.space) ?? null, [dissection.space]);
   const entries = useMemo(() => viewAnnotations(view, space), [view, space]);
   const noteScope = free ? { packId: FREE_PACK, viewId: FREE_VIEW } : { packId: pack.id, viewId: view.id };
@@ -1040,7 +1043,7 @@ export function useViewerController({ compact, active }: { compact: boolean; act
         visibility={visibility}
         viewMode={viewMode}
         frameSignal={frameSignal}
-        modelPath={modelPath}
+        file={modelFile}
         lowPower={lowPower}
         cut={closedSkin ? defaultCut : cut}
         dissection={closedSkin ? defaultDissection : dissection}

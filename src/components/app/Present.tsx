@@ -74,7 +74,7 @@ function PointerLayer({ mode, strokes, onStrokes }: { mode: Pointer; strokes: St
     >
       <svg className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden>
         {strokes.map((stroke) => (
-          <polyline key={stroke.id} points={stroke.points.map((point) => point.join(",")).join(" ")} fill="none" stroke="#8E5C68" strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
+          <polyline key={stroke.id} points={stroke.points.map((point) => point.join(",")).join(" ")} fill="none" stroke="#8A5864" strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
         ))}
       </svg>
       {mode === "laser" && dot && <div className="pointer-events-none absolute h-10 w-10 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[rgba(196,90,108,.28)] shadow-[0_0_0_10px_rgba(196,90,108,.12)]" style={{ left: dot[0], top: dot[1] }} />}
@@ -123,7 +123,7 @@ export function MobilePresent({ ctl, nav }: { ctl: ViewerController; nav: AppNav
           <Lbl className="flex-1">{ctl.free ? "Modo livre" : `Vista ${ctl.viewIndex + 1} de ${ctl.pack.views.length}`}</Lbl>
           <Circ icon="x" size={36} iconSize={18} onClick={() => nav.present(false)} label="Sair do modo aula" className="border-transparent" />
         </div>
-        <div className="text-[28px] font-semibold leading-tight tracking-[-0.8px]">{ctl.view.title}</div>
+        <h1 className="text-[28px] font-semibold leading-tight tracking-[-0.8px]">{ctl.view.title}</h1>
         <p className={cx("text-pretty leading-normal text-ink-2", settings.textSize === "l" ? "text-[16px]" : settings.textSize === "s" ? "text-[13.5px]" : "text-[14.5px]")}>{ctl.view.description}</p>
         <div className="min-h-2 flex-1" />
         <StepTimeline ctl={ctl} className="shrink-0" />
@@ -161,6 +161,7 @@ export function WebPresent({ ctl, nav }: { ctl: ViewerController; nav: AppNav })
   useFullscreen(false);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (event.shiftKey && event.key.startsWith("Arrow")) return; // they turn the model
       if (event.key === "Escape") nav.present(false);
       else if (event.key === " " && event.target instanceof HTMLButtonElement) return;
       else if (event.key === " " && ctl.steps) ctl.steps.play();
@@ -198,7 +199,7 @@ export function WebPresent({ ctl, nav }: { ctl: ViewerController; nav: AppNav })
         <span className="text-[15px] text-ink-2">{ctl.free ? "Modelo completo" : ctl.pack.title}</span>
       </div>
       <div className="pointer-events-none absolute bottom-7 left-7 z-30 max-w-[520px]">
-        <div className="text-[44px] font-semibold leading-[1.05] tracking-[-1.4px]">{ctl.view.title}</div>
+        <h1 className="text-[44px] font-semibold leading-[1.05] tracking-[-1.4px]">{ctl.view.title}</h1>
         <p className={cx("mt-2 leading-normal text-ink-2", presentSizes[settings.textSize])} style={{ display: "-webkit-box", WebkitLineClamp: 4, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
           {ctl.view.description}
         </p>

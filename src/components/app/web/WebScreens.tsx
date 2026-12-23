@@ -64,6 +64,7 @@ export function WHome({ nav }: { nav: AppNav }) {
   const packs = packGroups.filter((group) => !filter || group.id === filter).flatMap((group) => group.packs.map((pack) => ({ pack, group })));
   return (
     <Main>
+      <h1 className="sr-only">MamaFlow Anatomia</h1>
       <div className="grid grid-cols-[1.6fr_1fr] gap-5 tight:grid-cols-1">
         <Card padded={false} className="flex overflow-hidden">
           <button type="button" onClick={() => nav.continueLast()} aria-label={`Continuar: ${next.pack.title}`} className="flex shrink-0 self-stretch">
@@ -71,7 +72,7 @@ export function WHome({ nav }: { nav: AppNav }) {
           </button>
           <div className="flex min-w-0 flex-1 flex-col px-7 py-[26px]">
             <Lbl className="text-rose-deep">{next.fresh ? "Comece por aqui" : "Continue de onde parou"}</Lbl>
-            <div className="mt-2 text-[30px] font-semibold leading-tight tracking-[-0.9px]">{next.pack.title}</div>
+            <h2 className="mt-2 text-[30px] font-semibold leading-tight tracking-[-0.9px]">{next.pack.title}</h2>
             <div className="mt-1 text-base text-ink-2">
               Vista {next.index + 1} de {next.pack.views.length} · {next.view.title}
             </div>
@@ -153,7 +154,7 @@ export function WLibrary({ nav, group }: { nav: AppNav; group: string | null }) 
       <GroupPicks value={filter} onChange={setFilter} />
       {saved.length > 0 && !filter && !q && (
         <section>
-          <Lbl className="mb-3">Salvos · {saved.length}</Lbl>
+          <Lbl as="h2" className="mb-3">Salvos · {saved.length}</Lbl>
           <div className="grid grid-cols-4 gap-4 tight:grid-cols-3">
             {saved.map(({ pack, group: item }) => (
               <PackCard key={pack.id} pack={pack} group={item} summary onOpen={() => nav.openPack(pack.id)} />
@@ -219,6 +220,11 @@ export const shortcuts: [string, string][] = [
   ["← →", "Vista anterior / próxima"],
   ["L", "Mostrar ou ocultar rótulos"],
   ["A", "Nova anotação na vista"],
+  ["P · G · D", "Palpar · régua · desenhar na pele"],
+  ["C", "Comparar lado a lado"],
+  ["Espaço", "Reproduzir ou pausar a cirurgia"],
+  ["Shift + setas", "Girar o modelo"],
+  ["+ −", "Aproximar e afastar"],
   ["R", "Centralizar o modelo"],
   ["F", "Foco: esconder os painéis"],
   ["Esc", "Fechar ficha, ferramenta ou modo aula"],
@@ -241,20 +247,20 @@ export function WSettings({ nav, section }: { nav: AppNav; section: ProfileSecti
   const settings = useSettings();
   return (
     <div className="flex min-w-0 flex-1">
-      <div className="flex w-[240px] shrink-0 flex-col gap-1 border-r border-line-soft px-5 py-9">
+      <nav aria-label="Ajustes" className="flex w-[240px] shrink-0 flex-col gap-1 border-r border-line-soft px-5 py-9">
         <div className="px-3 pb-[18px] text-[26px] font-semibold tracking-[-0.7px]">Ajustes</div>
         {sections.map((item) => (
           <button key={item.id} type="button" aria-current={section === item.id ? "page" : undefined} onClick={() => nav.go({ name: "profile", section: item.id })} className={cx("rounded-xl px-3 py-2.5 text-left text-[14.5px]", section === item.id ? "bg-warm font-semibold text-ink" : "font-medium text-ink-2 hover:bg-surface-alt")}>
             {item.label}
           </button>
         ))}
-      </div>
-      <div className="min-w-0 flex-1 overflow-y-auto">
+      </nav>
+      <main className="min-w-0 flex-1 overflow-y-auto">
         <div className="flex max-w-[760px] flex-col gap-[22px] px-12 py-9">
           {section === "estudo" && (
             <>
               <div>
-                <div className="text-[22px] font-semibold">Estudo</div>
+                <h1 className="text-[22px] font-semibold">Estudo</h1>
                 <div className="mt-1 text-[14.5px] text-ink-2">Como o app abre e o que aparece na vista.</div>
               </div>
               <Group>
@@ -270,7 +276,7 @@ export function WSettings({ nav, section }: { nav: AppNav; section: ProfileSecti
           {section === "visualizador" && (
             <>
               <div>
-                <div className="text-[22px] font-semibold">Visualizador</div>
+                <h1 className="text-[22px] font-semibold">Visualizador</h1>
                 <div className="mt-1 text-[14.5px] text-ink-2">Detalhe do modelo e uso sem internet.</div>
               </div>
               <Group>
@@ -281,7 +287,7 @@ export function WSettings({ nav, section }: { nav: AppNav; section: ProfileSecti
           )}
           {section === "atalhos" && (
             <>
-              <div className="text-[22px] font-semibold">Atalhos de teclado</div>
+              <h1 className="text-[22px] font-semibold">Atalhos de teclado</h1>
               <Group>
                 {shortcuts.map(([keys, text]) => (
                   <div key={keys} className="flex items-center gap-4 px-5 py-3.5">
@@ -297,7 +303,7 @@ export function WSettings({ nav, section }: { nav: AppNav; section: ProfileSecti
           {section === "fontes" && (
             <>
               <div>
-                <div className="text-[22px] font-semibold">Fontes e licenças</div>
+                <h1 className="text-[22px] font-semibold">Fontes e licenças</h1>
                 <div className="mt-1 text-[14.5px] text-ink-2">De onde vem cada malha, o que foi refeito e em que se apoiam os textos.</div>
               </div>
               <SourcesContent />
@@ -305,24 +311,24 @@ export function WSettings({ nav, section }: { nav: AppNav; section: ProfileSecti
           )}
           {section === "historico" && (
             <>
-              <div className="text-[22px] font-semibold">Histórico do modelo</div>
+              <h1 className="text-[22px] font-semibold">Histórico do modelo</h1>
               <HistoryContent />
             </>
           )}
           {section === "revisao" && (
             <>
-              <div className="text-[22px] font-semibold">Revisão por especialista</div>
+              <h1 className="text-[22px] font-semibold">Revisão por especialista</h1>
               <ReviewContent nav={nav} />
             </>
           )}
           {section === "sobre" && (
             <>
-              <div className="text-[22px] font-semibold">Sobre o modelo</div>
+              <h1 className="text-[22px] font-semibold">Sobre o modelo</h1>
               <AboutContent />
             </>
           )}
         </div>
-      </div>
+      </main>
     </div>
   );
 }

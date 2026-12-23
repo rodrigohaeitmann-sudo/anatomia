@@ -10,6 +10,7 @@
  * With the meshes of the model decoded (assets/build/model-meshes), labels are also placed: one that lands far from
  * where it was meant to is reported. The cards are checked too: every structure of the anatomy has its name in English
  * (and in Latin, where the Terminologia Anatomica has one), its source and licence; every landmark a whole card.
+ * And no view draws more triangles, nor makes anybody download more, than the budget of each kind of device.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { register } from "node:module";
@@ -17,12 +18,13 @@ import { fileURLToPath } from "node:url";
 
 register("./ts-hook.mjs", import.meta.url);
 const { allPacks, packGroups, packFolders } = await import("@/data/packs");
-const { modelMeshes, modelStructures, modelLandmarks } = await import("@/lib/modelConfig");
+const { hybridTorsoModel, modelMeshes, modelStructures, modelLandmarks } = await import("@/lib/modelConfig");
 const { resolvePoint } = await import("@/components/viewer/shared");
 const { surgicalSpaces, manipulations } = await import("@/data/surgicalSpaces");
 const { armPoseById } = await import("@/lib/armPoses");
 const { breastStateById } = await import("@/lib/breastStates");
-const { isReconstruction, stepCaseOf, stepFramesOf, stepPoints } = await import("@/lib/mammaplastySteps");
+const { isReconstruction, stepCaseOf, stepFramesOf, stepPoints, stepTriangles } = await import("@/lib/mammaplastySteps");
+const { ARM_SKIN, showsArms, TRUNK_SKIN } = await import("@/lib/skinParts");
 const { hiddenInSteps } = await import("@/lib/surgeryVisibility");
 const { StepTrack } = await import("@/lib/stepPlayer");
 const { captionOf, comparisonsOf } = await import("@/lib/comparisons");
@@ -34,6 +36,12 @@ const { modelSources, sourceOf } = await import("@/lib/modelSources");
 
 /** a label may land this far from the point it names, between its place in the text and the nearest vertex of its structure */
 const FAR_MM = 90;
+
+/** what a view may draw (triangles) and the model file weigh (bytes), by its two levels of detail */
+const BUDGET = {
+  computador: { file: "torso-female-hybrid.glb", triangles: 1.4e6, bytes: 10.5e6 },
+  celular: { file: "torso-female-hybrid-mobile.glb", triangles: 0.42e6, bytes: 3.6e6 },
+};
 
 const structures = new Map(modelStructures.map((structure) => [structure.id, structure]));
 const meshNames = new Map(modelMeshes.map((mesh) => [mesh.name, mesh.structure]));
@@ -256,6 +264,33 @@ for (const { id } of layerLandmarks) {
   for (const ref of [...card.refs, ...(landmarkMeasure(id)?.checks ?? []).flatMap((row) => row.refs)]) if (!landmarkReference(ref)?.label) say(`a referência ${ref} não existe`);
 }
 
+// ---- what the devices have to draw ----------------------------------------------------------------------------------
+/** triangles of every mesh of a GLB, by the name of its node */
+function trianglesOf(bytes) {
+  const { nodes, meshes: parts, accessors } = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString());
+  const inside = ({ mesh, children = [] }) => (mesh === undefined ? 0 : parts[mesh].primitives.reduce((sum, item) => sum + accessors[item.indices].count / 3, 0)) + children.reduce((sum, child) => sum + inside(nodes[child]), 0);
+  return new Map(nodes.filter((node) => node.name).map((node) => [node.name, inside(node)]));
+}
+const heaviest = [];
+for (const [device, { file, triangles, bytes }] of Object.entries(BUDGET)) {
+  where = `orçamento do ${device}`;
+  const model = readFileSync(new URL(`../../public/models/hybrid/${file}`, import.meta.url));
+  if (model.length > bytes) say(`o modelo pesa ${(model.length / 1e6).toFixed(1)} MB, mais que ${(bytes / 1e6).toFixed(1)}`);
+  const counts = trianglesOf(model);
+  for (const { name } of hybridTorsoModel.meshes) if (!counts.get(name)) say(`falta a malha ${name}`);
+  let most = { count: 0, id: "" };
+  for (const { pack } of allPacks) {
+    for (const view of pack.views) {
+      const shown = new Set(view.structures);
+      if (shown.has(TRUNK_SKIN) && showsArms(view, view.pose ?? null)) shown.add(ARM_SKIN);
+      const count = modelMeshes.reduce((sum, mesh) => sum + (shown.has(mesh.structure) ? counts.get(mesh.name) ?? 0 : 0), view.surgery ? stepTriangles(view.surgery.technique) : 0);
+      if (count > triangles) say(`${pack.id}/${view.id} desenha ${Math.round(count / 1000)} mil triângulos, mais que ${Math.round(triangles / 1000)}`);
+      if (count > most.count) most = { count, id: `${pack.id}/${view.id}` };
+    }
+  }
+  heaviest.push(`${device} ${Math.round(most.count / 1000)} mil (${most.id})`);
+}
+
 problems.forEach((line) => console.log(line));
-console.log(`${views} vistas, ${labels} rótulos e pontos de zona${existsSync(meshes) ? `, ${placed.size} postos sobre as malhas` : " (sem as malhas decodificadas: posições não conferidas)"}; ${anatomy.length} nomes de estruturas, ${layerLandmarks.length} fichas de marcos, ${tracks} linhas do tempo, ${pairs} comparações: ${problems.length ? `${problems.length} problemas` : "ok"}`);
+console.log(`${views} vistas, ${labels} rótulos e pontos de zona${existsSync(meshes) ? `, ${placed.size} postos sobre as malhas` : " (sem as malhas decodificadas: posições não conferidas)"}; ${anatomy.length} nomes de estruturas, ${layerLandmarks.length} fichas de marcos, ${tracks} linhas do tempo, ${pairs} comparações; a vista mais pesada: ${heaviest.join(", ")}: ${problems.length ? `${problems.length} problemas` : "ok"}`);
 process.exit(problems.length ? 1 : 0);

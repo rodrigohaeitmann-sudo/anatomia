@@ -95,12 +95,12 @@ export function ViewLegend({ ctl }: { ctl: ViewerController }) {
   if (!ctl.entries.length) return null;
   return (
     <div>
-      <Lbl className="mb-2">Nesta vista</Lbl>
+      <Lbl as="h3" className="mb-2">Nesta vista</Lbl>
       {ctl.entries.map((entry) => {
         const on = ctl.activePin === entry.key;
         return (
           <button key={entry.key} type="button" onClick={() => ctl.pickLegend(entry)} className={cx("flex w-full items-center gap-2.5 border-t border-line-soft py-2 text-left", on && "text-rose-deep")}>
-            <span className="grid h-[22px] w-[22px] shrink-0 place-items-center rounded-full text-[11.5px] font-bold text-on-ink" style={{ background: on ? "#8E5C68" : entry.kind === "label" ? "#221C20" : entry.color }}>
+            <span className="grid h-[22px] w-[22px] shrink-0 place-items-center rounded-full text-[11.5px] font-bold text-on-ink" style={{ background: on ? "#8A5864" : entry.kind === "label" ? "#221C20" : entry.color }}>
               {entry.number}
             </span>
             <span className="min-w-0 flex-1 text-[14.5px] font-medium leading-snug">
@@ -138,7 +138,7 @@ export function ViewDetails({ ctl, showText = true }: { ctl: ViewerController; s
       <ViewMeasures ctl={ctl} />
       {(ctl.view.relations.length > 0 || space) && (
         <div>
-          <Lbl className="mb-2">Relações</Lbl>
+          <Lbl as="h3" className="mb-2">Relações</Lbl>
           <ul className="flex flex-col gap-2">
             {[...new Set([...ctl.view.relations, ...(space?.pearls ?? [])])].map((item) => (
               <li key={item} className="flex gap-2.5 text-sm leading-[1.45] text-ink-2">
@@ -151,7 +151,7 @@ export function ViewDetails({ ctl, showText = true }: { ctl: ViewerController; s
       )}
       {!ctl.free && (
         <div>
-          <Lbl className="mb-2">Estruturas nesta vista</Lbl>
+          <Lbl as="h3" className="mb-2">Estruturas nesta vista</Lbl>
           <div className="flex flex-wrap gap-1.5">
             {shown.map((id) => {
               const structure = modelStructures.find((item) => item.id === id);
@@ -232,7 +232,7 @@ export function AboutContent() {
   return (
     <div className="flex flex-col gap-5 text-[14.5px] leading-relaxed text-ink-2">
       <section>
-        <Lbl className="mb-1.5">Como usar</Lbl>
+        <Lbl as="h2" className="mb-1.5">Como usar</Lbl>
         <ul className="flex list-disc flex-col gap-1 pl-5">
           <li>Arraste para girar, pince ou role para aproximar, dois dedos (ou botão direito) para deslocar.</li>
           <li>Toque numa estrutura para abrir a ficha. Os pinos numerados são os rótulos da vista.</li>
@@ -240,7 +240,7 @@ export function AboutContent() {
         </ul>
       </section>
       <section>
-        <Lbl className="mb-1.5">Modelo</Lbl>
+        <Lbl as="h2" className="mb-1.5">Modelo</Lbl>
         <p>
           Modelo híbrido feminino com {(hybridTorsoModel.totalTriangles / 1e6).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} milhões de triângulos: pele e mamas do Visible Human Female (HRA/NIH); esqueleto, músculos, vasos e nervos do BodyParts3D 4.3 (DBCLS); grande dorsal do
           BodyParts3D 3.0; linfonodos, fáscias, músculos do pescoço e do abdome e alguns nervos do Z-Anatomy. As malhas vêm de exames e atlas publicados. A exceção, marcada como esquemática, são os ramos vasculares e nervosos que entram na mama, o septo
@@ -252,7 +252,7 @@ export function AboutContent() {
         </p>
       </section>
       <section>
-        <Lbl className="mb-1.5">Créditos e licenças</Lbl>
+        <Lbl as="h2" className="mb-1.5">Créditos e licenças</Lbl>
         <ul className="flex list-disc flex-col gap-1 pl-5">
           <li>HRA / NIH Visible Human Female — CC BY 4.0</li>
           <li>BodyParts3D, © The Database Center for Life Science</li>

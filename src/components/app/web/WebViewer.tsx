@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Cover } from "@/components/ui/Cover";
+import { typing, useDialog, usePanelFocus } from "@/components/ui/focus";
 import { Icon } from "@/components/ui/Icon";
 import { Btn, Circ, cx, Empty, Lbl, ModeToggle, ToolButton } from "@/components/ui/kit";
 import { dockTools, modeOptions, toolBadge } from "../mobile/MobileViewer";
@@ -15,8 +16,6 @@ import { ToolBody } from "../ToolBody";
 import { toolMeta } from "../ToolPanels";
 import type { ViewerController } from "../useViewerController";
 
-const typing = (target: EventTarget | null) => target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
-
 /** Keyboard of the viewer: ← → views, space plays an operation, L labels, A note, P palpation, G ruler, D pen (Ctrl+Z takes a line back), C comparison, R centre, F focus, Esc closes; in a question, 1 to 9 choose and Enter goes on. */
 function useViewerKeys(ctl: ViewerController, setFocus: (update: (on: boolean) => boolean) => void) {
   const latest = useRef(ctl);
@@ -29,7 +28,8 @@ function useViewerKeys(ctl: ViewerController, setFocus: (update: (on: boolean) =
         event.preventDefault();
         return;
       }
-      if (typing(event.target) || event.metaKey || event.ctrlKey || event.altKey) return;
+      // (with Shift the arrows turn the model)
+      if (typing(event.target) || event.metaKey || event.ctrlKey || event.altKey || (event.shiftKey && event.key.startsWith("Arrow"))) return;
       if (c.quiz?.question) {
         if (/^[1-9]$/.test(event.key)) {
           c.chooseOption(Number(event.key) - 1);
@@ -113,6 +113,7 @@ function useViewerKeys(ctl: ViewerController, setFocus: (update: (on: boolean) =
 }
 
 function TopBar({ ctl, nav, menu, onMenu }: { ctl: ViewerController; nav: AppNav; menu: boolean; onMenu: (open: boolean) => void }) {
+  const box = useDialog(menu, () => onMenu(false));
   return (
     <header className="relative z-40 flex h-[60px] shrink-0 items-center gap-3.5 border-b border-line bg-surface px-5">
       <button type="button" onClick={() => (ctl.free ? nav.go({ name: "home" }) : nav.go({ name: "library", group: ctl.group.id }))} className="text-sm text-muted hover:text-ink">
@@ -125,11 +126,11 @@ function TopBar({ ctl, nav, menu, onMenu }: { ctl: ViewerController; nav: AppNav
       <Btn variant="ghost" full={false} leading="present" className="h-10 gap-2 px-3.5 text-sm" onClick={() => nav.present(true)}>
         Modo aula
       </Btn>
-      <Circ icon="more" size={40} onClick={() => onMenu(!menu)} label="Mais ferramentas" active={menu} />
+      <Circ icon="more" size={40} onClick={() => onMenu(!menu)} label="Mais ferramentas" opens={menu} />
       {menu && (
         <>
           <div className="fixed inset-0 z-30" onClick={() => onMenu(false)} aria-hidden />
-          <div className="absolute right-5 top-[56px] z-40 w-[360px] rounded-[18px] border border-line bg-surface px-4 py-2 shadow-menu" role="menu">
+          <div ref={box} tabIndex={-1} className="absolute right-5 top-[56px] z-40 max-h-[calc(100vh-72px)] w-[360px] overflow-y-auto rounded-[18px] border border-line bg-surface px-4 py-2 shadow-menu outline-none" role="dialog" aria-label="Mais ferramentas">
             <MoreList
               ctl={ctl}
               onClose={() => onMenu(false)}
@@ -139,7 +140,7 @@ function TopBar({ ctl, nav, menu, onMenu }: { ctl: ViewerController; nav: AppNav
               }}
             />
             <button type="button" onClick={() => nav.go({ name: "profile" })} className="flex w-full items-center gap-3 border-t border-line-soft py-3 text-left text-[14.5px] font-semibold">
-              <Icon name="info" size={19} color="#8E5C68" />
+              <Icon name="info" size={19} color="#8A5864" />
               Sobre o modelo e créditos
             </button>
           </div>
@@ -156,7 +157,7 @@ function ViewList({ ctl }: { ctl: ViewerController }) {
   return (
     <aside aria-label="Vistas do pack" className="flex w-[280px] shrink-0 flex-col border-r border-line bg-surface narrow:w-[236px]">
       <div className="px-[18px] pb-3 pt-[18px]">
-        <Lbl>
+        <Lbl as="h2">
           {ctl.pack.views.length} vistas · {progress.count} já {progress.count === 1 ? "vista" : "vistas"}
         </Lbl>
       </div>
@@ -169,9 +170,14 @@ function ViewList({ ctl }: { ctl: ViewerController }) {
               <Cover packId={ctl.pack.id} groupId={ctl.group.id} viewId={view.id} className="h-[52px] w-[52px]" rounded="rounded-[11px]" />
               <span className="min-w-0 flex-1">
                 <span className={cx("block text-[14.5px] leading-snug", here ? "font-semibold" : "font-medium")}>{view.title}</span>
-                <span className="block text-xs text-muted">{here ? `Atual${noteCount ? ` · ${noteCount} ${noteCount === 1 ? "nota" : "notas"}` : ""}` : `Vista ${index + 1}`}</span>
+                <span className={cx("block text-xs", here ? "text-ink-2" : "text-muted")}>{here ? `Atual${noteCount ? ` · ${noteCount} ${noteCount === 1 ? "nota" : "notas"}` : ""}` : `Vista ${index + 1}`}</span>
               </span>
-              {seen && !here && <Icon name="check" size={16} stroke={2} color="#3F5E51" />}
+              {seen && !here && (
+                <>
+                  <Icon name="check" size={16} stroke={2} color="#3F5E51" />
+                  <span className="sr-only">já vista</span>
+                </>
+              )}
             </button>
           );
         })}
@@ -214,7 +220,7 @@ function ViewInfo({ ctl }: { ctl: ViewerController }) {
             <span className="truncate">{next ? next.title : "Autoavaliação do pack"}</span>
           </Btn>
         </div>
-        <div className="mt-2.5 text-center text-[12.5px] text-muted">← → vistas{ctl.steps ? " · espaço reproduz" : ""} · L rótulos · A anotar · P palpar · G régua · D desenhar · C comparar</div>
+        <div className="mt-2.5 text-center text-[12.5px] text-muted">← → vistas{ctl.steps ? " · espaço reproduz" : ""} · L rótulos · A anotar · P palpar · G régua · D desenhar · C comparar · Shift + setas giram</div>
       </div>
     </>
   );
@@ -226,7 +232,7 @@ function FreeHint({ ctl, nav }: { ctl: ViewerController; nav: AppNav }) {
       <Empty icon="cube" title="Toque em uma estrutura" sub="A ficha abre aqui: origem, inserção, inervação, irrigação, relações e relevância cirúrgica. Use as ferramentas à esquerda para camadas, corte, forma e braço." />
       {ctl.viewNotes.length > 0 && (
         <div className="flex flex-col gap-3 px-6 pb-6">
-          <Lbl>Suas notas no modo livre</Lbl>
+          <Lbl as="h2">Suas notas no modo livre</Lbl>
           {ctl.viewNotes.map((note) => (
             <NoteCard key={note.id} note={note} compact onOpen={() => nav.openNote(note)} />
           ))}
@@ -245,7 +251,7 @@ function ToolFrame({ ctl, closable = true }: { ctl: ViewerController; closable?:
       <div className="flex shrink-0 items-center gap-3 px-5 pb-1 pt-4">
         <div className="min-w-0 flex-1">
           <Lbl className="text-rose-deep">{meta.eyebrow}</Lbl>
-          <div className="mt-0.5 truncate text-lg font-semibold tracking-[-0.3px]">{meta.title}</div>
+          <h2 className="mt-0.5 truncate text-lg font-semibold tracking-[-0.3px]">{meta.title}</h2>
         </div>
         {meta.action && (
           <button type="button" onClick={meta.action.run} className="shrink-0 text-sm font-semibold text-ink-2 hover:text-ink">
@@ -271,6 +277,8 @@ export function WebViewer({ ctl, nav }: { ctl: ViewerController; nav: AppNav }) 
   const question = ctl.quiz?.question && !focus ? ctl.quiz : null;
   /** the operation of the view as a film, over the dock */
   const timeline = Boolean(ctl.steps) && !question && !isPrompting(ctl);
+  const toolBox = usePanelFocus<HTMLElement>(ctl.free ? null : ctl.tool);
+  const side = usePanelFocus<HTMLElement>(card ? `${ctl.selectedLandmark ?? ctl.selected}` : question ? question.question?.id ?? "pergunta" : null);
   // the free mode keeps a tool in its left column (Camadas by default)
   useEffect(() => {
     if (ctl.free && !ctl.tool) ctl.setTool("layers");
@@ -295,7 +303,7 @@ export function WebViewer({ ctl, nav }: { ctl: ViewerController; nav: AppNav }) 
           ) : (
             <ViewList ctl={ctl} />
           ))}
-        <div className="relative min-w-0 flex-1">
+        <main className="relative min-w-0 flex-1">
           {ctl.renderViewer("desktop", { top: 0, bottom: ctl.free ? 16 : timeline ? 140 : 92, right: 72 })}
           {timeline && <StepTimeline ctl={ctl} card className="absolute inset-x-[18px] bottom-[86px] z-20 mx-auto max-w-[560px]" />}
           <div className="absolute right-[18px] top-[18px] z-20 flex flex-col gap-2">
@@ -308,7 +316,8 @@ export function WebViewer({ ctl, nav }: { ctl: ViewerController; nav: AppNav }) 
           {!ctl.free && (
             <>
               {ctl.tool && (
-                <section aria-label={toolMeta(ctl)?.title} className={cx("absolute left-1/2 z-30 flex w-[400px] -translate-x-1/2 flex-col rounded-[22px] border border-line bg-surface shadow-menu", timeline ? "bottom-[142px] max-h-[calc(100%-176px)]" : "bottom-[86px] max-h-[calc(100%-120px)]")}>
+                // the review is done looking at the view: its list stays in the lower half
+                <section ref={toolBox} tabIndex={-1} aria-label={toolMeta(ctl)?.title} className={cx("absolute left-1/2 z-30 flex w-[400px] -translate-x-1/2 flex-col rounded-[22px] border border-line bg-surface shadow-menu outline-none", timeline ? "bottom-[142px]" : "bottom-[86px]", ctl.tool === "review" && !ctl.finding ? "max-h-[min(48%,360px)]" : timeline ? "max-h-[calc(100%-176px)]" : "max-h-[calc(100%-120px)]")}>
                   <ToolFrame ctl={ctl} />
                 </section>
               )}
@@ -319,9 +328,9 @@ export function WebViewer({ ctl, nav }: { ctl: ViewerController; nav: AppNav }) 
               </nav>
             </>
           )}
-        </div>
+        </main>
         {!focus && (
-          <aside aria-label={card ? "Ficha anatômica" : question ? "Pergunta" : "Vista"} className="flex w-[360px] shrink-0 flex-col border-l border-line bg-surface narrow:w-[320px]">
+          <aside ref={side} tabIndex={-1} aria-label={card ? "Ficha anatômica" : question ? "Pergunta" : "Vista"} className="flex w-[360px] shrink-0 flex-col border-l border-line bg-surface outline-none narrow:w-[320px]">
             {card ? (
               <div className="overflow-y-auto px-6 pb-6 pt-[22px]">{ctl.selectedLandmark ? <LandmarkCard key={ctl.selectedLandmark} ctl={ctl} /> : <StructureCard key={`${ctl.selected}`} ctl={ctl} variant="panel" />}</div>
             ) : question ? (

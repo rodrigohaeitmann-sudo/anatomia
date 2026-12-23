@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { hitKey, search, type SearchHit } from "@/lib/catalog";
 import { Icon } from "@/components/ui/Icon";
+import { useDialog } from "@/components/ui/focus";
 import { cx, Empty, Highlight, Lbl } from "@/components/ui/kit";
 import { hitIcon, openHit } from "../mobile/MobileScreens";
 import type { AppNav } from "../nav";
@@ -19,25 +20,33 @@ function SearchPalette({ nav, onClose }: { nav: AppNav; onClose: () => void }) {
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
   const input = useRef<HTMLInputElement>(null);
+  const box = useDialog(true, onClose);
   const hits = useMemo(() => search(query).slice(0, 12), [query]);
   useEffect(() => input.current?.focus(), []);
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => list.current?.querySelector("[aria-selected='true']")?.scrollIntoView({ block: "nearest" }), [index]);
   useEffect(() => setIndex(0), [query]);
   const open = (hit: SearchHit) => {
     onClose();
     openHit(nav, hit);
   };
   return (
-    <div className="fixed inset-0 z-[60] flex justify-center bg-[rgba(20,15,17,.35)] px-4 pt-[12vh]" onClick={onClose} role="dialog" aria-modal="true" aria-label="Buscar">
+    <div ref={box} tabIndex={-1} className="fixed inset-0 z-[60] flex justify-center bg-[rgba(20,15,17,.35)] px-4 pt-[12vh] outline-none" onClick={onClose} role="dialog" aria-modal="true" aria-label="Buscar">
       <div className="flex max-h-[70vh] w-full max-w-[640px] flex-col overflow-hidden rounded-[22px] border border-line bg-surface shadow-pop" onClick={(event) => event.stopPropagation()}>
         <label className="flex shrink-0 items-center gap-3 border-b border-line-soft px-5 py-4">
-          <Icon name="search" size={20} color="#8C8389" />
+          <Icon name="search" size={20} color="#6D646A" />
           <input
             ref={input}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
+            role="combobox"
+            aria-expanded={hits.length > 0}
+            aria-controls="palette-hits"
+            aria-autocomplete="list"
+            aria-activedescendant={hits[index] ? `palette-hit-${index}` : undefined}
+            aria-label="Estrutura, marco, vista ou pack"
             onKeyDown={(event) => {
-              if (event.key === "Escape") onClose();
-              else if (event.key === "ArrowDown") setIndex((value) => Math.min(hits.length - 1, value + 1));
+              if (event.key === "ArrowDown") setIndex((value) => Math.min(hits.length - 1, value + 1));
               else if (event.key === "ArrowUp") setIndex((value) => Math.max(0, value - 1));
               else if (event.key === "Enter" && hits[index]) open(hits[index]);
               else return;
@@ -48,7 +57,10 @@ function SearchPalette({ nav, onClose }: { nav: AppNav; onClose: () => void }) {
           />
           <span className="rounded-md bg-surface-alt px-1.5 py-0.5 font-mono text-[11.5px] text-muted">Esc</span>
         </label>
-        <div className="overflow-y-auto p-2">
+        <p className="sr-only" role="status">
+          {query.trim().length < 2 ? "" : hits.length === 1 ? "1 resultado" : `${hits.length} resultados`}
+        </p>
+        <div ref={list} id="palette-hits" role={hits.length ? "listbox" : undefined} aria-label={hits.length ? "Resultados" : undefined} className="overflow-y-auto p-2">
           {query.trim().length < 2 ? (
             <div className="px-3 py-4">
               <Lbl className="mb-2">Dica</Lbl>
@@ -60,7 +72,11 @@ function SearchPalette({ nav, onClose }: { nav: AppNav; onClose: () => void }) {
             hits.map((hit, position) => (
               <button
                 key={hitKey(hit)}
+                id={`palette-hit-${position}`}
                 type="button"
+                role="option"
+                aria-selected={position === index}
+                tabIndex={-1}
                 onMouseEnter={() => setIndex(position)}
                 onClick={() => open(hit)}
                 className={cx("flex w-full items-center gap-3 rounded-[14px] px-3 py-2.5 text-left", position === index && "bg-surface-alt")}
@@ -74,7 +90,7 @@ function SearchPalette({ nav, onClose }: { nav: AppNav; onClose: () => void }) {
                   </span>
                   <span className="block truncate text-[13px] text-muted">{hit.sub}</span>
                 </span>
-                <span className="shrink-0 text-xs text-faint">{kindLabel[hit.kind]}</span>
+                <span className="shrink-0 text-xs text-muted">{kindLabel[hit.kind]}</span>
               </button>
             ))
           )}

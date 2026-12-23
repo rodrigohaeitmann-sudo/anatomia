@@ -4,7 +4,7 @@ import type { AnnotationEntry } from "@/lib/annotations";
 import { usePins, type PinStore, type ProjectedPin } from "@/lib/pinStore";
 
 const ink = "#221C20";
-const roseDeep = "#8E5C68";
+const roseDeep = "#8A5864";
 const GAP = 4;
 const MAX_TEXT = 210;
 /** the name that answers a question is read whole */
@@ -32,7 +32,7 @@ const tagWidth = (text: string) => Math.round(text.length * 6.2 + 31);
 /** notes keep their pill short: the full text opens on tap */
 const NOTE_TEXT = 22;
 /** opacity of the pins whose point is behind another structure */
-const PALE = 0.55;
+const PALE = 0.66;
 
 /**
  * Greedy screen-space declutter: each pin (a dot on its anchor and a pill beside it, or a numbered disc) takes the
@@ -122,6 +122,9 @@ function PenGlyph({ size, color }: { size: number; color: string }) {
 }
 
 /** Pins of the view (MamaFlow style): a dot on the anchor and a pill with the number and the name; the user's notes in rose. */
+/** what a disc says, which shows only its number; a pill is read as it is */
+const spoken = (entry: AnnotationEntry) => (entry.kind === "note" ? `Sua anotação: ${entry.text}` : `${entry.mark ?? entry.number} ${entry.text}`);
+
 export function PinOverlay({ store, entries, activePin, onPin, onOpenDetails, onOpenNote, showNames, compact = false, width, height, insets }: OverlayProps) {
   const pins = usePins(store);
   if (!width || !height) return null;
@@ -179,7 +182,7 @@ export function PinOverlay({ store, entries, activePin, onPin, onOpenDetails, on
             <button
               key={pin.key}
               type="button"
-              aria-label={note ? `Sua anotação: ${entry.text}` : entry.mark ? entry.text : `${entry.number}. ${entry.text}`}
+              aria-label={spoken(entry)}
               onClick={press}
               title={pin.offscreen ? "Fora da área visível" : pin.covered ? `${entry.text} (atrás de outra estrutura)` : entry.text}
               className={`pointer-events-auto absolute grid place-items-center rounded-full border-[2.5px] text-[11px] font-bold shadow-pin transition-transform ${isActive ? "z-10 scale-110" : ""} ${pin.offscreen ? "border-dashed opacity-80" : ""}`}
@@ -195,7 +198,7 @@ export function PinOverlay({ store, entries, activePin, onPin, onOpenDetails, on
           <button
             key={pin.key}
             type="button"
-            aria-label={note ? `Sua anotação: ${entry.text}` : entry.mark ? entry.text : `${entry.number}. ${entry.text}`}
+            aria-label={note ? spoken(entry) : undefined}
             onClick={press}
             title={pin.offscreen ? "Estrutura fora da área visível" : pin.covered ? `${entry.text} (atrás de outra estrutura)` : entry.text}
             className={`pointer-events-auto absolute flex w-max items-center gap-2 ${pin.flip ? "flex-row-reverse" : ""} ${isActive ? "z-10" : ""}`}

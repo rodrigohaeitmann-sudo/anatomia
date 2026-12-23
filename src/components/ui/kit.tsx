@@ -2,6 +2,7 @@
 
 import { Children, forwardRef, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from "react";
 import { fold } from "@/lib/text";
+import { onGroupKeys } from "./focus";
 import { Icon, type IconName } from "./Icon";
 
 export { fold };
@@ -19,7 +20,7 @@ export const asset = (path: string) => `${process.env.NEXT_PUBLIC_BASE_PATH ?? "
 export const groupTone: Record<string, string> = {
   Superfície: "#B68690",
   Pele: "#B68690",
-  Mama: "#8E5C68",
+  Mama: "#8A5864",
   Músculos: "#A4453E",
   Fáscias: "#9C6E2E",
   Vasos: "#7E332E",
@@ -28,13 +29,14 @@ export const groupTone: Record<string, string> = {
   Esqueleto: "#B9AC9C",
   Ossos: "#B9AC9C",
 };
-export const toneOfGroup = (group: string | undefined) => (group && groupTone[group]) || "#8C8389";
+export const toneOfGroup = (group: string | undefined) => (group && groupTone[group]) || "#6D646A";
 
-export function Lbl({ children, className, style }: { children: ReactNode; className?: string; style?: CSSProperties }) {
+/** Small label over a part of a page or panel; `as` makes it a heading where it names one. */
+export function Lbl({ children, className, style, as: Tag = "div" }: { children: ReactNode; className?: string; style?: CSSProperties; as?: "div" | "h2" | "h3" }) {
   return (
-    <div className={cx("text-[11.5px] font-semibold uppercase tracking-[1.5px] text-muted", className)} style={style}>
+    <Tag className={cx("text-[11.5px] font-semibold uppercase tracking-[1.5px]", !sets(className, /^text-rose/) && "text-muted", className)} style={style}>
       {children}
-    </div>
+    </Tag>
   );
 }
 
@@ -127,7 +129,7 @@ export function Pick({ children, on = false, onClick, className, size = "m", dis
 
 export function Seg<T extends string>({ options, value, onChange, className, size = "m", label }: { options: { value: T; label: string }[]; value: T; onChange: (value: T) => void; className?: string; size?: "s" | "m"; label?: string }) {
   return (
-    <div role="radiogroup" aria-label={label} className={cx("flex gap-1 rounded-full border border-line bg-surface p-1", className)}>
+    <div role="radiogroup" aria-label={label} onKeyDown={onGroupKeys} className={cx("flex gap-1 rounded-full border border-line bg-surface p-1", className)}>
       {options.map((option) => {
         const on = option.value === value;
         return (
@@ -136,6 +138,7 @@ export function Seg<T extends string>({ options, value, onChange, className, siz
             type="button"
             role="radio"
             aria-checked={on}
+            tabIndex={on || !options.some((item) => item.value === value) ? 0 : -1}
             onClick={() => onChange(option.value)}
             className={cx("flex-1 rounded-full transition-colors", size === "s" ? "h-9 text-[13.5px]" : "h-11 text-[15px]", on ? "bg-ink font-semibold text-on-ink" : "font-medium text-ink-2")}
           >
@@ -150,11 +153,11 @@ export function Seg<T extends string>({ options, value, onChange, className, siz
 /** Compact Guiado/Livre style toggle used on top of the viewer. */
 export function ModeToggle<T extends string>({ options, value, onChange, className, glass = false }: { options: { value: T; label: string }[]; value: T; onChange: (value: T) => void; className?: string; glass?: boolean }) {
   return (
-    <div role="radiogroup" aria-label="Modo de estudo" className={cx("flex shrink-0 rounded-full border border-line p-[3px]", glass ? "glass" : "bg-surface-alt", className)}>
+    <div role="radiogroup" aria-label="Modo de estudo" onKeyDown={onGroupKeys} className={cx("flex shrink-0 rounded-full border border-line p-[3px]", glass ? "glass" : "bg-surface-alt", className)}>
       {options.map((option) => {
         const on = option.value === value;
         return (
-          <button key={option.value} type="button" role="radio" aria-checked={on} onClick={() => onChange(option.value)} className={cx("rounded-full px-3 py-2 text-[13px] font-semibold transition-colors", on ? "bg-ink text-on-ink" : "text-ink-2")}>
+          <button key={option.value} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1} onClick={() => onChange(option.value)} className={cx("rounded-full px-3 py-2 text-[13px] font-semibold transition-colors", on ? "bg-ink text-on-ink" : "text-ink-2")}>
             {option.label}
           </button>
         );
@@ -201,16 +204,17 @@ const circTones: Record<CircTone, string> = {
   rose: "bg-rose-deep border-transparent text-on-ink",
   clear: "border-transparent text-ink-2",
 };
-export function Circ({ icon, size = 44, iconSize = 20, tone = "surface", onClick, label, active, className, disabled }: { icon: IconName; size?: number; iconSize?: number; tone?: CircTone; onClick?: () => void; label: string; active?: boolean; className?: string; disabled?: boolean }) {
+export function Circ({ icon, size = 44, iconSize = 20, tone = "surface", onClick, label, active, opens, className, disabled }: { icon: IconName; size?: number; iconSize?: number; tone?: CircTone; onClick?: () => void; label: string; active?: boolean; /** it opens a menu or a window, open or not now */ opens?: boolean; className?: string; disabled?: boolean }) {
   return (
     <button
       type="button"
       onClick={onClick}
       aria-label={label}
       title={label}
-      aria-pressed={active}
+      aria-pressed={opens === undefined ? active : undefined}
+      aria-expanded={opens}
       disabled={disabled}
-      className={cx("grid shrink-0 place-items-center rounded-full border transition active:scale-95 disabled:opacity-35", active ? "border-transparent bg-ink text-on-ink" : circTones[tone], className)}
+      className={cx("grid shrink-0 place-items-center rounded-full border transition active:scale-95 disabled:opacity-35", active || opens ? "border-transparent bg-ink text-on-ink" : circTones[tone], className)}
       style={{ width: size, height: size }}
     >
       <Icon name={icon} size={iconSize} />
@@ -280,7 +284,7 @@ export function Brand({ size = 19, sub = true, className }: { size?: number; sub
 export function SearchField({ value, onChange, placeholder = "Buscar…", autoFocus, onFocus, className, inputRef }: { value: string; onChange: (value: string) => void; placeholder?: string; autoFocus?: boolean; onFocus?: () => void; className?: string; inputRef?: React.Ref<HTMLInputElement> }) {
   return (
     <label className={cx("flex h-[54px] items-center gap-3 rounded-full border bg-surface px-[18px] transition-colors focus-within:border-ink", value ? "border-ink" : "border-line", className)}>
-      <Icon name="search" size={20} color={value ? "#221C20" : "#8C8389"} />
+      <Icon name="search" size={20} color={value ? "#221C20" : "#6D646A"} />
       <input
         ref={inputRef}
         type="search"
@@ -289,6 +293,7 @@ export function SearchField({ value, onChange, placeholder = "Buscar…", autoFo
         onFocus={onFocus}
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
+        aria-label={placeholder.replace(/…$/, "")}
         className="min-w-0 flex-1 bg-transparent text-base font-medium text-ink outline-none placeholder:font-normal placeholder:text-muted [&::-webkit-search-cancel-button]:hidden"
       />
       {value && (
@@ -306,7 +311,7 @@ export function BackHeader({ eyebrow, title, onBack, action }: { eyebrow?: strin
       <Circ icon="chevL" onClick={onBack} label="Voltar" />
       <div className="min-w-0 flex-1 text-center">
         {eyebrow && <div className="mb-0.5 text-[11px] font-semibold uppercase tracking-[1.4px] text-muted">{eyebrow}</div>}
-        <div className="truncate text-[17px] font-semibold tracking-[-0.2px]">{title}</div>
+        <h1 className="truncate text-[17px] font-semibold tracking-[-0.2px]">{title}</h1>
       </div>
       <div className="grid h-11 w-11 place-items-center">{action}</div>
     </div>
@@ -338,7 +343,7 @@ export function Empty({ icon, title, sub, children }: { icon: IconName; title: s
       <div className="grid h-[68px] w-[68px] place-items-center rounded-[22px] bg-warm text-rose-deep">
         <Icon name={icon} size={28} stroke={1.5} />
       </div>
-      <div className="text-xl font-semibold tracking-[-0.4px]">{title}</div>
+      <p className="text-xl font-semibold tracking-[-0.4px]">{title}</p>
       {sub && <div className="max-w-sm text-[14.5px] leading-normal text-ink-2">{sub}</div>}
       {children}
     </div>

@@ -13,6 +13,7 @@ import { modelMeshes, modelStructures } from "@/lib/modelConfig";
 import { sourcesOf } from "@/lib/modelSources";
 import { reviewLandmark, reviewTone, type ReviewStatus } from "@/lib/review";
 import { Icon, type IconName } from "@/components/ui/Icon";
+import { onGroupKeys } from "@/components/ui/focus";
 import { Circ, cx, Lbl, Range, toneOfGroup } from "@/components/ui/kit";
 import { mm } from "@/components/viewer/shared";
 import type { ViewerController } from "./useViewerController";
@@ -93,7 +94,7 @@ function LandmarkSources({ ids }: { ids: string[] }) {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="flex flex-col gap-2">
-      <Lbl>{title}</Lbl>
+      <Lbl as="h3">{title}</Lbl>
       {children}
     </section>
   );
@@ -227,13 +228,16 @@ export function StructureCard({ ctl, variant = "sheet" }: { ctl: ViewerControlle
           )}
         </p>
       )}
-      <div className="mt-4 flex gap-[22px] border-b border-line-soft" role="tablist">
+      <div className="mt-4 flex gap-[22px] border-b border-line-soft" role="tablist" aria-label="Partes da ficha" onKeyDown={onGroupKeys}>
         {tabs.map((item) => (
           <button
             key={item.id}
             type="button"
             role="tab"
+            id={`ficha-${item.id}`}
             aria-selected={tab === item.id}
+            aria-controls="ficha-parte"
+            tabIndex={tab === item.id ? 0 : -1}
             onClick={() => setTab(item.id)}
             className={cx("-mb-px border-b-2 pb-3 pt-2.5 text-[15px] font-semibold transition-colors", tab === item.id ? "border-ink text-ink" : "border-transparent text-muted")}
           >
@@ -241,7 +245,7 @@ export function StructureCard({ ctl, variant = "sheet" }: { ctl: ViewerControlle
           </button>
         ))}
       </div>
-      <div className="flex flex-col gap-[18px] pt-4">
+      <div id="ficha-parte" role="tabpanel" aria-labelledby={`ficha-${tab}`} className="flex flex-col gap-[18px] pt-4">
         {tab === "resumo" && (
           <>
             {detail ? <p className="text-[14.5px] leading-normal text-ink-2">{detail.summary}</p> : <p className="text-sm text-muted">Sem ficha descritiva para esta estrutura.</p>}
@@ -344,7 +348,7 @@ export function StructureCard({ ctl, variant = "sheet" }: { ctl: ViewerControlle
                       return (
                         <li key={`${packId}/${viewIndex}`}>
                           <button type="button" onClick={() => ctl.openGuided(packId, viewIndex)} className="flex w-full items-center gap-2 border-t border-line-soft py-2 text-left">
-                            <Icon name="flow" size={16} color="#8C8389" />
+                            <Icon name="flow" size={16} color="#6D646A" />
                             <span className="min-w-0 flex-1 truncate">
                               <span className="font-semibold text-ink">{entry.pack.views[viewIndex].title}</span> <span className="text-muted">· {entry.pack.title}</span>
                             </span>

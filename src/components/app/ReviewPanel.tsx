@@ -6,6 +6,7 @@ import { modelStructures } from "@/lib/modelConfig";
 import { answerFinding, aspectLabel, aspects, findingStateLabel, packReview, reviewView, setReviewer, viewKey, type Finding, type FindingState } from "@/lib/review";
 import { Icon } from "@/components/ui/Icon";
 import { Btn, cx, Lbl, Pick } from "@/components/ui/kit";
+import { TapPrompt } from "./ToolPanels";
 import type { ViewerController } from "./useViewerController";
 
 const labelOf = new Map(modelStructures.map((item) => [item.id, item.label]));
@@ -95,6 +96,7 @@ function FindingForm({ ctl }: { ctl: ViewerController }) {
   const [sure, setSure] = useState(false);
   const draft = ctl.finding;
   if (!draft) return null;
+  if (draft.awaitingPoint) return <TapPrompt text="Toque no lugar do achado, no modelo." back="Voltar" onBack={() => ctl.setFinding({ ...draft, awaitingPoint: false })} />;
   const place = draft.structure ? labelOf.get(draft.structure) : null;
   return (
     <div className="flex flex-col gap-3">
@@ -116,12 +118,11 @@ function FindingForm({ ctl }: { ctl: ViewerController }) {
       />
       <button
         type="button"
-        onClick={() => ctl.setFinding({ ...draft, awaitingPoint: !draft.awaitingPoint })}
-        aria-pressed={draft.awaitingPoint}
-        className={cx("flex items-center gap-2.5 rounded-2xl px-3.5 py-2.5 text-left text-[13.5px] leading-snug", draft.awaitingPoint ? "bg-rose-bg text-rose-deep" : "bg-surface-alt text-ink-2")}
+        onClick={() => ctl.setFinding({ ...draft, awaitingPoint: true })}
+        className="flex items-center gap-2.5 rounded-2xl bg-surface-alt px-3.5 py-2.5 text-left text-[13.5px] leading-snug text-ink-2"
       >
         <Icon name="pin" size={18} />
-        <span className="flex-1">{draft.awaitingPoint ? "Toque no lugar do achado, no modelo." : draft.point ? `Lugar marcado${place ? `: ${place}` : ""}. Tocar aqui para mudar.` : "Marcar o lugar no modelo (opcional)"}</span>
+        <span className="flex-1">{draft.point ? `Lugar marcado${place ? `: ${place}` : ""}. Tocar aqui para mudar.` : "Marcar o lugar no modelo (opcional)"}</span>
       </button>
       <div className="flex gap-2.5">
         {draft.id && (
@@ -132,7 +133,7 @@ function FindingForm({ ctl }: { ctl: ViewerController }) {
         <Btn variant="ghost" className="h-[46px] text-[15px]" onClick={() => ctl.setFinding(null)}>
           Cancelar
         </Btn>
-        <Btn className="h-[46px] text-[15px]" disabled={!draft.text.trim() || draft.awaitingPoint} onClick={ctl.saveFinding}>
+        <Btn className="h-[46px] text-[15px]" disabled={!draft.text.trim()} onClick={ctl.saveFinding}>
           Salvar achado
         </Btn>
       </div>
@@ -171,7 +172,7 @@ export function ReviewPanel({ ctl }: { ctl: ViewerController }) {
       </section>
       {ctl.viewFindings.length > 0 && (
         <section>
-          <Lbl className="mb-2">Achados desta vista</Lbl>
+          <Lbl as="h3" className="mb-2">Achados desta vista</Lbl>
           <ul className="flex flex-col gap-2">
             {ctl.viewFindings.map((item) => (
               <FindingCard key={item.id} item={item} onEdit={() => ctl.startFinding(item)} />
@@ -181,7 +182,7 @@ export function ReviewPanel({ ctl }: { ctl: ViewerController }) {
       )}
       {!free && (
         <section>
-          <Lbl className="mb-2">Neste pack</Lbl>
+          <Lbl as="h3" className="mb-2">Neste pack</Lbl>
           <div className="h-1.5 overflow-hidden rounded-full bg-warm" role="img" aria-label={`${progress.seen} de ${progress.views} vistas revistas`}>
             <div className="h-full rounded-full bg-sage" style={{ width: `${(100 * progress.seen) / Math.max(1, progress.views)}%` }} />
           </div>

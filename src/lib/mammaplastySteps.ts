@@ -73,6 +73,8 @@ export const isReconstruction = (key: string) => reconstructionKeys.has(key);
 export const stepMeshTechnique = new Map<string, string>();
 Object.entries(techniques).forEach(([key, item]) => item.meshes.forEach((mesh) => stepMeshTechnique.set(mesh.name, key)));
 export const stepMeshNames = [...stepMeshTechnique.keys()];
+/** triangles of all the pieces of a technique */
+export const stepTriangles = (key: string) => techniques[key]?.meshes.reduce((sum, mesh) => sum + mesh.triangles, 0) ?? 0;
 /** Label anchors of the step views, as "step:<technique>:<piece>" (see PackLabel.near). */
 export const stepPoints: Record<string, [number, number, number]> = {};
 Object.entries(techniques).forEach(([key, item]) => Object.entries(item.points).forEach(([name, point]) => (stepPoints[`step:${key}:${name}`] = point)));

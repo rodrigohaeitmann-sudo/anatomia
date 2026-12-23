@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { usePanelFocus } from "@/components/ui/focus";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Circ, cx, ModeToggle, ToolButton } from "@/components/ui/kit";
 import type { AppNav } from "../nav";
@@ -65,12 +66,15 @@ export function MobileViewer({ ctl, nav }: { ctl: ViewerController; nav: AppNav 
   const bottomInset = card ? Math.max(0, cardSize.height - dock.height) : prompting ? (tall ? promptSize.height + 18 : PROMPT_ROOM) : overlay ? bottom.height + 18 : 26;
   const meta = toolMeta(ctl);
   const progress = usePackProgress(ctl.pack.id);
+  const toolBox = usePanelFocus<HTMLElement>(ctl.tool);
+  usePanelFocus(card ? `${ctl.selectedLandmark ?? ctl.selected}` : null, cardRef);
   const leave = () => nav.back(ctl.free ? { name: "home" } : { name: "pack", packId: ctl.pack.id });
   const subtitle = ctl.free ? (ctl.tool === "layers" || ctl.tool === "structures" ? `Modo livre · ${ctl.visibleCount} de ${ctl.listedCount} visíveis` : ctl.draft?.awaitingPoint ? "Toque no modelo para marcar" : "Toque em uma estrutura") : `Vista ${ctl.viewIndex + 1} de ${ctl.pack.views.length}${ctl.draft ? " · anotando" : ""}`;
 
   return (
     <div className="fixed inset-0 flex flex-col overflow-hidden bg-paper">
-      <div className="relative min-h-0 flex-1">
+      <main className="relative min-h-0 flex-1">
+        <h1 className="sr-only">{ctl.free ? "Modelo completo" : `${ctl.pack.title}: ${ctl.view.title}`}</h1>
         {ctl.renderViewer("mobile", { top: topInset, bottom: bottomInset, right: 64 })}
         <div ref={topRef} className="absolute inset-x-3.5 top-[calc(env(safe-area-inset-top)+8px)] z-20 flex items-center gap-2.5">
           <Circ icon="chevL" tone="glass" onClick={leave} label="Voltar" />
@@ -78,7 +82,8 @@ export function MobileViewer({ ctl, nav }: { ctl: ViewerController; nav: AppNav 
             type="button"
             onClick={() => (ctl.free ? setSheet("info") : setSheet("views"))}
             className="glass min-w-0 flex-1 rounded-full border border-line px-3.5 py-1.5 text-left shadow-glass"
-            aria-label={ctl.free ? "Sobre o modo livre" : "Vistas do pack"}
+            aria-haspopup="dialog"
+            aria-expanded={sheet === (ctl.free ? "info" : "views")}
           >
             <div className="truncate text-[14.5px] font-semibold">{ctl.free ? "Modo livre" : ctl.pack.title}</div>
             <div className="truncate text-xs text-muted">{subtitle}</div>
@@ -89,7 +94,7 @@ export function MobileViewer({ ctl, nav }: { ctl: ViewerController; nav: AppNav 
           <Circ icon="rotate" tone="glass" onClick={ctl.resetCamera} label="Centralizar o modelo" />
           <Circ icon={ctl.labelsHidden ? "eyeOff" : "label"} tone="glass" onClick={ctl.toggleLabels} label={ctl.labelsHidden ? "Mostrar rótulos" : "Ocultar rótulos"} active={false} />
           <Circ icon="present" tone="glass" onClick={() => nav.present(true)} label="Modo aula" />
-          <Circ icon="more" tone="glass" onClick={() => setSheet("more")} label="Mais ferramentas" />
+          <Circ icon="more" tone="glass" onClick={() => setSheet("more")} label="Mais ferramentas" opens={sheet === "more"} />
         </div>
         {prompting && (
           <div ref={promptRef} className={cx("absolute inset-x-3.5 z-30 mx-auto max-w-[560px]", ctl.tool ? "bottom-[36px]" : "bottom-3")}>
@@ -107,7 +112,7 @@ export function MobileViewer({ ctl, nav }: { ctl: ViewerController; nav: AppNav 
               <>
                 {/* (two models need the height) */}
                 {!ctl.comparing && (
-                  <button type="button" onClick={() => setSheet("info")} className="rounded-[20px] border border-line bg-white/[0.92] px-4 py-3.5 text-left short:hidden" aria-label="Ler a vista completa">
+                  <button type="button" onClick={() => setSheet("info")} className="rounded-[20px] border border-line bg-white/[0.92] px-4 py-3.5 text-left short:hidden" aria-haspopup="dialog" title="Ler a vista completa">
                     <ViewText ctl={ctl} clamp={2} />
                   </button>
                 )}
@@ -116,13 +121,13 @@ export function MobileViewer({ ctl, nav }: { ctl: ViewerController; nav: AppNav 
             )}
           </div>
         )}
-      </div>
+      </main>
       {ctl.tool && meta && (
-        <section aria-label={meta.title} className="relative z-10 -mt-[26px] flex max-h-[min(54dvh,480px)] shrink-0 flex-col rounded-t-[26px] bg-surface shadow-sheet">
+        <section ref={toolBox} tabIndex={-1} aria-label={meta.title} className="relative z-10 outline-none -mt-[26px] flex max-h-[min(54dvh,480px)] shrink-0 flex-col rounded-t-[26px] bg-surface shadow-sheet">
           <div className="flex shrink-0 items-center gap-3 px-5 pb-1 pt-4">
             <div className="min-w-0 flex-1">
               <div className="text-[11.5px] font-semibold uppercase tracking-[1.5px] text-rose-deep">{meta.eyebrow}</div>
-              <div className="mt-0.5 truncate text-xl font-semibold tracking-[-0.4px]">{meta.title}</div>
+              <h2 className="mt-0.5 truncate text-xl font-semibold tracking-[-0.4px]">{meta.title}</h2>
             </div>
             {meta.action && (
               <button type="button" onClick={meta.action.run} className="shrink-0 text-sm font-semibold text-ink-2">
@@ -142,7 +147,7 @@ export function MobileViewer({ ctl, nav }: { ctl: ViewerController; nav: AppNav 
         ))}
       </nav>
       {card && (
-        <section ref={cardRef} aria-label="Ficha anatômica" className="absolute inset-x-0 bottom-0 z-40 mx-auto flex max-h-[64dvh] max-w-[640px] flex-col rounded-t-[28px] bg-surface shadow-sheet-lg">
+        <section ref={cardRef} tabIndex={-1} aria-label="Ficha anatômica" className="absolute inset-x-0 bottom-0 z-40 mx-auto flex max-h-[64dvh] max-w-[640px] flex-col rounded-t-[28px] bg-surface shadow-sheet-lg outline-none">
           <div className="flex shrink-0 justify-center pb-1 pt-2.5">
             <div className="h-[5px] w-11 rounded-[3px] bg-line" />
           </div>

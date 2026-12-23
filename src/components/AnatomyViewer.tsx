@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
-import { Html, OrbitControls, useProgress } from "@react-three/drei";
+import { OrbitControls } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Shirt } from "lucide-react";
 import * as THREE from "three";
@@ -14,7 +14,7 @@ import { computeSection, sectionPlane, type SectionAxis, type SectionResult } fr
 import { defaultStudy, hiddenByLayer, skeleton, type CutState, type DissectionState, type PickInfo, type RulerEnd, type SkinAnchor, type StructureVisibility, type StudyState, type ViewMode } from "@/lib/viewerTypes";
 import { landmarkById, layerAttachments, layerFibres, layerLandmarks, partById, perforatorZones, regionByStructure, skinMarkings, type LayerAttachment, type Zone } from "@/lib/anatomyLayers";
 import { manipulations as manipulationDefs } from "@/data/surgicalSpaces";
-import { boneMatrices, posedLandmark } from "@/lib/armPoses";
+import { boneMatrices, loadPose, posedLandmark, variantOf } from "@/lib/armPoses";
 import type { BreastSide } from "@/lib/breastMap";
 import { planPieceStructures, plansOf } from "@/lib/breastAnatomy";
 import { breastLevel, breastStateAt, displacePoints, loadBreastSides, type BreastSideId } from "@/lib/breastStates";
@@ -24,8 +24,11 @@ import { heldInBody, isReconstruction, stepArrows, stepFramesOf, stepReplacesOf,
 import { hiddenInSteps } from "@/lib/surgeryVisibility";
 import { frameWeight, type StepPlayer } from "@/lib/stepPlayer";
 import { PinStore } from "@/lib/pinStore";
+import { calm } from "@/lib/calm";
+import type { ModelFile } from "@/lib/modelFile";
 import type { DrawingReference } from "@/lib/drawingReferences";
 import { AttachmentAreas, FibreLines, LandmarkDots, PerforatorZones, QuizFeedback, RegionHighlight, SkinMarkings, skinMarkNames, useLayerBuffers } from "./viewer/StudyLayers";
+import { typing } from "@/components/ui/focus";
 import { Circ } from "@/components/ui/kit";
 import { askedColor, viewAnnotations, type AnnotationEntry, type LabelMode } from "@/lib/annotations";
 import { annotationAnchors, askedPoint, labelPlaces, PackOverlay, SelectionMarker, SpaceOverlay, type AnnotationProps } from "./viewer/Guides";
@@ -33,6 +36,7 @@ import { forward, StillPass, type Beside, type StillModel } from "./viewer/Besid
 import { CameraLights } from "./viewer/CameraLights";
 import { FloorShadow } from "./viewer/FloorShadow";
 import { Inspector } from "./viewer/Inspector";
+import { LoadingModel, NextModel, NoModel, PictureTaker, SteadyTurning, ViewerGuard, type Picture } from "./viewer/ModelSwap";
 import { PinOverlay } from "./viewer/PinOverlay";
 import { ShownThrough } from "./viewer/ShownThrough";
 import { PinProjector } from "./viewer/PinProbes";
@@ -71,7 +75,8 @@ type AnatomyViewerProps = {
   viewMode: ViewMode;
   /** each new value puts the camera back where the view has it */
   frameSignal: number;
-  modelPath: string;
+  /** the model on the screen, and the better one that may take its place */
+  file: ModelFile;
   lowPower: boolean;
   cut: CutState;
   dissection: DissectionState;
@@ -159,7 +164,7 @@ const skinOnly = new Set([TRUNK_SKIN]);
 const armBones = new Set(modelMeshes.filter((mesh) => mesh.tissue === "bone" && /humerus|radius|ulna/i.test(mesh.sourceName)).map((mesh) => mesh.name));
 /** what is seen while the skin is felt: the skin, and the skeleton in the window over the finger */
 const feltAlways = [...skeleton, TRUNK_SKIN, "nipple-areola", "contralateral-breast"];
-const noteColor = "#8E5C68";
+const noteColor = "#8A5864";
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
 
@@ -230,7 +235,7 @@ function CameraDirector({ position, target, signature, scene, smooth, settled }:
   const lastScene = useRef(scene);
   useEffect(() => {
     const orbit = controls as unknown as { target: THREE.Vector3; update: () => void } | null;
-    const glide = smooth || (settled && lastScene.current === scene);
+    const glide = !calm() && (smooth || (settled && lastScene.current === scene));
     lastScene.current = scene;
     // the first framing of a canvas is put at once
     if (!glide || !orbit || !placed.current) {
@@ -398,7 +403,7 @@ function CameraHold({ signature, held }: { signature: string; held: MutableRefOb
         const start = performance.now();
         cancelAnimationFrame(frame);
         const step = (time: number) => {
-          const t = Math.min(1, (time - start) / 700);
+          const t = calm() ? 1 : Math.min(1, (time - start) / 700);
           const k = ease(t);
           now.set(THREE.MathUtils.lerp(from.radius, to.radius, k), THREE.MathUtils.lerp(from.phi, to.phi, k), from.theta + turn * k);
           orbit.target.lerpVectors(fromTarget, goal.target, k);
@@ -477,18 +482,56 @@ function ViewInsets({ top, bottom }: { top: number; bottom: number }) {
   return null;
 }
 
-function LoadingModel() {
-  const { progress } = useProgress();
-  return (
-    <Html center className="pointer-events-none">
-      <div className="w-52 rounded-2xl border border-line bg-surface px-4 py-3 text-center text-[13px] font-semibold text-ink shadow-glass">
-        Carregando o modelo… {progress.toFixed(0)}%
-        <div className="mt-2 h-1 overflow-hidden rounded bg-line">
-          <div className="h-full rounded bg-ink transition-[width]" style={{ width: `${progress}%` }} />
-        </div>
-      </div>
-    </Html>
-  );
+/** radians of a turn, and share of the distance of a step, for each press of a key */
+const KEY_TURN = Math.PI / 12;
+const KEY_ZOOM = 0.16;
+
+/** The keyboard moves the model as the finger does: Shift with an arrow turns it that way, + and − bring it closer and take it away. */
+function CameraKeys() {
+  const { camera, controls, invalidate } = useThree();
+  useEffect(() => {
+    const orbit = controls as unknown as { target: THREE.Vector3; update: () => void } | null;
+    if (!orbit) return;
+    /** still to be done: a held key adds to it */
+    const left = { theta: 0, phi: 0, zoom: 0 };
+    const now = new THREE.Spherical();
+    let frame = 0;
+    let last = 0;
+    const step = (time: number) => {
+      const share = calm() ? 1 : 1 - Math.exp(-Math.max(1, time - last) / 90);
+      last = time;
+      now.setFromVector3(camera.position.clone().sub(orbit.target));
+      now.theta += left.theta * share;
+      now.phi = THREE.MathUtils.clamp(now.phi + left.phi * share, 0.05, Math.PI - 0.05);
+      now.radius *= Math.exp(left.zoom * share);
+      camera.position.setFromSpherical(now).add(orbit.target);
+      orbit.update();
+      invalidate();
+      left.theta *= 1 - share;
+      left.phi *= 1 - share;
+      left.zoom *= 1 - share;
+      frame = Math.abs(left.theta) + Math.abs(left.phi) + Math.abs(left.zoom) > 1e-3 ? requestAnimationFrame(step) : 0;
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || typing(event.target)) return;
+      const turn = event.shiftKey ? ({ ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] } as Record<string, [number, number]>)[event.key] : undefined;
+      const zoom = ({ "+": -1, "=": -1, "-": 1, "−": 1 } as Record<string, number>)[event.key];
+      if (!turn && !zoom) return;
+      left.theta += (turn?.[0] ?? 0) * KEY_TURN;
+      left.phi += (turn?.[1] ?? 0) * KEY_TURN;
+      left.zoom += (zoom ?? 0) * KEY_ZOOM;
+      event.preventDefault();
+      if (frame) return;
+      last = performance.now();
+      frame = requestAnimationFrame(step);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      cancelAnimationFrame(frame);
+    };
+  }, [camera, controls, invalidate]);
+  return null;
 }
 
 /** Model-space extent along each axis, from the loaded geometry (rest pose). */
@@ -507,7 +550,7 @@ function modelExtent(root: THREE.Object3D) {
 }
 
 export function AnatomyViewer(props: AnatomyViewerProps) {
-  const { view, viewKey, caption, visibility, viewMode, frameSignal, modelPath, lowPower, cut, dissection, selected, focus, onSelect, onOpenDetails, onSection, layout = "desktop", labelMode = "names", activePin = null, onPin } = props;
+  const { view, viewKey, caption, visibility, viewMode, frameSignal, file, lowPower, cut, dissection, selected, focus, onSelect, onOpenDetails, onSection, layout = "desktop", labelMode = "names", activePin = null, onPin } = props;
   const { study = defaultStudy, selectedPart = null, selectedLandmark = null, attachmentFocus = null, review = {}, finger = null, onPalpation, rulerEnds = noEnds, onRuler, quiz = null, asked = null, onExam, drawing = null, onStrokes, onDrawing, onPickLandmark, onPickAttachment, pose = null, onPoseSettled, breast = null, onBreastSettled, skinMode = "auto", onSkinMode, player, beside = null, onStill, onSwapSides, onEndComparison, detail, userTranslucent, notePins = emptyNotes, onOpenNote } = props;
   const mobile = layout === "mobile";
   const stageRef = useRef<HTMLDivElement>(null);
@@ -523,6 +566,7 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
   const insets = split === "rows" ? noInsets : props.insets;
   const [handle, setHandle] = useState<ModelHandle | null>(null);
   const [canvas, setCanvas] = useState(0);
+  const modelPath = file.path;
   const [extent, setExtent] = useState<THREE.Box3 | null>(null);
   const [section, setSection] = useState<SectionResult | null>(null);
   /** the model and the plane of that section */
@@ -682,7 +726,7 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
         const start = performance.now();
         const step = (now: number) => {
           if (!live()) return resolve();
-          const k = fresh ? 1 : Math.min(1, (now - start) / (POSE_MS * Math.abs(to - from) || 1));
+          const k = fresh || calm() ? 1 : Math.min(1, (now - start) / (POSE_MS * Math.abs(to - from) || 1));
           run.t = from + (to - from) * ease(k);
           handleRef.current?.setPoseFraction(run.t);
           if (k < 1) requestAnimationFrame(step);
@@ -748,7 +792,7 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
         if (!live()) return;
         const from = run.level;
         // the step-by-step sequences are drawn on one breast state: it is put on at once
-        const duration = fresh || view.surgery ? 0 : Math.min(BREAST_MAX_MS, BREAST_MS * Math.abs(target - from));
+        const duration = fresh || view.surgery || calm() ? 0 : Math.min(BREAST_MAX_MS, BREAST_MS * Math.abs(target - from));
         await new Promise<void>((resolve) => {
           const start = performance.now();
           const step = (now: number) => {
@@ -869,7 +913,8 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
         const weight = stepFramesOf(surgery.technique)
           .slice(lo + 1, hi + 1)
           .reduce((sum, item) => sum + frameWeight(item.id), 0);
-        const duration = Math.min(SURGERY_MAX_MS, SURGERY_MS * weight * (resuming && hi > lo ? Math.abs(to - from) / (hi - lo) : 1));
+        // (who asks the device for less motion sees it move only when asking for it)
+        const duration = calm() && !replaying && !resuming ? 0 : Math.min(SURGERY_MAX_MS, SURGERY_MS * weight * (resuming && hi > lo ? Math.abs(to - from) / (hi - lo) : 1));
         motion.current = { technique: surgery.technique, from, to, level: from, active: duration > 0, end: 0 };
         await new Promise<void>((resolve) => {
           const start = performance.now();
@@ -950,7 +995,7 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
   }, [player]);
   const animating = poseAnimating || breastAnimating || surgeryAnimating || plansLoading || partway === "held";
   /** what the view says is not on the model: its labels wait */
-  const unsettled = animating || partway !== null;
+  const unsettled = !handle || animating || partway !== null;
   // the chart itself, to carry loose overlay points (skin markings, perforator zones) with the breast
   const [breastSides, setBreastSides] = useState<Record<BreastSideId, BreastSide> | null>(null);
   useEffect(() => {
@@ -1154,6 +1199,52 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
   }, [cutModel, handle, cut.axis, onSection]);
 
 
+  // ---- a better model takes the place of the one on the screen ------------------------------------
+  // it waits until it has been read, nothing moves, and no tool or comparison holds on to the model that is there; a
+  // picture covers the moment in which the arm, the breast and the operation are put on the new one
+  const [readyModel, setReadyModel] = useState<string | null>(null);
+  const picture = useRef<Picture | null>(null);
+  const coverRef = useRef<HTMLCanvasElement>(null);
+  const [covered, setCovered] = useState(false);
+  const replaced = useRef<ModelHandle | null>(null);
+  const now = useRef({ handle, animating });
+  now.current = { handle, animating };
+  const { next: nextModel, take: takeModel } = file;
+  const held = animating || !handle || Boolean(beside || drawing || quiz || asked) || palpating || study.ruler;
+  useEffect(() => {
+    if (!nextModel || readyModel !== nextModel || held) return;
+    let live = true;
+    let timer = 0;
+    const look = () => {
+      const [camera, cover] = [picture.current, coverRef.current];
+      if (!live) return;
+      if (!camera || !cover || document.hidden || camera.still() < 900) {
+        timer = window.setTimeout(look, 250);
+        return;
+      }
+      camera.take(cover);
+      replaced.current = now.current.handle;
+      setCovered(true);
+      takeModel(replaced.current?.root);
+    };
+    // (the arm of the new model comes from a file of its own)
+    if (pose) loadPose(variantOf(nextModel), pose).then(look, look);
+    else look();
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+    };
+  }, [nextModel, readyModel, held, pose, takeModel]);
+  useEffect(() => {
+    if (!covered) return;
+    const start = performance.now();
+    const timer = window.setInterval(() => {
+      const placed = now.current.handle !== replaced.current && !now.current.animating && (picture.current?.still() ?? 0) > 150;
+      if (placed || performance.now() - start > 12000) setCovered(false);
+    }, 80);
+    return () => window.clearInterval(timer);
+  }, [covered]);
+
   const captionTop = (insets?.top ?? 0) + (mobile ? 10 : 16);
   /** the two halves of a comparison, between the bars of the phone */
   const [above, below] = [props.insets?.top ?? 0, props.insets?.bottom ?? 0];
@@ -1174,111 +1265,135 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
         </div>
       )}
       <div ref={shellRef} className="absolute overflow-hidden" style={places.live}>
-        <span className="sr-only">{caption}</span>
+        <p className="sr-only" role="status">
+          {caption}
+        </p>
         {space && !split && (
           <div className="pointer-events-none absolute left-3 z-10" style={{ top: (insets?.top ?? 0) + 12 }}>
             <span className="glass rounded-full border border-line px-3 py-1.5 text-xs font-semibold text-ink shadow-glass">{space.label}</span>
           </div>
         )}
-        <Canvas
-          key={canvas}
-          frameloop="demand"
-          camera={{ position: frame.position.toArray(), fov: 40, near: 0.05, far: 200 }}
-          shadows={!lowPower}
-          dpr={lowPower ? [1, 1.5] : [1, 2]}
-          gl={{ antialias: true, localClippingEnabled: true, toneMapping: look.toneMapping, toneMappingExposure: look.exposure, powerPreference: "high-performance" }}
-          onCreated={({ gl }) => {
-            // phones take the graphics card from pages left in the background: the scene is then built again
-            gl.domElement.addEventListener("webglcontextlost", () => window.setTimeout(() => gl.domElement.isConnected && setCanvas((value) => value + 1), 200));
-          }}
-          onPointerMissed={(event) => {
-            if (event.type !== "click") return;
-            onSelect(null);
-            onPin?.(null);
+        <ViewerGuard
+          onRetry={() => {
+            setHandle(null);
+            file.retry();
           }}
         >
-          <StudioEnvironment intensity={look.environment} />
-          <hemisphereLight args={["#fffaf4", "#cdbba6", look.hemisphere]} />
-          <CameraLights intensity={look.lights} shadows={!lowPower} />
-          <group ref={bodyRef} rotation={frame.rotation}>
-            {beside?.model && <StillPass still={beside.model} body={bodyRef} picture={pictureRef} />}
-            <Suspense fallback={<LoadingModel />}>
-              <HybridModel
-                modelPath={modelPath}
-                visible={visible}
-                activeStructures={activeStructures}
-                viewMode={viewMode}
-                planes={planes}
-                selected={selected}
-                highlight={highlight}
-                emphasised={emphasised}
-                manipulation={dissection.manipulations}
-                retracted={dissection.retracted}
-                lowPower={lowPower}
-                selectedMeshes={selectedMeshes}
-                translucent={translucent}
-                solid={solid}
-                proximity={study.proximity}
-                fadeMs={view.surgery ? 650 : 0}
-                hiddenMeshes={hiddenMeshes}
-                posed={Boolean(pose || settledPose || poseAnimating)}
-                opened={stepFrame > 0 || Boolean(lensAt)}
-                pickSkin={palpating || (study.ruler && study.rulerOnSkin)}
-                onReady={handleReady}
-                onPick={(structure, info) => {
-                  // a tap within 9 mm of a shown landmark picks the landmark (rulers and quizzes still get the point)
-                  if (info && onPickLandmark && study.landmarks && !quiz) {
-                    let best: string | null = null;
-                    let bestMm = 9;
-                    for (const item of landmarkItems) {
-                      const d = Math.hypot(item.point[0] - info.point[0], item.point[1] - info.point[1], item.point[2] - info.point[2]) / mm;
-                      if (d < bestMm) {
-                        bestMm = d;
-                        best = item.id;
+          <Canvas
+            key={canvas}
+            role="img"
+            aria-label={`Modelo 3D: ${caption}`}
+            frameloop="demand"
+            camera={{ position: frame.position.toArray(), fov: 40, near: 0.05, far: 200 }}
+            shadows={!lowPower}
+            dpr={lowPower ? [1, 1.5] : [1, 2]}
+            gl={{ antialias: true, localClippingEnabled: true, toneMapping: look.toneMapping, toneMappingExposure: look.exposure, powerPreference: "high-performance" }}
+            onCreated={({ gl }) => {
+              // phones take the graphics card from pages left in the background: the scene is then built again
+              gl.domElement.addEventListener("webglcontextlost", () => window.setTimeout(() => gl.domElement.isConnected && setCanvas((value) => value + 1), 200));
+            }}
+            onPointerMissed={(event) => {
+              if (event.type !== "click") return;
+              onSelect(null);
+              onPin?.(null);
+            }}
+          >
+            <StudioEnvironment intensity={look.environment} />
+            <hemisphereLight args={["#fffaf4", "#cdbba6", look.hemisphere]} />
+            <CameraLights intensity={look.lights} shadows={!lowPower} />
+            <group ref={bodyRef} rotation={frame.rotation}>
+              {beside?.model && <StillPass still={beside.model} body={bodyRef} picture={pictureRef} />}
+              {nextModel && handle && <NextModel path={nextModel} onReady={setReadyModel} />}
+              {modelPath && (
+                <Suspense fallback={null}>
+                  <HybridModel
+                    modelPath={modelPath}
+                    visible={visible}
+                    activeStructures={activeStructures}
+                    viewMode={viewMode}
+                    planes={planes}
+                    selected={selected}
+                    highlight={highlight}
+                    emphasised={emphasised}
+                    manipulation={dissection.manipulations}
+                    retracted={dissection.retracted}
+                    lowPower={lowPower}
+                    selectedMeshes={selectedMeshes}
+                    translucent={translucent}
+                    solid={solid}
+                    proximity={study.proximity}
+                    fadeMs={view.surgery ? 650 : 0}
+                    hiddenMeshes={hiddenMeshes}
+                    posed={Boolean(pose || settledPose || poseAnimating)}
+                    opened={stepFrame > 0 || Boolean(lensAt)}
+                    pickSkin={palpating || (study.ruler && study.rulerOnSkin)}
+                    onReady={handleReady}
+                    onPick={(structure, info) => {
+                      // a tap within 9 mm of a shown landmark picks the landmark (rulers and quizzes still get the point)
+                      if (info && onPickLandmark && study.landmarks && !quiz) {
+                        let best: string | null = null;
+                        let bestMm = 9;
+                        for (const item of landmarkItems) {
+                          const d = Math.hypot(item.point[0] - info.point[0], item.point[1] - info.point[1], item.point[2] - info.point[2]) / mm;
+                          if (d < bestMm) {
+                            bestMm = d;
+                            best = item.id;
+                          }
+                        }
+                        if (best) {
+                          onPickLandmark(best, info);
+                          return;
+                        }
                       }
-                    }
-                    if (best) {
-                      onPickLandmark(best, info);
-                      return;
-                    }
-                  }
-                  onSelect(structure, info);
-                }}
-              />
-            </Suspense>
-            {landmarkItems.length > 0 && <LandmarkDots items={landmarkItems} selected={selectedLandmark} review={reviewStatus} showNames={labelMode !== "hidden" || Boolean(selectedLandmark)} />}
-            {attachmentItems.length > 0 && !animating && (
-              <AttachmentAreas items={attachmentItems} buffers={buffers} planes={cutModel && cut.scope === "all" ? [cutWorld] : []} mats={settledPose ? mats : null} onPick={(item) => onPickAttachment?.(item)} />
-            )}
-            {fibreItems.length > 0 && !animating && <FibreLines items={fibreItems} buffers={buffers} pose={settledPose} />}
-            {selectedRegion && !animating && <RegionHighlight key={settledPose ?? "rest"} root={handle?.root ?? null} structure={selectedRegion.structure} labelIndex={selectedRegion.labelIndex} buffers={buffers} />}
-            {markings.length > 0 && <SkinMarkings markings={markings} />}
-            {zones.length > 0 && <PerforatorZones zones={zones} />}
-            {skinTools.found && <FingerMark found={skinTools.found} />}
-            {skinTools.tape && <TapeMark ends={skinTools.tape.ends} way={skinTools.tape.way} />}
-            {skinTools.answer && quiz && <PalpateFeedback {...skinTools.answer} name={quiz.name} />}
-            {skinTools.body && skinTools.drawn && <DrawnMark body={skinTools.body} strokes={skinTools.drawn.strokes} result={skinTools.drawn.told.result} reference={skinTools.drawn.reference} />}
-            {drawing && !drawing.compared && skinTools.body && handle && onStrokes && <SkinPen body={skinTools.body} root={handle.root} onStrokes={onStrokes} />}
-            {palpating && <SkinLens centre={lensAt} radius={lensMm(lensOver)} />}
-            {quizPoint && quiz && <QuizFeedback target={quizPoint} guess={quiz.guess} name={quiz.name} />}
-            <SectionCaps section={section} planeNormal={cutModel ? cutModel.plane.normal : null} selected={selected} />
-            {!unsettled && !closed && !asked && <PackOverlay view={view} snap={handle?.snap ?? null} annotations={annotations} store={pinStore} />}
-            <MotionArrows motion={motion} technique={view.surgery?.technique ?? null} />
-            {space && !unsettled && !closed && !asked && <SpaceOverlay space={space} snap={handle?.snap ?? null} annotations={annotations} store={pinStore} />}
-            {asked && handle && !animating && <ShownThrough root={handle.root} about={asked.about} color={askedColor} />}
-            {selected && !animating && <SelectionMarker structure={selected} snap={handle?.snap ?? null} showName={!mobile && labelMode !== "hidden"} />}
-          </group>
-          {!lowPower && <FloorShadow y={FLOOR} />}
-          <OrbitControls makeDefault enableDamping dampingFactor={0.12} />
-          <CameraDirector position={frame.position} target={frame.target} signature={cameraSignature} scene={`${viewKey}|${focus?.nonce ?? ""}`} smooth={Boolean(view.surgery)} settled={anchorShift.lengthSq() === 0} />
-          <CameraFollow shift={anchorShift} signature={cameraSignature} />
-          <CameraHold signature={cameraSignature} held={heldCamera} />
-          <Invalidator deps={[cutModel, skinModel, rotationMatrix]} />
-          {insets && <ViewInsets top={insets.top} bottom={insets.bottom} />}
-          <Inspector busy={!handle || animating} store={pinStore} />
-          <PinProjector anchors={unsettled ? emptyAnchors : allAnchors} rotation={frame.rotation} store={pinStore} />
-          {labelSpots && !unsettled && !closed && !asked && labelMode !== "hidden" && found?.of !== ownAnchors && <PinSeeker places={labelSpots} rotation={frame.rotation} store={pinStore} onFound={findPlaces} />}
-        </Canvas>
+                      onSelect(structure, info);
+                    }}
+                  />
+                </Suspense>
+              )}
+              {landmarkItems.length > 0 && <LandmarkDots items={landmarkItems} selected={selectedLandmark} review={reviewStatus} showNames={labelMode !== "hidden" || Boolean(selectedLandmark)} />}
+              {attachmentItems.length > 0 && !animating && (
+                <AttachmentAreas items={attachmentItems} buffers={buffers} planes={cutModel && cut.scope === "all" ? [cutWorld] : []} mats={settledPose ? mats : null} onPick={(item) => onPickAttachment?.(item)} />
+              )}
+              {fibreItems.length > 0 && !animating && <FibreLines items={fibreItems} buffers={buffers} pose={settledPose} />}
+              {selectedRegion && !animating && <RegionHighlight key={settledPose ?? "rest"} root={handle?.root ?? null} structure={selectedRegion.structure} labelIndex={selectedRegion.labelIndex} buffers={buffers} />}
+              {markings.length > 0 && <SkinMarkings markings={markings} />}
+              {zones.length > 0 && <PerforatorZones zones={zones} />}
+              {skinTools.found && <FingerMark found={skinTools.found} />}
+              {skinTools.tape && <TapeMark ends={skinTools.tape.ends} way={skinTools.tape.way} />}
+              {skinTools.answer && quiz && <PalpateFeedback {...skinTools.answer} name={quiz.name} />}
+              {skinTools.body && skinTools.drawn && <DrawnMark body={skinTools.body} strokes={skinTools.drawn.strokes} result={skinTools.drawn.told.result} reference={skinTools.drawn.reference} />}
+              {drawing && !drawing.compared && skinTools.body && handle && onStrokes && <SkinPen body={skinTools.body} root={handle.root} onStrokes={onStrokes} />}
+              {palpating && <SkinLens centre={lensAt} radius={lensMm(lensOver)} />}
+              {quizPoint && quiz && <QuizFeedback target={quizPoint} guess={quiz.guess} name={quiz.name} />}
+              <SectionCaps section={section} planeNormal={cutModel ? cutModel.plane.normal : null} selected={selected} />
+              {!unsettled && !closed && !asked && <PackOverlay view={view} snap={handle?.snap ?? null} annotations={annotations} store={pinStore} />}
+              <MotionArrows motion={motion} technique={view.surgery?.technique ?? null} />
+              {space && !unsettled && !closed && !asked && <SpaceOverlay space={space} snap={handle?.snap ?? null} annotations={annotations} store={pinStore} />}
+              {asked && handle && !animating && <ShownThrough root={handle.root} about={asked.about} color={askedColor} />}
+              {selected && !animating && <SelectionMarker structure={selected} snap={handle?.snap ?? null} showName={!mobile && labelMode !== "hidden"} />}
+            </group>
+            {!lowPower && <FloorShadow y={FLOOR} />}
+            <OrbitControls makeDefault enableDamping dampingFactor={0.12} />
+            <CameraDirector position={frame.position} target={frame.target} signature={cameraSignature} scene={`${viewKey}|${focus?.nonce ?? ""}`} smooth={Boolean(view.surgery)} settled={anchorShift.lengthSq() === 0} />
+            <CameraFollow shift={anchorShift} signature={cameraSignature} />
+            <CameraHold signature={cameraSignature} held={heldCamera} />
+            <CameraKeys />
+            <SteadyTurning />
+            <PictureTaker picture={picture} />
+            <Invalidator deps={[cutModel, skinModel, rotationMatrix]} />
+            {insets && <ViewInsets top={insets.top} bottom={insets.bottom} />}
+            <Inspector busy={!handle || animating} store={pinStore} />
+            <PinProjector anchors={unsettled ? emptyAnchors : allAnchors} rotation={frame.rotation} store={pinStore} />
+            {labelSpots && !unsettled && !closed && !asked && labelMode !== "hidden" && found?.of !== ownAnchors && <PinSeeker places={labelSpots} rotation={frame.rotation} store={pinStore} onFound={findPlaces} />}
+          </Canvas>
+          {!handle && !file.failed && (
+            <div className="pointer-events-none absolute inset-x-0" style={{ top: insets?.top ?? 0, bottom: insets?.bottom ?? 0 }}>
+              <LoadingModel path={file.waiting} />
+            </div>
+          )}
+        </ViewerGuard>
+        <canvas ref={coverRef} aria-hidden className={`pointer-events-none absolute inset-0 h-full w-full transition-opacity duration-300 ${covered ? "opacity-100 !duration-0" : "opacity-0"}`} />
+        {file.failed && <NoModel text="O modelo não carregou. Confira a conexão." onRetry={file.retry} />}
         {allAnchors.size > 0 && (
           <PinOverlay
             store={pinStore}

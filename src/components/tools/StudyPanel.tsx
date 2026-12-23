@@ -2,6 +2,7 @@
 
 import { Bone, Crosshair, Hand, Map as MapIcon, Pencil, PenLine, Radar, Ruler, Spline, Waypoints } from "lucide-react";
 import type { ViewerController } from "@/components/app/useViewerController";
+import { onGroupKeys } from "@/components/ui/focus";
 import { proximityRamp } from "@/components/viewer/HybridModel";
 import { landmarkColors } from "@/components/viewer/StudyLayers";
 import { references } from "@/data/literature";
@@ -49,12 +50,12 @@ export function StudyPanel({ ctl }: { ctl: ViewerController }) {
         <Toggle on={study.palpate} onClick={() => set({ palpate: !study.palpate })} icon={Hand} title="Palpar" text="Toque a pele para saber o que há sob o dedo: osso e profundidade, marco mais próximo, altura da coluna e camadas." />
         <Toggle on={study.ruler} onClick={() => set({ ruler: !study.ruler })} icon={Ruler} title="Régua" text="Toque dois pontos do modelo, que está em escala real. Eles acompanham a forma da mama e a posição do braço." />
         {study.ruler && (
-          <div role="radiogroup" aria-label="Como a régua mede" className="flex gap-1 rounded-xl bg-surface-alt p-1 text-[13px]">
+          <div role="radiogroup" aria-label="Como a régua mede" onKeyDown={onGroupKeys} className="flex gap-1 rounded-xl bg-surface-alt p-1 text-[13px]">
             {[
               { onSkin: true, label: "Ao longo da pele" },
               { onSkin: false, label: "Em linha reta" },
             ].map(({ onSkin, label }) => (
-              <button key={label} type="button" role="radio" aria-checked={study.rulerOnSkin === onSkin} onClick={() => set({ rulerOnSkin: onSkin })} className={`flex-1 rounded-lg px-2 py-1.5 ${study.rulerOnSkin === onSkin ? "bg-ink font-semibold text-on-ink" : "font-medium text-ink-2"}`}>
+              <button key={label} type="button" role="radio" aria-checked={study.rulerOnSkin === onSkin} tabIndex={study.rulerOnSkin === onSkin ? 0 : -1} onClick={() => set({ rulerOnSkin: onSkin })} className={`flex-1 rounded-lg px-2 py-1.5 ${study.rulerOnSkin === onSkin ? "bg-ink font-semibold text-on-ink" : "font-medium text-ink-2"}`}>
                 {label}
               </button>
             ))}
@@ -87,7 +88,7 @@ export function StudyPanel({ ctl }: { ctl: ViewerController }) {
                   {step.label}
                 </span>
               ))}
-              <span className="text-faint">até {study.proximity.map((id) => structureLabel.get(id)).join(", ")}</span>
+              <span className="text-muted">até {study.proximity.map((id) => structureLabel.get(id)).join(", ")}</span>
             </div>
           )}
         </div>
@@ -164,7 +165,7 @@ export function StudyPanel({ ctl }: { ctl: ViewerController }) {
               </span>
               <span className="mt-1 block text-xs leading-snug text-muted">{zone.note}</span>
               {zone.emphasisLabel && <span className="mt-1 block text-xs font-semibold text-ink-2">Faixa mais intensa: {zone.emphasisLabel}</span>}
-              <span className="mt-1 block text-[11px] text-faint">{zone.refs.map((id) => references[id]?.label).join(" · ")} (resumo)</span>
+              <span className="mt-1 block text-[11px] text-muted">{zone.refs.map((id) => references[id]?.label).join(" · ")} (resumo)</span>
             </button>
           );
         })}

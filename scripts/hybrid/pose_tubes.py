@@ -152,9 +152,10 @@ class Skeleton:
 
 
 class NearlyRigid:
-    """The mesh of a skeleton as rigid as possible round the places given to its sections (local and global steps by turns)."""
+    """The mesh of a skeleton as rigid as possible round the places given to its sections (local and global steps by turns).
+    `keep`: how firmly every vertex keeps to its ring."""
 
-    def __init__(self, part: Skeleton):
+    def __init__(self, part: Skeleton, keep: float = KEEP):
         self.part, f, n = part, part.faces, len(part.rest)
         self.i, self.j = np.unique(np.sort(np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]), 1), axis=0).T
         self.d = part.rest[self.i] - part.rest[self.j]
@@ -162,7 +163,7 @@ class NearlyRigid:
         i, j, w = self.i, self.j, self.w
         laplacian = coo_matrix((np.r_[w, w, -w, -w], (np.r_[i, j, i, j], np.r_[i, j, j, i])), shape=(n, n)).tocsr()
         self.held = part.mean.T @ diags(HOLD * np.asarray((part.mean > 0).sum(1)).ravel())
-        self.keep = KEEP * laplacian.diagonal() + 1e-6
+        self.keep = keep * laplacian.diagonal() + 1e-6
         self.lu = splu((laplacian + self.held @ part.mean + diags(self.keep)).tocsc())
 
     def __call__(self, v: np.ndarray, goal: np.ndarray | None = None, length: np.ndarray | None = None) -> np.ndarray:

@@ -53,7 +53,7 @@ export function SectionView2D({ report, selected, onSelect }: { report: SectionR
     for (const loops of view.meshes) {
       const { tissue, structure, meshName } = loops[0];
       const fill = filledTissues.has(tissue);
-      const colour = structure === selected ? "#8E5C68" : meshColor(meshName, tissue) ?? "#cbd5e1";
+      const colour = structure === selected ? "#8A5864" : meshColor(meshName, tissue) ?? "#cbd5e1";
       const path = new Path2D();
       for (const loop of loops) {
         for (let i = 0; i < loop.points.length; i += 2) {

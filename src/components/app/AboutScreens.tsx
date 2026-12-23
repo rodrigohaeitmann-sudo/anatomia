@@ -65,7 +65,7 @@ export function SourcesContent() {
   return (
     <div className="flex flex-col gap-5 text-[14.5px] leading-relaxed text-ink-2">
       <section>
-        <Lbl className="mb-2">Malhas do modelo</Lbl>
+        <Lbl as="h2" className="mb-2">Malhas do modelo</Lbl>
         <ul className="flex flex-col gap-2.5">
           {bySource.map(({ source, meshes, triangles }) => (
             <li key={source.id} className="rounded-card border border-line bg-surface px-4 py-3.5">
@@ -82,7 +82,7 @@ export function SourcesContent() {
         </ul>
       </section>
       <section>
-        <Lbl className="mb-1.5">Licença deste modelo</Lbl>
+        <Lbl as="h2" className="mb-1.5">Licença deste modelo</Lbl>
         <p>
           O modelo combinado é uma obra derivada e sai sob <Link url="https://creativecommons.org/licenses/by-sa/4.0/deed.pt-br">CC BY-SA 4.0</Link>, com a atribuição das fontes acima. A forma foi alterada: o esqueleto e as partes moles, de um homem na fonte, foram
           deformados para o corpo da doadora da pele.
@@ -293,7 +293,7 @@ export function ReviewContent({ nav }: { nav: AppNav }) {
       )}
       <section>
         <div className="mb-2 flex items-center gap-2">
-          <Lbl className="min-w-0 flex-1">Achados</Lbl>
+          <Lbl as="h2" className="min-w-0 flex-1">Achados</Lbl>
           {(["aberto", "todos"] as Filter[]).map((id) => (
             <Pick key={id} size="s" on={filter === id} onClick={() => setFilter(id)}>
               {id === "aberto" ? "Abertos" : "Todos"}
@@ -311,7 +311,7 @@ export function ReviewContent({ nav }: { nav: AppNav }) {
         )}
       </section>
       <section>
-        <Lbl className="mb-2">Por pack</Lbl>
+        <Lbl as="h2" className="mb-2">Por pack</Lbl>
         <ul className="divide-y divide-line-soft rounded-card border border-line bg-surface">
           {rows.map(({ group, pack, at }) => (
             <li key={pack.id} className="flex items-center gap-3 px-4 py-3">

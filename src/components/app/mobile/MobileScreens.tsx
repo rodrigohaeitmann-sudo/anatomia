@@ -24,6 +24,7 @@ import {
 import { setSettings, toggleSaved, useNotes, useSettings, type Quality, type StartScreen, type TextSize } from "@/lib/store";
 import { Cover } from "@/components/ui/Cover";
 import { Icon, type IconName } from "@/components/ui/Icon";
+import { useDialog } from "@/components/ui/focus";
 import { BackHeader, Btn, Card, Chip, Circ, cx, Empty, Group, H1, Highlight, Lbl, Pick, SearchField, Seg, Switch, Brand } from "@/components/ui/kit";
 import type { AppNav } from "../nav";
 import { HistoryContent, ReviewContent, SourcesContent } from "../AboutScreens";
@@ -65,12 +66,12 @@ export function MTabs({ nav }: { nav: AppNav }) {
 /** Scrolling page of a tab (content width capped on tablets). */
 function Page({ children, header, tabbed = true }: { children: ReactNode; header?: ReactNode; tabbed?: boolean }) {
   return (
-    <div className="fixed inset-0 flex flex-col bg-paper pt-safe">
+    <main className="fixed inset-0 flex flex-col bg-paper pt-safe">
       <div className="mx-auto flex w-full max-w-[560px] flex-1 flex-col overflow-hidden">
         {header}
         <div className={cx("flex flex-1 flex-col gap-[18px] overflow-y-auto px-[22px]", tabbed ? "pb-[110px]" : "pb-8")}>{children}</div>
       </div>
-    </div>
+    </main>
   );
 }
 
@@ -99,7 +100,7 @@ export function MHome({ nav }: { nav: AppNav }) {
           </button>
           <div className="px-[18px] pb-[18px] pt-4">
             <Lbl className="text-rose-deep">{next.pack.title}</Lbl>
-            <div className="mt-1 text-[22px] font-semibold tracking-[-0.5px]">{next.view.title}</div>
+            <h2 className="mt-1 text-[22px] font-semibold tracking-[-0.5px]">{next.view.title}</h2>
             <div className="mt-1 text-sm text-ink-2">{next.meta}</div>
             <div className="mt-3.5 flex gap-2.5">
               <Btn icon="arrowR" className="h-[50px] flex-1" onClick={() => nav.continueLast()}>
@@ -112,7 +113,7 @@ export function MHome({ nav }: { nav: AppNav }) {
           </div>
         </Card>
         <div>
-          <Lbl className="mb-2.5">Como quer estudar</Lbl>
+          <Lbl as="h2" className="mb-2.5">Como quer estudar</Lbl>
           <div className="grid grid-cols-2 gap-2.5">
             {[
               { icon: "flow" as const, title: "Guiado", text: "Pack vista a vista, com rótulos e texto", run: () => nav.go({ name: "library" }) },
@@ -129,7 +130,7 @@ export function MHome({ nav }: { nav: AppNav }) {
           </div>
         </div>
         <div>
-          <Lbl className="mb-2.5">Áreas</Lbl>
+          <Lbl as="h2" className="mb-2.5">Áreas</Lbl>
           <Group>
             {libraryEntries.map((entry) => {
               const id = entry.kind === "group" ? entry.group.id : entry.folder.id;
@@ -243,7 +244,7 @@ export function MLibrary({ nav, group }: { nav: AppNav; group: string | null }) 
         </div>
         {filter === "salvos" ? (
           <section>
-            <Lbl className="mb-2.5 mt-1">Salvos · {saved.length}</Lbl>
+            <Lbl as="h2" className="mb-2.5 mt-1">Salvos · {saved.length}</Lbl>
             <Card padded={false} className="overflow-hidden">
               {saved.map((entry, index) => (
                 <PackRow key={entry.pack.id} pack={entry.pack} group={entry.group} first={index === 0} onOpen={() => nav.openPack(entry.pack.id)} />
@@ -254,7 +255,7 @@ export function MLibrary({ nav, group }: { nav: AppNav; group: string | null }) 
           entries.map((entry) =>
             entry.kind === "group" ? (
               <section key={entry.group.id}>
-                <Lbl className="mb-2.5 mt-1">
+                <Lbl as="h2" className="mb-2.5 mt-1">
                   {entry.group.title} · {entry.group.packs.length} packs
                 </Lbl>
                 <Card padded={false} className="overflow-hidden">
@@ -265,7 +266,7 @@ export function MLibrary({ nav, group }: { nav: AppNav; group: string | null }) 
               </section>
             ) : (
               <section key={entry.folder.id}>
-                <Lbl className="mb-2.5 mt-1">
+                <Lbl as="h2" className="mb-2.5 mt-1">
                   {entry.folder.title} · {entry.groups.length} graus de ptose
                 </Lbl>
                 {folderAlone && <p className="mb-3 text-pretty text-[14.5px] leading-normal text-ink-2">{entry.folder.description}</p>}
@@ -305,7 +306,7 @@ export function SearchResults({ hits, query, onPick, filter }: { hits: SearchHit
           if (!items.length) return null;
           return (
             <section key={section.kind}>
-              <Lbl className="mb-2">{section.title}</Lbl>
+              <Lbl as="h2" className="mb-2">{section.title}</Lbl>
               <Group>
                 {items.map((hit) => (
                   <button key={hitKey(hit)} type="button" onClick={() => onPick(hit)} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-surface-alt">
@@ -343,7 +344,8 @@ export function MSearch({ nav }: { nav: AppNav }) {
   const hits = useMemo(() => search(query), [query]);
   const count = (kind: SearchHit["kind"]) => hits.filter((hit) => hit.kind === kind).length;
   return (
-    <div className="fixed inset-0 flex flex-col bg-paper pt-safe">
+    <main className="fixed inset-0 flex flex-col bg-paper pt-safe">
+      <h1 className="sr-only">Buscar</h1>
       <div className="mx-auto flex w-full max-w-[560px] flex-1 flex-col overflow-hidden">
         <div className="flex shrink-0 items-center gap-2.5 px-[18px] pb-3.5 pt-2">
           <Circ icon="chevL" onClick={() => nav.back()} label="Voltar" />
@@ -386,7 +388,7 @@ export function MSearch({ nav }: { nav: AppNav }) {
           )}
         </div>
       </div>
-    </div>
+    </main>
   );
 }
 
@@ -411,14 +413,14 @@ export function MPack({ nav, packId }: { nav: AppNav; packId: string }) {
   const saved = settings.saved.includes(pack.id);
   const resume = progress.lastIndex >= 0 ? progress.lastIndex : 0;
   return (
-    <div className="fixed inset-0 flex flex-col bg-paper pt-safe">
+    <main className="fixed inset-0 flex flex-col bg-paper pt-safe">
       <div className="mx-auto flex w-full max-w-[560px] flex-1 flex-col overflow-hidden">
         <BackHeader eyebrow={group.title} title={pack.title} onBack={() => nav.back({ name: "library" })} action={<Circ icon="bookmark" size={44} tone={saved ? "ink" : "surface"} active={saved} onClick={() => toggleSaved(pack.id)} label={saved ? "Remover dos salvos" : "Salvar pack"} />} />
         <div className="flex flex-1 flex-col gap-4 overflow-y-auto px-[22px] pb-8">
           <Cover packId={pack.id} groupId={group.id} className="h-[190px] w-full" rounded="rounded-[22px]" label={pack.title} />
           <p className="text-pretty text-[15.5px] leading-normal text-ink-2">{pack.summary}</p>
           <div className="flex items-center justify-between">
-            <Lbl>{pack.views.length} vistas</Lbl>
+            <Lbl as="h2">{pack.views.length} vistas</Lbl>
             <span className="text-[13px] text-muted">{progress.count ? `${progress.count} vistas · ${progress.percent}%` : "Nada visto ainda"}</span>
           </div>
           <Group>
@@ -447,7 +449,7 @@ export function MPack({ nav, packId }: { nav: AppNav; packId: string }) {
           <PracticeButton nav={nav} packId={pack.id} />
         </div>
       </div>
-    </div>
+    </main>
   );
 }
 
@@ -456,12 +458,12 @@ export function MPack({ nav, packId }: { nav: AppNav; packId: string }) {
 /** Pushed screen of the phone app: back header and a scrolling column. */
 function Pushed({ header, children }: { header: ReactNode; children: ReactNode }) {
   return (
-    <div className="fixed inset-0 flex flex-col bg-paper pt-safe">
+    <main className="fixed inset-0 flex flex-col bg-paper pt-safe">
       <div className="mx-auto flex w-full max-w-[560px] flex-1 flex-col overflow-hidden">
         {header}
         <div className="flex flex-1 flex-col gap-4 overflow-y-auto px-[22px] pb-8">{children}</div>
       </div>
-    </div>
+    </main>
   );
 }
 
@@ -502,7 +504,7 @@ export function MDegree({ nav, group }: { nav: AppNav; group: string }) {
     <Pushed header={<BackHeader eyebrow={folder.title} title={subTitle(entry)} onBack={() => nav.back({ name: "library", group: folder.id })} />}>
       <p className="text-pretty text-[15px] leading-normal text-ink-2">{entry.description}</p>
       <section>
-        <Lbl className="mb-2.5">Técnicas · {items.length}</Lbl>
+        <Lbl as="h2" className="mb-2.5">Técnicas · {items.length}</Lbl>
         <Card padded={false} className="overflow-hidden">
           {items.map((item, index) => (
             <TechniqueRow key={item.key} item={item} group={entry} first={index === 0} onOpen={() => nav.go({ name: "library", group, technique: item.key })} />
@@ -547,7 +549,7 @@ export function MTechnique({ nav, group, technique }: { nav: AppNav; group: stri
         <p className="mt-1 text-pretty text-[14.5px] leading-normal text-ink-2">{item.summary}</p>
       </div>
       <section>
-        <Lbl className="mb-2.5">Passo a passo · {steps.total} vistas</Lbl>
+        <Lbl as="h2" className="mb-2.5">Passo a passo · {steps.total} vistas</Lbl>
         <Group>
           {rows(item.stepPack, steps, (title, position) => {
             const match = /^(\d+)\. (.*)$/.exec(title);
@@ -677,7 +679,7 @@ export function MProfile({ nav }: { nav: AppNav }) {
           </Card>
         </div>
         <section>
-          <Lbl className="mb-2">Estudo</Lbl>
+          <Lbl as="h2" className="mb-2">Estudo</Lbl>
           <Group>
             <Line title="Ao abrir o app" sub="Início, a última vista guiada ou o modelo inteiro" below={<Seg size="s" options={startOptions} value={settings.startScreen} onChange={(value) => setSettings({ startScreen: value })} label="Ao abrir o app" />} />
             <Line title="Rótulos na vista" sub="Mostrar nomes junto aos pinos" right={<Switch on={settings.labelNames} onChange={(value) => setSettings({ labelNames: value })} label="Rótulos na vista" />} />
@@ -685,7 +687,7 @@ export function MProfile({ nav }: { nav: AppNav }) {
           </Group>
         </section>
         <section>
-          <Lbl className="mb-2">Visualizador</Lbl>
+          <Lbl as="h2" className="mb-2">Visualizador</Lbl>
           <Group>
             <Line title="Qualidade do modelo" sub="Automática: modelo leve (0,7 milhão de triângulos) no celular, completo no computador" below={<Seg size="s" options={qualityOptions} value={settings.quality} onChange={(value) => setSettings({ quality: value })} label="Qualidade do modelo" />} />
             <Line title="Uso sem internet" sub="Instale o app (menu do navegador → Instalar app). Depois do primeiro acesso, os packs abertos funcionam offline." />
@@ -693,7 +695,7 @@ export function MProfile({ nav }: { nav: AppNav }) {
           </Group>
         </section>
         <section>
-          <Lbl className="mb-2">Sobre</Lbl>
+          <Lbl as="h2" className="mb-2">Sobre</Lbl>
           <Group>
             {(Object.keys(aboutTitles) as (keyof typeof aboutTitles)[]).map((id) => (
               <button key={id} type="button" onClick={() => nav.go({ name: "profile", section: id })} className="w-full text-left active:bg-surface-alt">
@@ -712,8 +714,9 @@ export function MProfile({ nav }: { nav: AppNav }) {
 
 /** Modal bottom sheet (scrim, handle, title, close). */
 export function MSheet({ open, onClose, eyebrow, title, children, maxHeight = "85dvh" }: { open: boolean; onClose: () => void; eyebrow?: string; title: string; children: ReactNode; maxHeight?: string }) {
+  const box = useDialog(open, onClose);
   return (
-    <div role="dialog" aria-modal="true" aria-label={title} className={cx("fixed inset-0 z-50 flex items-end justify-center bg-[rgba(20,15,17,.45)] transition-opacity duration-300", open ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0")} onClick={onClose}>
+    <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className={cx("fixed inset-0 z-50 flex items-end justify-center bg-[rgba(20,15,17,.45)] outline-none transition-opacity duration-300", open ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0")} onClick={onClose}>
       <div className={cx("flex w-full max-w-[640px] flex-col rounded-t-[28px] bg-surface shadow-sheet-lg transition-transform duration-300", open ? "translate-y-0" : "translate-y-12")} style={{ maxHeight }} onClick={(event) => event.stopPropagation()}>
         <div className="flex justify-center pb-1.5 pt-2.5">
           <div className="h-[5px] w-12 rounded-[3px] bg-line" />
@@ -721,7 +724,7 @@ export function MSheet({ open, onClose, eyebrow, title, children, maxHeight = "8
         <div className="flex items-start gap-3 border-b border-line-soft px-[22px] pb-4 pt-1.5">
           <div className="min-w-0 flex-1">
             {eyebrow && <Lbl className="mb-1 text-rose-deep">{eyebrow}</Lbl>}
-            <div className="text-2xl font-semibold tracking-[-0.6px]">{title}</div>
+            <h2 className="text-2xl font-semibold tracking-[-0.6px]">{title}</h2>
           </div>
           <Circ icon="x" size={40} iconSize={17} onClick={onClose} label="Fechar" />
         </div>
