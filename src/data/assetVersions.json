@@ -1,6 +1,6 @@
 {
- "models/hybrid/anatomy-layers.bin": "8df06e0d70",
- "models/hybrid/breast-chart.bin": "8a24622d97",
+ "models/hybrid/anatomy-layers.bin": "aaf90ded78",
+ "models/hybrid/breast-chart.bin": "a16937d6c8",
  "models/hybrid/habitus.bin": "cb4c5e1271",
  "models/hybrid/mammaplasty-g3.bin": "9b286d123e",
  "models/hybrid/mammaplasty-g4.bin": "33fd2be013",
@@ -42,6 +42,6 @@
  "models/hybrid/reconstruction-tram.bin": "a76e036546",
  "models/hybrid/skin-detail.webp": "83ab8e7ff3",
  "models/hybrid/skin-veins.webp": "aa1771087c",
- "models/hybrid/torso-female-hybrid-mobile.glb": "333314842f",
- "models/hybrid/torso-female-hybrid.glb": "1b8893e869"
+ "models/hybrid/torso-female-hybrid-mobile.glb": "a530942554",
+ "models/hybrid/torso-female-hybrid.glb": "052239f676"
 }

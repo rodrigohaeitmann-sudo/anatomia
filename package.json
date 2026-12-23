@@ -27,9 +27,13 @@
     "check:flaps": "python3 scripts/hybrid/check_flaps.py",
     "check:steps": "python3 scripts/hybrid/check_steps.py",
     "check:landmarks": "python3 scripts/hybrid/check_landmarks.py",
+    "check:courses": "python3 scripts/hybrid/check_courses.py",
+    "history:hybrid": "python3 scripts/hybrid/model_history.py",
+    "check:history": "python3 scripts/hybrid/model_history.py --check",
     "check:palpation": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/app/check_palpation.mjs",
     "check:drawing": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/app/check_drawing.mjs",
     "check:quiz": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/app/check_quiz.mjs",
+    "check:review": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/app/check_review.mjs",
     "check:views": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/app/check_views.mjs",
     "check": "node scripts/check.mjs"
   },

@@ -26,6 +26,7 @@ import { Cover } from "@/components/ui/Cover";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { BackHeader, Btn, Card, Chip, Circ, cx, Empty, Group, H1, Highlight, Lbl, Pick, SearchField, Seg, Switch, Brand } from "@/components/ui/kit";
 import type { AppNav } from "../nav";
+import { HistoryContent, ReviewContent, SourcesContent } from "../AboutScreens";
 import { AboutContent, NoteCard, useContinue, usePackProgress, usePractice } from "../shared";
 
 // ---- frame -----------------------------------------------------------------------------------------------
@@ -642,10 +643,25 @@ export const qualityOptions: { value: Quality; label: string }[] = [
   { value: "high", label: "Completa" },
 ];
 
+/** pages about the model, each with its own address (#/ajustes/<id>) */
+export const aboutTitles = {
+  sobre: { title: "Sobre o modelo", sub: "Como usar, de que é feito e o que é esquemático" },
+  fontes: { title: "Fontes e licenças", sub: "Visible Human, BodyParts3D, Z-Anatomy e literatura" },
+  historico: { title: "Histórico do modelo", sub: "O que mudou em cada versão, com as medidas" },
+  revisao: { title: "Revisão por especialista", sub: "Achados por pack, com o estado e a resposta de cada um" },
+} as const;
+
+export function MAbout({ nav, section }: { nav: AppNav; section: keyof typeof aboutTitles }) {
+  return (
+    <Page tabbed={false} header={<BackHeader title={aboutTitles[section].title} onBack={() => nav.back({ name: "profile" })} />}>
+      {section === "sobre" ? <AboutContent /> : section === "fontes" ? <SourcesContent /> : section === "historico" ? <HistoryContent /> : <ReviewContent nav={nav} />}
+    </Page>
+  );
+}
+
 export function MProfile({ nav }: { nav: AppNav }) {
   const settings = useSettings();
   const notes = useNotes();
-  const [about, setAbout] = useState(false);
   return (
     <>
       <Page header={<div className="shrink-0 px-[22px] pt-2.5"><H1>Perfil</H1></div>}>
@@ -679,16 +695,15 @@ export function MProfile({ nav }: { nav: AppNav }) {
         <section>
           <Lbl className="mb-2">Sobre</Lbl>
           <Group>
-            <button type="button" onClick={() => setAbout(true)} className="w-full text-left active:bg-surface-alt">
-              <Line title="Fontes anatômicas e créditos" sub="Visible Human, BodyParts3D, Z-Anatomy · licenças" right={<Icon name="chevR" size={17} color="#B6ADB1" />} />
-            </button>
+            {(Object.keys(aboutTitles) as (keyof typeof aboutTitles)[]).map((id) => (
+              <button key={id} type="button" onClick={() => nav.go({ name: "profile", section: id })} className="w-full text-left active:bg-surface-alt">
+                <Line title={aboutTitles[id].title} sub={aboutTitles[id].sub} right={<Icon name="chevR" size={17} color="#B6ADB1" />} />
+              </button>
+            ))}
           </Group>
         </section>
       </Page>
       <MTabs nav={nav} />
-      <MSheet open={about} onClose={() => setAbout(false)} eyebrow="MamaFlow Anatomia" title="Sobre o modelo">
-        <AboutContent />
-      </MSheet>
     </>
   );
 }

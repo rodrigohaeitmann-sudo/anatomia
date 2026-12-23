@@ -121,7 +121,7 @@ export function WebApp({ ctl, nav }: { ctl: ViewerController; nav: AppNav }) {
       ) : route.name === "notes" ? (
         <WNotes nav={nav} />
       ) : route.name === "profile" ? (
-        <WSettings />
+        <WSettings nav={nav} section={route.section ?? "estudo"} />
       ) : (
         <WHome nav={nav} />
       )}

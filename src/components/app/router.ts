@@ -7,12 +7,16 @@ import { allPacks } from "@/data/packs";
  * Hash routes (static export on GitHub Pages: no server routes). The guided viewer keeps the historical
  * "#pack/view" form, so links shared before the redesign still open the same view.
  */
+/** pages of "Ajustes" (desktop) and "Perfil" (phone) that have an address */
+export const profileSections = ["estudo", "visualizador", "atalhos", "fontes", "historico", "revisao", "sobre"] as const;
+export type ProfileSection = (typeof profileSections)[number];
+
 export type Route =
   | { name: "home" }
   | { name: "library"; group?: string | null; technique?: string | null }
   | { name: "search" }
   | { name: "notes" }
-  | { name: "profile" }
+  | { name: "profile"; section?: ProfileSection | null }
   | { name: "pack"; packId: string }
   | { name: "viewer"; mode: "guided"; packId: string; viewId: string | null }
   | { name: "viewer"; mode: "free"; structure: string | null };
@@ -31,7 +35,7 @@ export function parseHash(hash: string): Route | null {
         return { name: "notes" };
       case "perfil":
       case "ajustes":
-        return { name: "profile" };
+        return { name: "profile", section: profileSections.find((id) => id === a) ?? null };
       case "pack":
         return a && allPacks.some((entry) => entry.pack.id === a) ? { name: "pack", packId: a } : { name: "library" };
       case "livre":
@@ -58,7 +62,7 @@ export function formatRoute(route: Route): string {
     case "notes":
       return "#/anotacoes";
     case "profile":
-      return "#/perfil";
+      return route.section ? `#/ajustes/${route.section}` : "#/perfil";
     case "pack":
       return `#/pack/${route.packId}`;
     case "viewer":

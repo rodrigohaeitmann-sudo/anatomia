@@ -204,8 +204,9 @@ ZA_MESHES = {
     "Axillary_nervel": ("arm-nerves", "nerve", "Left axillary nerve"),
     "Muscular_branches_of_axillary_nervel": ("arm-nerves", "nerve", "Muscular branches of left axillary nerve"),
 }
-# BodyParts3D meshes replaced by the ones above
-REPLACED = {"Left axillary nerve"}
+# BodyParts3D meshes left out: replaced by the ones above, or by the mirror image of the corrected side like its trunk vessels
+REPLACED = {"Left axillary nerve", *(f"{part} of right thoraco-acromial artery" for part in ("Trunk", "Pectoral branch", "Acromial branch", "Deltoid branch"))}
+CRUMB_MM = {"artery": 8.0, "vein": 8.0, "nerve": 8.0}  # loose pieces shorter than this (3 mm in the other tissues) are left out
 # Where the mirrored structures go: by structure (the superficial layer), else by tissue
 MIRROR_STRUCTURE = {**{s: "contralateral-superficial-muscles" for s in ("latissimus-dorsi", "trapezius", "deltoid", "external-oblique")}, "axilla": "axilla", "forearm-bones": "forearm-bones"}
 MIRROR_TISSUE = {"muscle": "contralateral-deep-muscles", "fascia": "contralateral-fasciae", "artery": "contralateral-vessels", "vein": "contralateral-vessels", "lymph-node": "contralateral-vessels", "nerve": "contralateral-nerves"}
@@ -341,6 +342,32 @@ def reduce_heavy() -> None:
     for m in MESHES:
         if m["sourceName"] in DECIMATE:
             m["verts"], m["faces"] = decimate(m["verts"], m["faces"], DECIMATE[m["sourceName"]])
+
+
+def drop_crumbs(report: dict) -> None:
+    """The specks that the cuts of the sources left round the muscles, and the bits of vessels and nerves far from theirs."""
+    dropped = 0
+    for m in MESHES:
+        if m["source"] == "HRA":
+            continue
+        _, welded = np.unique(np.round(m["verts"], 3), axis=0, return_inverse=True)
+        f = welded.reshape(-1)[m["faces"]]
+        n = int(f.max()) + 1
+        a = np.r_[f[:, 0], f[:, 1]]
+        count, label = connected_components(coo_matrix((np.ones(len(a)), (a, np.r_[f[:, 1], f[:, 2]])), shape=(n, n)), directed=False)
+        if count == 1:
+            continue
+        of = label[welded.reshape(-1)]
+        low, high = np.full((count, 3), np.inf), np.full((count, 3), -np.inf)
+        np.minimum.at(low, of, m["verts"])
+        np.maximum.at(high, of, m["verts"])
+        size = np.linalg.norm(high - low, axis=1)
+        keep = (size >= CRUMB_MM.get(m["tissue"], 3.0)) | (size == size.max())
+        faces = m["faces"][keep[label[f[:, 0]]]]
+        dropped += count - int(keep.sum())
+        used, faces = np.unique(faces, return_inverse=True)
+        m["verts"], m["faces"] = m["verts"][used], faces.reshape(-1, 3)
+    report["loosePiecesDropped"] = dropped
 
 
 def bp_points(structures: set[str], side: str | None = None, per_mesh: int = 4000) -> np.ndarray:
@@ -848,6 +875,7 @@ def main() -> None:
     fit_body(fit)
     report["bodyFit"] = {"method": "radial basis displacement field from control points, joint-to-joint map of the arm (body_fit.py)", "controls": len(fit.data["controls"])}
     reduce_heavy()
+    drop_crumbs(report)
     surface = Surface(np.asarray(skin.vertices), np.asarray(skin.faces))
     report["localCorrections"] = correct(MESHES, surface)
     mirror_side()

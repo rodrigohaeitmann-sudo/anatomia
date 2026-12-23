@@ -1,0 +1,43 @@
+[
+ {
+  "id": "2026-12-23",
+  "title": "Vasos, nervos, linfonodos e mama",
+  "changes": [
+   "Vasos e nervos da axila, do braço e das costelas fora dos músculos e ossos que não atravessam. A veia axilar passa atrás do tendão do peitoral menor, o nervo radial contorna a borda inferior do grande dorsal e os nervos intercostais correm sob a borda inferior das costelas, abaixo da artéria.",
+   "Plano entre os dois peitorais, com o nervo peitoral lateral e o ramo peitoral da toracoacromial dentro dele. A fáscia peitoral fica sobre o músculo.",
+   "Linfonodos axilares ao longo dos vasos, cada grupo no seu nível de Berg.",
+   "Aréola circular pintada na pele, mamilo em malha própria e pele com relevo em tamanho real.",
+   "Poses do braço com a cintura escapular inteira em movimento: a escápula desliza sobre as costelas e a pele do tronco acompanha.",
+   "Fragmentos soltos das malhas de origem retirados."
+  ]
+ },
+ {
+  "id": "2026-12-22",
+  "title": "Corpo e pele refeitos",
+  "revision": "8c4193d",
+  "changes": [
+   "Pele dos dois braços, da base do pescoço e da raiz das coxas: o tronco deixou de ter aberturas.",
+   "Esqueleto, músculos, vasos e nervos deformados juntos para o corpo da doadora da pele, com a linha mediana corrigida.",
+   "Os dois lados completos.",
+   "Bolsa da mama ptótica arredondada."
+  ]
+ },
+ {
+  "id": "2026-11-18",
+  "title": "Pele lisa e hábito das mamas grandes",
+  "revision": "fc33707",
+  "changes": [
+   "Pele sem aspecto quadriculado.",
+   "Hábito obeso nas mamas G3 e G4.",
+   "Vasos e nervos que acompanham o braço nas poses."
+  ]
+ },
+ {
+  "id": "2026-09-24",
+  "title": "Modelo híbrido",
+  "revision": "52ae31f",
+  "changes": [
+   "Primeira versão com a pele e as mamas do Visible Human Female (HRA) sobre o esqueleto, os músculos, os vasos e os nervos do BodyParts3D."
+  ]
+ }
+]

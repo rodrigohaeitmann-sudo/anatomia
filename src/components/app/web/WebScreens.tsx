@@ -9,6 +9,8 @@ import { Icon } from "@/components/ui/Icon";
 import { Btn, Card, Chip, cx, Dots, Empty, Group, H1, Lbl, Pick, SearchField, Seg, Switch } from "@/components/ui/kit";
 import { qualityOptions, sizeOptions, startOptions } from "../mobile/MobileScreens";
 import type { AppNav } from "../nav";
+import { HistoryContent, ReviewContent, SourcesContent } from "../AboutScreens";
+import type { ProfileSection } from "../router";
 import { AboutContent, NoteCard, useContinue, usePackProgress } from "../shared";
 
 /** Scrolling main area beside the sidebar. */
@@ -203,11 +205,13 @@ export function WNotes({ nav }: { nav: AppNav }) {
 
 // ---- Ajustes ---------------------------------------------------------------------------------------------
 
-type SettingsSection = "estudo" | "visualizador" | "atalhos" | "sobre";
-const sections: { id: SettingsSection; label: string }[] = [
+const sections: { id: ProfileSection; label: string }[] = [
   { id: "estudo", label: "Estudo" },
   { id: "visualizador", label: "Visualizador" },
   { id: "atalhos", label: "Atalhos de teclado" },
+  { id: "fontes", label: "Fontes e licenças" },
+  { id: "historico", label: "Histórico do modelo" },
+  { id: "revisao", label: "Revisão" },
   { id: "sobre", label: "Sobre" },
 ];
 export const shortcuts: [string, string][] = [
@@ -233,15 +237,14 @@ function SettingLine({ title, sub, right }: { title: string; sub?: string; right
   );
 }
 
-export function WSettings() {
+export function WSettings({ nav, section }: { nav: AppNav; section: ProfileSection }) {
   const settings = useSettings();
-  const [section, setSection] = useState<SettingsSection>("estudo");
   return (
     <div className="flex min-w-0 flex-1">
       <div className="flex w-[240px] shrink-0 flex-col gap-1 border-r border-line-soft px-5 py-9">
         <div className="px-3 pb-[18px] text-[26px] font-semibold tracking-[-0.7px]">Ajustes</div>
         {sections.map((item) => (
-          <button key={item.id} type="button" onClick={() => setSection(item.id)} className={cx("rounded-xl px-3 py-2.5 text-left text-[14.5px]", section === item.id ? "bg-warm font-semibold text-ink" : "font-medium text-ink-2 hover:bg-surface-alt")}>
+          <button key={item.id} type="button" aria-current={section === item.id ? "page" : undefined} onClick={() => nav.go({ name: "profile", section: item.id })} className={cx("rounded-xl px-3 py-2.5 text-left text-[14.5px]", section === item.id ? "bg-warm font-semibold text-ink" : "font-medium text-ink-2 hover:bg-surface-alt")}>
             {item.label}
           </button>
         ))}
@@ -289,6 +292,27 @@ export function WSettings() {
                   </div>
                 ))}
               </Group>
+            </>
+          )}
+          {section === "fontes" && (
+            <>
+              <div>
+                <div className="text-[22px] font-semibold">Fontes e licenças</div>
+                <div className="mt-1 text-[14.5px] text-ink-2">De onde vem cada malha, o que foi refeito e em que se apoiam os textos.</div>
+              </div>
+              <SourcesContent />
+            </>
+          )}
+          {section === "historico" && (
+            <>
+              <div className="text-[22px] font-semibold">Histórico do modelo</div>
+              <HistoryContent />
+            </>
+          )}
+          {section === "revisao" && (
+            <>
+              <div className="text-[22px] font-semibold">Revisão por especialista</div>
+              <ReviewContent nav={nav} />
             </>
           )}
           {section === "sobre" && (

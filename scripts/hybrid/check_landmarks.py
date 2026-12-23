@@ -27,7 +27,8 @@ from scipy.spatial import cKDTree
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import body_fit  # noqa: E402
 from body_reference import MANIFEST, MM, ORDINALS, ROOT, SHELL, body  # noqa: E402
-from surface import inside  # noqa: E402
+from pose_tubes import Skeleton  # noqa: E402
+from surface import inside, pierced, slice_segments  # noqa: E402
 
 OUT = ROOT / "assets/build/checks/landmarks.json"
 LAYERS = json.loads((ROOT / "src/data/anatomyLayers.json").read_text())
@@ -55,6 +56,9 @@ REFERENCES = {
     "Grande-dorsal": "StatPearls, retalho do grande dorsal (hilo a 1–4 cm da borda lateral)",
     "Linfonodos": "StatPearls, linfonodos axilares (NBK559188): 20 a 30, cinco grupos, níveis pelo peitoral menor",
     "Linfonodos-R": "Radiopaedia, linfonodos axilares: vaso que cada grupo acompanha",
+    "Intercostobraquial": "Nervo intercostobraquial: sai do 2º espaço 34,3 ± 8,5 mm lateral à linha hemiclavicular; em outra série 33,4 ± 12,7 mm",
+    "Intercostobraquial-R": "Nervo intercostobraquial: perfura os músculos intercostais e o serrátil anterior na linha axilar média",
+    "Peitoral-lateral": "Nervo peitoral lateral: entra no espaço interpeitoral com a artéria toracoacromial e corre na face profunda do peitoral maior (Surg Radiol Anat 2010)",
     "Modelo": "limite do próprio modelo",
 }
 LINKS = {  # (Moore is a book)
@@ -74,8 +78,13 @@ LINKS = {  # (Moore is a book)
     "Grande-dorsal": "https://www.ncbi.nlm.nih.gov/books/NBK448120/",
     "Linfonodos": "https://www.ncbi.nlm.nih.gov/books/NBK559188/",
     "Linfonodos-R": "https://radiopaedia.org/articles/axillary-nodes",
+    "Intercostobraquial": "https://journals.lww.com/annalsplasticsurgery/Abstract/2014/03000/The_Course_of_the_Intercostobrachial_Nerve_in_the.17.aspx",
+    "Intercostobraquial-R": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10123002/",
+    "Peitoral-lateral": "https://link.springer.com/article/10.1007/s00276-010-0712-7",
 }
 
+AXIS_Z = -36.0  # of the upright axis of the thoracic cage, in the frame of the app
+ANGLE_MM = 50.0  # of the angles of the ribs from the midline of the back, where the intercostal nerves come into the groove
 rows: list[dict] = []
 
 
@@ -215,6 +224,77 @@ def relations() -> None:
     artery = b.source("Left lateral thoracic artery")[0]
     before = [float(np.median(a[:, 2]) - np.median(n[:, 2])) for y in np.arange(20, 90, 10) if len(a := artery[np.abs(artery[:, 1] - y) < 5]) and len(n := nerve[np.abs(nerve[:, 1] - y) < 5])]
     within("Relações", "Artéria torácica lateral à frente do nervo torácico longo", float(min(before)) / 10, 0.3, 8, ("Moore",), "cm", digits=1)
+    sides()
+
+
+def sides() -> None:
+    """On which side of the muscles the vessels and nerves run (body_courses.py puts them there)."""
+    b = body()
+    course = lambda name: Skeleton(*b.source(name)).pos  # noqa: E731
+    ahead = np.array([0.0, 0.0, 1.0])
+    front = lambda q, names: any((pierced(*b.source(n), q, ahead) > 0).any() for n in names)  # noqa: E731
+    back = lambda q, names: any((pierced(*b.source(n), q, ahead) < 0).any() for n in names)  # noqa: E731
+    minor = ["Left pectoralis minor"]
+    major = [f"{part} part of left pectoralis major" for part in ("Clavicular", "Sternocostal", "Abdominal")]
+    for item, name in (("Veia axilar", "Left axillary vein"), ("Artéria axilar", "Left axillary artery")):
+        line = course(name)
+        behind, before = [front(q, minor) for q in line], [back(q, minor) and not front(q, minor) for q in line]
+        record("Relações", f"{item} atrás do tendão do peitoral menor", f"{sum(behind)} secções atrás, {sum(before)} à frente", "atrás", sum(behind) >= 3 and sum(before) == 0, ("Linfonodos",), value=sum(before), marks=("escapula.coracoide",))
+    for item, name in (("Nervo peitoral lateral", "Left lateral pectoral nerve"), ("Ramo peitoral da toracoacromial", "Pectoral branch of left thoraco-acromial artery")):
+        line = course(name)
+        over = [back(q, minor) for q in line if back(q, minor) or front(q, minor)]
+        cover = [np.concatenate([pierced(*b.source(n), q, ahead) for n in major]) for q in line]
+        under = [t.max() > 2 for t in cover if len(t)]  # they end in the muscle, well under its outer face
+        within("Relações", f"{item} à frente do peitoral menor", 100 * float(np.mean(over)), 90, 100, ("Peitoral-lateral",), "%", norm="entre os dois peitorais")
+        within("Relações", f"{item} sob o peitoral maior", 100 * float(np.mean(under)), 90, 100, ("Peitoral-lateral",), "%", norm="entre os dois peitorais")
+    line = course("Left cephalic vein")
+    line = line[(line[:, 1] > 65) & (line[:, 1] < 125)]
+    gap = np.maximum(b.surface("Clavicular part of left pectoralis major").locate(line, k=6)[1], b.surface("Clavicular part of left deltoid").locate(line, k=6)[1])
+    within("Relações", "Veia cefálica ao sulco deltopeitoral", float(np.median(gap)), 0, 6, ("Moore",), norm="corre no sulco", digits=1)
+    # the intercostobrachial nerve: where it comes out of the wall of the chest, and how far below the axillary vein it crosses
+    line, vein = course("Left second intercostobrachial nerve"), course("Left axillary vein")
+    line = line[np.argsort(-line[:, 0])]  # from the middle of the body outwards
+    wall = ("Left second rib", "Left third rib", "Left serratus anterior", "External intercostal muscle")
+    inside_of_it = [any((pierced(*b.source(n), q, np.array([-1.0, 0.0, 0.0])) > 0).any() for n in wall) for q in line]
+    out = line[np.nonzero(inside_of_it)[0].max() + 1]
+    clavicle = b.source("Left clavicle")[0]
+    # on the frontal plane: with the depth of the chest wall counted in, a nerve in the mid-axillary line could not be 3.4 cm off
+    lateral = (clavicle[:, 0].min() + clavicle[:, 0].max()) / 2 - out[0]
+    within("Relações", "Nervo intercostobraquial sai lateral à linha hemiclavicular", lateral / 10, 1.7, 5.2, ("Intercostobraquial",), "cm", what="no plano frontal", digits=1)
+    within("Relações", "Nervo intercostobraquial sai na linha axilar média", (out[2] - AXIS_Z) / 10, -2, 3, ("Intercostobraquial-R",), "cm", what="à frente dela", digits=1)
+    shared = line[(line[:, 0] < vein[:, 0].max()) & (line[:, 0] > vein[:, 0].min())]
+    below = [float(vein[np.argmin(np.abs(vein[:, 0] - q[0])), 1] - q[1]) for q in shared]
+    within("Relações", "Nervo intercostobraquial abaixo da veia axilar", min(below) / 10, 0.5, 8, ("Intercostobraquial", "Moore"), "cm", norm="cruza a axila abaixo da veia", digits=1)
+    # the intercostal nerves from the angle of their ribs to the end of the bone, in planes through the axis of the cage (square
+    # to the ribs): from the lower border of the rib down
+    below = []
+    for n in map(str.lower, ORDINALS[2:11]):
+        v, f = b.source(f"Left {n} rib")
+        for q in course(f"Trunk of left {n} intercostal nerve"):
+            out_of_it = np.array([q[0] - b.sternal_line, q[2] - AXIS_Z])
+            if out_of_it[1] < 0 and abs(out_of_it[0]) < ANGLE_MM:
+                continue
+            c, s = out_of_it / np.linalg.norm(out_of_it)
+            turned = np.c_[c * (v[:, 0] - b.sternal_line) + s * (v[:, 2] - AXIS_Z), v[:, 1], c * (v[:, 2] - AXIS_Z) - s * (v[:, 0] - b.sternal_line)]
+            cut = np.asarray(slice_segments(turned, f, 2, 0.0)).reshape(-1, 3)
+            cut = cut[np.linalg.norm(cut - [np.linalg.norm(out_of_it), q[1], 0.0], axis=1) < 30]
+            if len(cut) > 6:
+                below.append(float(cut[:, 1].min() - q[1]))
+    below = np.array(below)
+    within("Relações", "Nervos intercostais (3º ao 11º) na borda inferior da costela", 100 * float(np.mean((below > 0) & (below < 8))), 90, 100, ("Moore",), "%", what="do trajeto", norm="no sulco da costela, abaixo da artéria", note=f"mediana {np.median(below):.1f} mm abaixo da borda")
+    # the thoracodorsal nerve: how deep it is under the outer face of the latissimus, straight out from the axis of the cage
+    v, f = b.source("Left latissimus dorsi")
+    cover = []
+    for q in course("Left thoracodorsal nerve"):
+        out_of_it = np.array([q[0] - b.sternal_line, 0.0, q[2] - AXIS_Z])
+        t = pierced(v, f, q, out_of_it / np.linalg.norm(out_of_it))
+        t = t[np.abs(t) < 40]
+        if len(t):
+            cover.append(float(t.max()))
+    within("Relações", "Nervo toracodorsal sob a face superficial do grande dorsal", 100 * float(np.mean(np.array(cover) > 2)), 98, 100, ("Grande-dorsal",), "%", what="do trajeto", norm="entra pela face profunda")
+    nerve = course("Trunk of left long thoracic nerve")
+    deeper = [float(np.median(vein[:, 2]) - q[2]) for q in nerve if vein[:, 1].min() < q[1] < vein[:, 1].max()]
+    within("Relações", "Nervo torácico longo atrás da veia axilar", min(deeper) / 10, 0.3, 8, ("Moore",), "cm", digits=1)
 
 
 def lymph_nodes() -> None:

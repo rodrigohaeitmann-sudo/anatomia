@@ -4,7 +4,7 @@ import type { AppNav } from "../nav";
 import { MobilePresent } from "../Present";
 import type { ViewerController } from "../useViewerController";
 import { folderOf } from "@/lib/catalog";
-import { MDegree, MHome, MLibrary, MNotes, MPack, MProfile, MSearch, MTechnique } from "./MobileScreens";
+import { aboutTitles, MAbout, MDegree, MHome, MLibrary, MNotes, MPack, MProfile, MSearch, MTechnique } from "./MobileScreens";
 import { MobileViewer } from "./MobileViewer";
 
 /** Phone app (Android design): four tabs, pushed screens for search and packs, the viewer full screen. */
@@ -22,7 +22,7 @@ export function MobileApp({ ctl, nav }: { ctl: ViewerController; nav: AppNav }) 
     case "notes":
       return <MNotes nav={nav} />;
     case "profile":
-      return <MProfile nav={nav} />;
+      return route.section && route.section in aboutTitles ? <MAbout key={route.section} nav={nav} section={route.section as keyof typeof aboutTitles} /> : <MProfile nav={nav} />;
     case "pack":
       return <MPack nav={nav} packId={route.packId} />;
     case "viewer":

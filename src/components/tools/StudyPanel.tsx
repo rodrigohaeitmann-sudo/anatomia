@@ -1,6 +1,6 @@
 "use client";
 
-import { Bone, Crosshair, Download, Hand, Map as MapIcon, Pencil, PenLine, Radar, Ruler, Spline, Waypoints } from "lucide-react";
+import { Bone, Crosshair, Hand, Map as MapIcon, Pencil, PenLine, Radar, Ruler, Spline, Waypoints } from "lucide-react";
 import type { ViewerController } from "@/components/app/useViewerController";
 import { proximityRamp } from "@/components/viewer/HybridModel";
 import { landmarkColors } from "@/components/viewer/StudyLayers";
@@ -40,7 +40,7 @@ function Toggle({ on, onClick, icon: Icon, title, text }: { on: boolean; onClick
 export function StudyPanel({ ctl }: { ctl: ViewerController }) {
   const { study } = ctl;
   const set = (patch: Partial<StudyState>) => ctl.chooseStudy({ ...study, ...patch });
-  const reviewed = Object.values(ctl.review.store);
+  const reviewed = Object.values(ctl.review.landmarks);
 
   return (
     <div className="space-y-4">
@@ -172,16 +172,14 @@ export function StudyPanel({ ctl }: { ctl: ViewerController }) {
 
       <section className="space-y-2">
         <h3 className={`${sectionTitle} text-muted`}>Revisão do especialista</h3>
-        <p className="text-xs text-muted">Na ficha de cada marco: confirmar, ajustar a posição (toque no osso) ou marcar como incorreto. Fica salvo neste aparelho; exporte para incorporar ao modelo.</p>
+        <p className="text-xs text-muted">Na ficha de cada marco: confirmar, ajustar a posição (toque no osso) ou marcar como incorreto. Fica salvo neste aparelho.</p>
         <div className="flex items-center justify-between rounded-xl bg-surface-alt px-3 py-2 text-sm text-ink">
           <span>
             {reviewed.length} revisado(s) · {reviewed.filter((item) => item.status === "confirmado").length} confirmados · {reviewed.filter((item) => item.status === "ajustado").length} ajustados ·{" "}
             {reviewed.filter((item) => item.status === "incorreto").length} incorretos
           </span>
         </div>
-        <button onClick={ctl.exportReview} disabled={!reviewed.length} className="flex w-full items-center justify-center gap-2 rounded-xl bg-ink px-3 py-2 text-sm font-semibold text-on-ink disabled:opacity-40">
-          <Download size={16} /> Exportar revisão (JSON)
-        </button>
+        <p className="text-xs text-muted">Para rever também as vistas dos packs, use a ferramenta Revisão. O arquivo com tudo se exporta em Ajustes, Revisão.</p>
       </section>
 
       <section className="space-y-1 rounded-2xl border border-line p-2.5 text-xs text-muted">

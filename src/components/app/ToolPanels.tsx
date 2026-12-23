@@ -298,6 +298,8 @@ export function toolMeta(ctl: ViewerController): { eyebrow: string; title: strin
       return { eyebrow: "Camadas", title: "Estruturas", action: { label: "Redefinir", run: ctl.showViewStructures } };
     case "compare":
       return { eyebrow: "Lado a lado", title: "Comparar" };
+    case "review":
+      return { eyebrow: "Revisão por especialista", title: ctl.finding ? (ctl.finding.id ? "Editar achado" : "Novo achado") : ctl.view.title };
     default:
       return null;
   }

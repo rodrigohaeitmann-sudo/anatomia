@@ -185,6 +185,7 @@ export function moreItems(ctl: ViewerController): MoreItem[] {
     { id: "skin", icon: "skin", label: "Pele", sub: "Mostrar a pele (nas vistas de lado, sem os braços)", on: Boolean(ctl.visibility.skin), toggle: () => ctl.toggleStructure("skin") },
     { id: "neuro", icon: "vessel", label: "Vasos e nervos", sub: "Acrescentar os feixes neurovasculares à vista", on: ctl.neuro, toggle: ctl.toggleNeuro },
     { id: "focus", icon: "target", label: "Foco cirúrgico", sub: "Destaca as estruturas da vista e esmaece o resto", on: ctl.viewMode === "surgical", toggle: () => ctl.setViewMode(ctl.viewMode === "surgical" ? "anatomical" : "surgical") },
+    { id: "review", icon: "doc", label: "Revisão", sub: "Para especialistas: conferir cada vista e anotar o que corrigir", tool: "review" },
   ];
 }
 

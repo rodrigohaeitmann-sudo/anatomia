@@ -233,3 +233,28 @@ def _cotangents(size: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     a, b, c = size[:, 0], size[:, 1], size[:, 2]
     four = np.maximum((a + b + c) * (b + c - a) * (a - b + c) * (a + b - c), 1e-24) ** 0.5  # times the area
     return ((size**2).sum(1)[:, None] - 2 * size**2) / four[:, None], four / 4
+
+
+def within(p: np.ndarray, corners: np.ndarray) -> np.ndarray:
+    """Whether points are inside a mesh (triangles [m, 3, 3]), by its winding number: also right where the mesh is open."""
+    out = np.zeros(len(p), bool)
+    for i in range(0, len(p), 40):
+        a, b, c = (corners[None, :, k] - p[i:i + 40, None] for k in range(3))
+        la, lb, lc = (np.linalg.norm(x, axis=2) for x in (a, b, c))
+        volume = np.einsum("ijk,ijk->ij", a, np.cross(b, c))
+        turn = np.arctan2(volume, la * lb * lc + (a * b).sum(2) * lc + (b * c).sum(2) * la + (c * a).sum(2) * lb)
+        out[i:i + 40] = np.abs(turn.sum(1)) > np.pi
+    return out
+
+
+def pierced(p: np.ndarray, f: np.ndarray, start: np.ndarray, way: np.ndarray) -> np.ndarray:
+    """Where a line crosses a mesh: distances from its start, in order (less than 0: behind it)."""
+    a, e1, e2 = p[f[:, 0]], p[f[:, 1]] - p[f[:, 0]], p[f[:, 2]] - p[f[:, 0]]
+    h = np.cross(way, e2)
+    det = (e1 * h).sum(1)
+    use = np.abs(det) > 1e-12
+    a, e1, e2, h, det = a[use], e1[use], e2[use], h[use], det[use]
+    s = start - a
+    q = np.cross(s, e1)
+    u, w = (s * h).sum(1) / det, (q @ way) / det
+    return np.sort(((e2 * q).sum(1) / det)[(u >= 0) & (w >= 0) & (u + w <= 1)])

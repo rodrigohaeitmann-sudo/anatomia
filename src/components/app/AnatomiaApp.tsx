@@ -123,6 +123,11 @@ export function AnatomiaApp() {
         openView(packId, resumeIndex(packId));
         ctl.setTool("quiz");
       },
+      review: (packId, index = 0, state) => {
+        if (packId) openView(packId, index, state);
+        else openFree();
+        ctl.setTool("review");
+      },
       continueLast: (present) => {
         const last = readProgress().last;
         const entry = (last && packEntry(last.packId)) || allPacks[0];

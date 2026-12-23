@@ -1,0 +1,793 @@
+{
+ "model": "15804750fbc1",
+ "meshes": 415,
+ "triangles": 2276406,
+ "landmarks": [
+  {
+   "group": "Níveis vertebrais",
+   "item": "Incisura jugular",
+   "measured": "T3; -5 mm do alvo",
+   "norm": "disco T2–T3 (±15 mm)",
+   "ok": true,
+   "value": -5.12
+  },
+  {
+   "group": "Níveis vertebrais",
+   "item": "Ângulo esternal",
+   "measured": "T4; +3 mm do alvo",
+   "norm": "disco T4–T5 (±15 mm)",
+   "ok": true,
+   "value": 2.98
+  },
+  {
+   "group": "Níveis vertebrais",
+   "item": "Junção xifoesternal",
+   "measured": "T8–T9; +15 mm do alvo",
+   "norm": "corpo de T9 (±20 mm)",
+   "ok": true,
+   "value": 15.06
+  },
+  {
+   "group": "Níveis vertebrais",
+   "item": "Ângulo superior da escápula",
+   "measured": "processo espinhoso de T2; +11 mm do alvo",
+   "norm": "processo espinhoso de T2 (±20 mm)",
+   "ok": true,
+   "value": 10.52
+  },
+  {
+   "group": "Níveis vertebrais",
+   "item": "Espinha da escápula",
+   "measured": "processo espinhoso de T2; +24 mm do alvo",
+   "norm": "raiz no processo espinhoso de T3 (±25 mm)",
+   "ok": true,
+   "value": 23.65
+  },
+  {
+   "group": "Níveis vertebrais",
+   "item": "Ângulo inferior da escápula",
+   "measured": "processo espinhoso de T7; +1 mm do alvo",
+   "norm": "processo espinhoso de T7, braço ao lado do corpo (±20 mm)",
+   "ok": true,
+   "value": 1.12
+  },
+  {
+   "group": "Níveis vertebrais",
+   "item": "Ponto mais alto da crista ilíaca",
+   "measured": "processo espinhoso de L4; +5 mm do alvo",
+   "norm": "processo espinhoso de L4 (±25 mm)",
+   "ok": true,
+   "value": 5.04
+  },
+  {
+   "group": "Níveis vertebrais",
+   "item": "Espinha ilíaca posterossuperior",
+   "measured": "processo espinhoso de S1; +18 mm do alvo",
+   "norm": "processo espinhoso de S2 (±20 mm)",
+   "ok": true,
+   "value": 17.52
+  },
+  {
+   "group": "Níveis vertebrais",
+   "item": "Ponto mais baixo da margem costal",
+   "measured": "L2; +23 mm do alvo",
+   "norm": "corpo de L3 (±30 mm)",
+   "ok": true,
+   "value": 22.68
+  },
+  {
+   "group": "Níveis vertebrais",
+   "item": "Umbigo",
+   "measured": "L4; -5 mm do alvo",
+   "norm": "disco L3–L4 (±30 mm; mais baixo na obesidade)",
+   "ok": true,
+   "value": -5.41
+  },
+  {
+   "group": "Linha mediana",
+   "item": "Esterno, C7, T3, T7, T12, L3 e S2 no mesmo plano",
+   "measured": "3.0 mm",
+   "norm": "0 a 5 mm",
+   "ok": true,
+   "value": 2.95
+  },
+  {
+   "group": "Linha mediana",
+   "item": "Umbigo",
+   "measured": "0.8 mm da linha do esterno",
+   "norm": "-10 a 10 mm",
+   "ok": true,
+   "value": 0.77
+  },
+  {
+   "group": "Mama da doadora",
+   "item": "Mamilo na linha do mamilo",
+   "measured": "5º espaço intercostal",
+   "norm": "4ª costela ao 5º espaço",
+   "ok": true
+  },
+  {
+   "group": "Mama da doadora",
+   "item": "Sulco inframamário, ponto mais baixo",
+   "measured": "7ª costela",
+   "norm": "5ª à 7ª costela",
+   "ok": true
+  },
+  {
+   "group": "Mama da doadora",
+   "item": "Topo da mama na linha hemiclavicular",
+   "measured": "2º espaço intercostal",
+   "norm": "2ª ou 3ª costela",
+   "ok": true
+  },
+  {
+   "group": "Mama da doadora",
+   "item": "Mamilo à linha do esterno",
+   "measured": "11.0 cm",
+   "norm": "8.5 a 12 cm",
+   "ok": true,
+   "value": 10.97
+  },
+  {
+   "group": "Mama da doadora",
+   "item": "Mamilo à linha hemiclavicular",
+   "measured": "3.4 cm para o lado",
+   "norm": "-2 a 4 cm",
+   "ok": true,
+   "value": 3.36
+  },
+  {
+   "group": "Mama da doadora",
+   "item": "Fúrcula–mamilo em linha reta",
+   "measured": "22.6 cm",
+   "norm": "18 a 24 cm",
+   "ok": true,
+   "value": 22.62
+  },
+  {
+   "group": "Mama da doadora",
+   "item": "Mamilo acima do sulco",
+   "measured": "5.2 cm",
+   "norm": "0.5 a 8 cm",
+   "ok": true,
+   "value": 5.16
+  },
+  {
+   "group": "Abdome",
+   "item": "Umbigo acima das espinhas ilíacas anterossuperiores",
+   "measured": "7.5 cm",
+   "norm": "2 a 12 cm",
+   "ok": true,
+   "value": 7.5
+  },
+  {
+   "group": "Abdome",
+   "item": "Epigástrica inferior na altura do umbigo (lado operado)",
+   "measured": "4.5 cm da linha mediana",
+   "norm": "3 a 8 cm",
+   "ok": true,
+   "value": 4.46
+  },
+  {
+   "group": "Abdome",
+   "item": "Epigástrica inferior na altura do umbigo (outro lado)",
+   "measured": "4.5 cm da linha mediana",
+   "norm": "3 a 8 cm",
+   "ok": true,
+   "value": 4.49
+  },
+  {
+   "group": "Relações",
+   "item": "Nervo radial ao sulco do nervo radial",
+   "measured": "7.4 mm",
+   "norm": "corre no sulco (0 a 10 mm)",
+   "ok": true,
+   "value": 7.43
+  },
+  {
+   "group": "Relações",
+   "item": "Nervo ulnar ao epicôndilo medial",
+   "measured": "10.3 mm",
+   "norm": "passa por trás dele (0 a 15 mm)",
+   "ok": true,
+   "value": 10.32
+  },
+  {
+   "group": "Relações",
+   "item": "Nervo supraescapular à incisura da escápula",
+   "measured": "1.2 mm",
+   "norm": "passa sob o ligamento transverso (0 a 12 mm)",
+   "ok": true,
+   "value": 1.19
+  },
+  {
+   "group": "Relações",
+   "item": "Artéria supraescapular à incisura da escápula",
+   "measured": "7.7 mm",
+   "norm": "passa sobre o ligamento (0 a 20 mm)",
+   "ok": true,
+   "value": 7.75
+  },
+  {
+   "group": "Relações",
+   "item": "Artéria toracodorsal ao hilo do grande dorsal",
+   "measured": "2.5 mm",
+   "norm": "entra no hilo (0 a 5 mm)",
+   "ok": true,
+   "value": 2.52
+  },
+  {
+   "group": "Relações",
+   "item": "Nervo toracodorsal ao grande dorsal",
+   "measured": "2.5 mm",
+   "norm": "entra no músculo (0 a 5 mm)",
+   "ok": true,
+   "value": 2.46
+  },
+  {
+   "group": "Relações",
+   "item": "Nervo axilar atrás do colo cirúrgico do úmero, distância ao osso",
+   "measured": "4.4 mm",
+   "norm": "contorna o colo (0 a 12 mm)",
+   "ok": true,
+   "value": 4.44
+  },
+  {
+   "group": "Relações",
+   "item": "Nervo axilar atrás do colo cirúrgico do úmero, altura",
+   "measured": "0.4 mm",
+   "norm": "na altura do colo (-12 a 12 mm)",
+   "ok": true,
+   "value": 0.4
+  },
+  {
+   "group": "Relações",
+   "item": "Nervo axilar abaixo do acrômio, na face lateral",
+   "measured": "5.2 cm",
+   "norm": "4 a 7 cm",
+   "ok": true,
+   "value": 5.25
+  },
+  {
+   "group": "Relações",
+   "item": "Nervo musculocutâneo entra no coracobraquial",
+   "measured": "3.2 cm do coracoide",
+   "norm": "3.1 a 8.2 cm",
+   "ok": true,
+   "value": 3.23
+  },
+  {
+   "group": "Relações",
+   "item": "Feixe vasculonervoso medial ao coracobraquial",
+   "measured": "por fora do músculo",
+   "norm": "nada atravessa o músculo",
+   "ok": true,
+   "value": 0.0
+  },
+  {
+   "group": "Relações",
+   "item": "Hilo do grande dorsal abaixo da artéria axilar",
+   "measured": "10.9 cm",
+   "norm": "6 a 13 cm",
+   "ok": true,
+   "value": 10.88
+  },
+  {
+   "group": "Relações",
+   "item": "Hilo do grande dorsal à borda lateral do músculo",
+   "measured": "3.0 cm",
+   "norm": "1 a 4 cm",
+   "ok": true,
+   "value": 3.05
+  },
+  {
+   "group": "Relações",
+   "item": "Torácica interna à borda do esterno, 2º ao 4º espaço",
+   "measured": "1.3 cm",
+   "norm": "0.8 a 2.2 cm",
+   "ok": true,
+   "value": 1.27
+  },
+  {
+   "group": "Relações",
+   "item": "Nervo torácico longo atrás da linha axilar média, 4ª à 8ª costela",
+   "measured": "0.7 cm",
+   "norm": "-0.5 a 3 cm",
+   "ok": true,
+   "value": 0.72
+  },
+  {
+   "group": "Relações",
+   "item": "Artéria torácica lateral à frente do nervo torácico longo",
+   "measured": "2.4 cm",
+   "norm": "0.3 a 8 cm",
+   "ok": true,
+   "value": 2.39
+  },
+  {
+   "group": "Relações",
+   "item": "Veia axilar atrás do tendão do peitoral menor",
+   "measured": "0 secções atrás, 4 à frente",
+   "norm": "atrás",
+   "ok": false,
+   "value": 4.0
+  },
+  {
+   "group": "Relações",
+   "item": "Artéria axilar atrás do tendão do peitoral menor",
+   "measured": "4 secções atrás, 0 à frente",
+   "norm": "atrás",
+   "ok": true,
+   "value": 0.0
+  },
+  {
+   "group": "Relações",
+   "item": "Nervo peitoral lateral à frente do peitoral menor",
+   "measured": "100 %",
+   "norm": "entre os dois peitorais (90 a 100 %)",
+   "ok": true,
+   "value": 100.0
+  },
+  {
+   "group": "Relações",
+   "item": "Nervo peitoral lateral sob o peitoral maior",
+   "measured": "60 %",
+   "norm": "entre os dois peitorais (90 a 100 %)",
+   "ok": false,
+   "value": 60.0
+  },
+  {
+   "group": "Relações",
+   "item": "Ramo peitoral da toracoacromial à frente do peitoral menor",
+   "measured": "100 %",
+   "norm": "entre os dois peitorais (90 a 100 %)",
+   "ok": true,
+   "value": 100.0
+  },
+  {
+   "group": "Relações",
+   "item": "Ramo peitoral da toracoacromial sob o peitoral maior",
+   "measured": "100 %",
+   "norm": "entre os dois peitorais (90 a 100 %)",
+   "ok": true,
+   "value": 100.0
+  },
+  {
+   "group": "Relações",
+   "item": "Veia cefálica ao sulco deltopeitoral",
+   "measured": "11.5 mm",
+   "norm": "corre no sulco (0 a 6 mm)",
+   "ok": false,
+   "value": 11.52
+  },
+  {
+   "group": "Relações",
+   "item": "Nervo intercostobraquial sai lateral à linha hemiclavicular",
+   "measured": "3.4 cm no plano frontal",
+   "norm": "1.7 a 5.2 cm",
+   "ok": true,
+   "value": 3.38
+  },
+  {
+   "group": "Relações",
+   "item": "Nervo intercostobraquial sai na linha axilar média",
+   "measured": "-4.4 cm à frente dela",
+   "norm": "-2 a 3 cm",
+   "ok": false,
+   "value": -4.41
+  },
+  {
+   "group": "Relações",
+   "item": "Nervo intercostobraquial abaixo da veia axilar",
+   "measured": "-5.6 cm",
+   "norm": "cruza a axila abaixo da veia (0.5 a 8 cm)",
+   "ok": false,
+   "value": -5.6
+  },
+  {
+   "group": "Relações",
+   "item": "Nervos intercostais (3º ao 11º) na borda inferior da costela",
+   "measured": "1 % do trajeto",
+   "norm": "no sulco da costela, abaixo da artéria (90 a 100 %)",
+   "ok": false,
+   "value": 1.47
+  },
+  {
+   "group": "Relações",
+   "item": "Nervo toracodorsal sob a face superficial do grande dorsal",
+   "measured": "100 % do trajeto",
+   "norm": "entra pela face profunda (98 a 100 %)",
+   "ok": true,
+   "value": 100.0
+  },
+  {
+   "group": "Relações",
+   "item": "Nervo torácico longo atrás da veia axilar",
+   "measured": "-0.2 cm",
+   "norm": "0.3 a 8 cm",
+   "ok": false,
+   "value": -0.19
+  },
+  {
+   "group": "Linfonodos",
+   "item": "Linfonodos axilares",
+   "measured": "18 ",
+   "norm": "cinco grupos (20 a 30 )",
+   "ok": false,
+   "value": 18.0
+  },
+  {
+   "group": "Linfonodos",
+   "item": "Grupo anterior: nível de Berg",
+   "measured": "0 de 6 no nível I",
+   "norm": "nível I",
+   "ok": false,
+   "value": 0.0
+  },
+  {
+   "group": "Linfonodos",
+   "item": "Grupo anterior: o mais distante, até vasos torácicos laterais",
+   "measured": "17 mm",
+   "norm": "acompanha o vaso (0 a 18 mm)",
+   "ok": true,
+   "value": 17.12
+  },
+  {
+   "group": "Linfonodos",
+   "item": "Grupo posterior: nível de Berg",
+   "measured": "6 de 6 no nível I",
+   "norm": "nível I",
+   "ok": true,
+   "value": 6.0
+  },
+  {
+   "group": "Linfonodos",
+   "item": "Grupo posterior: o mais distante, até vasos subescapulares e toracodorsais",
+   "measured": "34 mm",
+   "norm": "acompanha o vaso (0 a 18 mm)",
+   "ok": false,
+   "value": 33.74
+  },
+  {
+   "group": "Linfonodos",
+   "item": "Grupo lateral: nível de Berg",
+   "measured": "2 de 2 no nível I",
+   "norm": "nível I",
+   "ok": true,
+   "value": 2.0
+  },
+  {
+   "group": "Linfonodos",
+   "item": "Grupo lateral: o mais distante, até veia axilar",
+   "measured": "30 mm",
+   "norm": "acompanha o vaso (0 a 18 mm)",
+   "ok": false,
+   "value": 30.41
+  },
+  {
+   "group": "Linfonodos",
+   "item": "Grupo central: nível de Berg",
+   "measured": "0 de 2 no nível II",
+   "norm": "nível II",
+   "ok": false,
+   "value": 0.0
+  },
+  {
+   "group": "Linfonodos",
+   "item": "Grupo central: o mais distante, até veia axilar",
+   "measured": "37 mm",
+   "norm": "na gordura atrás do peitoral menor (0 a 35 mm)",
+   "ok": false,
+   "value": 37.37
+  },
+  {
+   "group": "Linfonodos",
+   "item": "Grupo apical: nível de Berg",
+   "measured": "0 de 2 no nível III",
+   "norm": "nível III",
+   "ok": false,
+   "value": 0.0
+  },
+  {
+   "group": "Linfonodos",
+   "item": "Grupo apical: o mais distante, até veia axilar",
+   "measured": "36 mm",
+   "norm": "acompanha o vaso (0 a 18 mm)",
+   "ok": false,
+   "value": 35.97
+  },
+  {
+   "group": "Linfonodos",
+   "item": "Grupo lateral atrás da veia axilar",
+   "measured": "32 mm atrás",
+   "norm": "posteromedial à veia",
+   "ok": true,
+   "value": 32.22
+  },
+  {
+   "group": "Fixações",
+   "item": "Músculos sobre as áreas de origem e inserção",
+   "measured": "53 de 53 a até 10 mm; mediana 1.1 mm, pior 9.9 mm",
+   "norm": "todas a até 10 mm",
+   "ok": true,
+   "value": 9.88
+  },
+  {
+   "group": "Partes moles",
+   "item": "Epicôndilo medial (Úmero)",
+   "measured": "10 mm",
+   "norm": "3 a 25 mm",
+   "ok": true,
+   "value": 10.25
+  },
+  {
+   "group": "Partes moles",
+   "item": "Epicôndilo lateral (Úmero)",
+   "measured": "5 mm",
+   "norm": "3 a 25 mm",
+   "ok": true,
+   "value": 5.27
+  },
+  {
+   "group": "Partes moles",
+   "item": "Tubérculo maior (Úmero)",
+   "measured": "23 mm",
+   "norm": "3 a 30 mm",
+   "ok": true,
+   "value": 22.63
+  },
+  {
+   "group": "Partes moles",
+   "item": "Espinha da escápula (Escápula)",
+   "measured": "17 mm",
+   "norm": "3 a 25 mm",
+   "ok": true,
+   "value": 16.53
+  },
+  {
+   "group": "Partes moles",
+   "item": "Margem medial (Escápula)",
+   "measured": "27 mm",
+   "norm": "3 a 40 mm",
+   "ok": true,
+   "value": 26.69
+  },
+  {
+   "group": "Partes moles",
+   "item": "Ângulo inferior (Escápula)",
+   "measured": "26 mm",
+   "norm": "3 a 40 mm",
+   "ok": true,
+   "value": 26.05
+  },
+  {
+   "group": "Partes moles",
+   "item": "Processo coracoide (Escápula)",
+   "measured": "26 mm",
+   "norm": "3 a 40 mm",
+   "ok": true,
+   "value": 26.46
+  },
+  {
+   "group": "Partes moles",
+   "item": "Ângulo do acrômio (Escápula)",
+   "measured": "13 mm",
+   "norm": "3 a 25 mm",
+   "ok": true,
+   "value": 12.76
+  },
+  {
+   "group": "Partes moles",
+   "item": "Acrômio (Escápula)",
+   "measured": "12 mm",
+   "norm": "3 a 25 mm",
+   "ok": true,
+   "value": 11.85
+  },
+  {
+   "group": "Partes moles",
+   "item": "Extremidade acromial (Clavícula)",
+   "measured": "11 mm",
+   "norm": "3 a 25 mm",
+   "ok": true,
+   "value": 11.17
+  },
+  {
+   "group": "Partes moles",
+   "item": "Corpo da clavícula (Clavícula)",
+   "measured": "18 mm",
+   "norm": "3 a 25 mm",
+   "ok": true,
+   "value": 18.44
+  },
+  {
+   "group": "Partes moles",
+   "item": "Extremidade esternal (Clavícula)",
+   "measured": "12 mm",
+   "norm": "3 a 25 mm",
+   "ok": true,
+   "value": 11.54
+  },
+  {
+   "group": "Partes moles",
+   "item": "Ângulo esternal (de Louis) (Corpo do esterno)",
+   "measured": "10 mm",
+   "norm": "3 a 25 mm",
+   "ok": true,
+   "value": 9.56
+  },
+  {
+   "group": "Partes moles",
+   "item": "Espinha ilíaca anterossuperior (Osso do quadril)",
+   "measured": "26 mm",
+   "norm": "3 a 40 mm",
+   "ok": true,
+   "value": 25.78
+  },
+  {
+   "group": "Partes moles",
+   "item": "Tubérculo ilíaco (Osso do quadril)",
+   "measured": "23 mm",
+   "norm": "3 a 40 mm",
+   "ok": true,
+   "value": 23.36
+  },
+  {
+   "group": "Partes moles",
+   "item": "Espinha ilíaca posterossuperior (Osso do quadril)",
+   "measured": "21 mm",
+   "norm": "3 a 40 mm",
+   "ok": true,
+   "value": 21.13
+  },
+  {
+   "group": "Partes moles",
+   "item": "Crista ilíaca (Osso do quadril)",
+   "measured": "22 mm",
+   "norm": "3 a 40 mm",
+   "ok": true,
+   "value": 22.46
+  },
+  {
+   "group": "Partes moles",
+   "item": "Incisura jugular (Manúbrio)",
+   "measured": "19 mm",
+   "norm": "3 a 25 mm",
+   "ok": true,
+   "value": 18.89
+  },
+  {
+   "group": "Partes moles",
+   "item": "Ápice do processo xifoide",
+   "measured": "36 mm",
+   "norm": "3 a 40 mm",
+   "ok": true,
+   "value": 36.35
+  },
+  {
+   "group": "Partes moles",
+   "item": "Processo espinhoso de T1 (Vértebra)",
+   "measured": "14 mm",
+   "norm": "3 a 25 mm",
+   "ok": true,
+   "value": 13.69
+  },
+  {
+   "group": "Partes moles",
+   "item": "Processo espinhoso de T3 (Vértebra)",
+   "measured": "12 mm",
+   "norm": "3 a 25 mm",
+   "ok": true,
+   "value": 11.56
+  },
+  {
+   "group": "Partes moles",
+   "item": "Processo espinhoso de T7 (Vértebra)",
+   "measured": "14 mm",
+   "norm": "3 a 25 mm",
+   "ok": true,
+   "value": 13.81
+  },
+  {
+   "group": "Partes moles",
+   "item": "Processo espinhoso de T12 (Vértebra)",
+   "measured": "15 mm",
+   "norm": "3 a 25 mm",
+   "ok": true,
+   "value": 15.4
+  },
+  {
+   "group": "Partes moles",
+   "item": "6ª costela",
+   "measured": "26 mm",
+   "norm": "3 a 40 mm",
+   "ok": true,
+   "value": 26.48
+  },
+  {
+   "group": "Partes moles",
+   "item": "7ª costela",
+   "measured": "19 mm",
+   "norm": "3 a 40 mm",
+   "ok": true,
+   "value": 19.33
+  },
+  {
+   "group": "Partes moles",
+   "item": "8ª costela",
+   "measured": "23 mm",
+   "norm": "3 a 40 mm",
+   "ok": true,
+   "value": 23.4
+  },
+  {
+   "group": "Partes moles",
+   "item": "9ª costela",
+   "measured": "23 mm",
+   "norm": "3 a 40 mm",
+   "ok": true,
+   "value": 22.86
+  },
+  {
+   "group": "Partes moles",
+   "item": "10ª costela",
+   "measured": "23 mm",
+   "norm": "3 a 40 mm",
+   "ok": true,
+   "value": 22.88
+  },
+  {
+   "group": "Partes moles",
+   "item": "37 marcos pareados: espessura medida menos a pretendida (rms)",
+   "measured": "2.7 mm",
+   "norm": "0 a 3 mm",
+   "ok": true,
+   "value": 2.71
+  },
+  {
+   "group": "Pele",
+   "item": "Tronco, braços, axila e tampas: superfície fechada",
+   "measured": "0 arestas abertas",
+   "norm": "nenhuma, fora a borda de 3 mm além das tampas",
+   "ok": true,
+   "value": 0.0
+  },
+  {
+   "group": "Pele",
+   "item": "Tronco e tampas, com os braços ocultos: superfície fechada",
+   "measured": "0 arestas abertas",
+   "norm": "nenhuma, fora a borda de 3 mm além das tampas",
+   "ok": true,
+   "value": 0.0
+  },
+  {
+   "group": "Pele",
+   "item": "Estruturas que atravessam a pele fora do mamilo",
+   "measured": "0",
+   "norm": "nenhuma",
+   "ok": true,
+   "value": 0.0
+  },
+  {
+   "group": "Pele",
+   "item": "Mamilos além da pele",
+   "measured": "4.7 mm",
+   "norm": "0 a 8 mm",
+   "ok": true,
+   "value": 4.7
+  },
+  {
+   "group": "Corpo",
+   "item": "Ossos, cartilagens e músculos dos dois lados",
+   "measured": "162 de 162 com par ou na linha mediana",
+   "norm": "todos",
+   "ok": true,
+   "value": 0.0
+  }
+ ],
+ "courses": {
+  "tubes": 102,
+  "courseMm": 32302,
+  "insideMm": 2110.9
+ }
+}

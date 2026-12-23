@@ -12,6 +12,8 @@ export type AppNav = {
   openFree: (structure?: string | null) => void;
   /** the viewer of a pack with its self-assessment open */
   practice: (packId: string) => void;
+  /** a view (null: the whole model) with the tool of the specialist review open */
+  review: (packId: string | null, index?: number, state?: { breast: string | null; pose: string | null }) => void;
   continueLast: (present?: boolean) => void;
   openNote: (note: Note) => void;
   presenting: boolean;

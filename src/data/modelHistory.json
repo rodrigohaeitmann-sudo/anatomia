@@ -1,0 +1,347 @@
+{
+ "versions": [
+  {
+   "id": "2026-12-23",
+   "title": "Vasos, nervos, linfonodos e mama",
+   "changes": [
+    "Vasos e nervos da axila, do braço e das costelas fora dos músculos e ossos que não atravessam. A veia axilar passa atrás do tendão do peitoral menor, o nervo radial contorna a borda inferior do grande dorsal e os nervos intercostais correm sob a borda inferior das costelas, abaixo da artéria.",
+    "Plano entre os dois peitorais, com o nervo peitoral lateral e o ramo peitoral da toracoacromial dentro dele. A fáscia peitoral fica sobre o músculo.",
+    "Linfonodos axilares ao longo dos vasos, cada grupo no seu nível de Berg.",
+    "Aréola circular pintada na pele, mamilo em malha própria e pele com relevo em tamanho real.",
+    "Poses do braço com a cintura escapular inteira em movimento: a escápula desliza sobre as costelas e a pele do tronco acompanha.",
+    "Fragmentos soltos das malhas de origem retirados."
+   ],
+   "checks": {
+    "meshes": 413,
+    "triangles": 2176642,
+    "landmarksOk": 100,
+    "landmarks": 100,
+    "coursesM": 32.0,
+    "coursesInsidePct": 0.15
+   },
+   "changed": [
+    {
+     "group": "Relações",
+     "item": "Veia axilar atrás do tendão do peitoral menor",
+     "norm": "atrás",
+     "before": "0 secções atrás, 4 à frente",
+     "after": "4 secções atrás, 0 à frente",
+     "okBefore": false,
+     "ok": true
+    },
+    {
+     "group": "Relações",
+     "item": "Nervo peitoral lateral sob o peitoral maior",
+     "norm": "entre os dois peitorais (90 a 100 %)",
+     "before": "60 %",
+     "after": "100 %",
+     "okBefore": false,
+     "ok": true
+    },
+    {
+     "group": "Relações",
+     "item": "Veia cefálica ao sulco deltopeitoral",
+     "norm": "corre no sulco (0 a 6 mm)",
+     "before": "11.5 mm",
+     "after": "4.2 mm",
+     "okBefore": false,
+     "ok": true
+    },
+    {
+     "group": "Relações",
+     "item": "Nervo intercostobraquial sai na linha axilar média",
+     "norm": "-2 a 3 cm",
+     "before": "-4.4 cm à frente dela",
+     "after": "0.0 cm à frente dela",
+     "okBefore": false,
+     "ok": true
+    },
+    {
+     "group": "Relações",
+     "item": "Nervo intercostobraquial abaixo da veia axilar",
+     "norm": "cruza a axila abaixo da veia (0.5 a 8 cm)",
+     "before": "-5.6 cm",
+     "after": "2.0 cm",
+     "okBefore": false,
+     "ok": true
+    },
+    {
+     "group": "Relações",
+     "item": "Nervos intercostais (3º ao 11º) na borda inferior da costela",
+     "norm": "no sulco da costela, abaixo da artéria (90 a 100 %)",
+     "before": "1 % do trajeto",
+     "after": "93 % do trajeto",
+     "okBefore": false,
+     "ok": true
+    },
+    {
+     "group": "Relações",
+     "item": "Nervo torácico longo atrás da veia axilar",
+     "norm": "0.3 a 8 cm",
+     "before": "-0.2 cm",
+     "after": "0.9 cm",
+     "okBefore": false,
+     "ok": true
+    },
+    {
+     "group": "Linfonodos",
+     "item": "Linfonodos axilares",
+     "norm": "cinco grupos (20 a 30 )",
+     "before": "18 ",
+     "after": "25 ",
+     "okBefore": false,
+     "ok": true
+    },
+    {
+     "group": "Linfonodos",
+     "item": "Grupo anterior: nível de Berg",
+     "norm": "nível I",
+     "before": "0 de 6 no nível I",
+     "after": "5 de 5 no nível I",
+     "okBefore": false,
+     "ok": true
+    },
+    {
+     "group": "Linfonodos",
+     "item": "Grupo posterior: o mais distante, até vasos subescapulares e toracodorsais",
+     "norm": "acompanha o vaso (0 a 18 mm)",
+     "before": "34 mm",
+     "after": "10 mm",
+     "okBefore": false,
+     "ok": true
+    },
+    {
+     "group": "Linfonodos",
+     "item": "Grupo lateral: o mais distante, até veia axilar",
+     "norm": "acompanha o vaso (0 a 18 mm)",
+     "before": "30 mm",
+     "after": "9 mm",
+     "okBefore": false,
+     "ok": true
+    },
+    {
+     "group": "Linfonodos",
+     "item": "Grupo central: nível de Berg",
+     "norm": "nível II",
+     "before": "0 de 2 no nível II",
+     "after": "4 de 4 no nível II",
+     "okBefore": false,
+     "ok": true
+    },
+    {
+     "group": "Linfonodos",
+     "item": "Grupo central: o mais distante, até veia axilar",
+     "norm": "na gordura atrás do peitoral menor (0 a 35 mm)",
+     "before": "37 mm",
+     "after": "31 mm",
+     "okBefore": false,
+     "ok": true
+    },
+    {
+     "group": "Linfonodos",
+     "item": "Grupo apical: nível de Berg",
+     "norm": "nível III",
+     "before": "0 de 2 no nível III",
+     "after": "5 de 5 no nível III",
+     "okBefore": false,
+     "ok": true
+    },
+    {
+     "group": "Linfonodos",
+     "item": "Grupo apical: o mais distante, até veia axilar",
+     "norm": "acompanha o vaso (0 a 18 mm)",
+     "before": "36 mm",
+     "after": "8 mm",
+     "okBefore": false,
+     "ok": true
+    },
+    {
+     "group": "Relações",
+     "item": "Nervo radial ao sulco do nervo radial",
+     "norm": "corre no sulco (0 a 10 mm)",
+     "before": "7.4 mm",
+     "after": "7.8 mm",
+     "okBefore": true,
+     "ok": true
+    },
+    {
+     "group": "Relações",
+     "item": "Nervo supraescapular à incisura da escápula",
+     "norm": "passa sob o ligamento transverso (0 a 12 mm)",
+     "before": "1.2 mm",
+     "after": "1.6 mm",
+     "okBefore": true,
+     "ok": true
+    },
+    {
+     "group": "Relações",
+     "item": "Artéria supraescapular à incisura da escápula",
+     "norm": "passa sobre o ligamento (0 a 20 mm)",
+     "before": "7.7 mm",
+     "after": "6.6 mm",
+     "okBefore": true,
+     "ok": true
+    },
+    {
+     "group": "Relações",
+     "item": "Artéria toracodorsal ao hilo do grande dorsal",
+     "norm": "entra no hilo (0 a 5 mm)",
+     "before": "2.5 mm",
+     "after": "1.7 mm",
+     "okBefore": true,
+     "ok": true
+    },
+    {
+     "group": "Relações",
+     "item": "Nervo toracodorsal ao grande dorsal",
+     "norm": "entra no músculo (0 a 5 mm)",
+     "before": "2.5 mm",
+     "after": "0.4 mm",
+     "okBefore": true,
+     "ok": true
+    },
+    {
+     "group": "Relações",
+     "item": "Nervo axilar atrás do colo cirúrgico do úmero, distância ao osso",
+     "norm": "contorna o colo (0 a 12 mm)",
+     "before": "4.4 mm",
+     "after": "5.6 mm",
+     "okBefore": true,
+     "ok": true
+    },
+    {
+     "group": "Relações",
+     "item": "Nervo axilar atrás do colo cirúrgico do úmero, altura",
+     "norm": "na altura do colo (-12 a 12 mm)",
+     "before": "0.4 mm",
+     "after": "1.2 mm",
+     "okBefore": true,
+     "ok": true
+    },
+    {
+     "group": "Relações",
+     "item": "Nervo axilar abaixo do acrômio, na face lateral",
+     "norm": "4 a 7 cm",
+     "before": "5.2 cm",
+     "after": "4.9 cm",
+     "okBefore": true,
+     "ok": true
+    },
+    {
+     "group": "Relações",
+     "item": "Nervo musculocutâneo entra no coracobraquial",
+     "norm": "3.1 a 8.2 cm",
+     "before": "3.2 cm do coracoide",
+     "after": "4.1 cm do coracoide",
+     "okBefore": true,
+     "ok": true
+    },
+    {
+     "group": "Relações",
+     "item": "Hilo do grande dorsal abaixo da artéria axilar",
+     "norm": "6 a 13 cm",
+     "before": "10.9 cm",
+     "after": "11.0 cm",
+     "okBefore": true,
+     "ok": true
+    },
+    {
+     "group": "Relações",
+     "item": "Torácica interna à borda do esterno, 2º ao 4º espaço",
+     "norm": "0.8 a 2.2 cm",
+     "before": "1.3 cm",
+     "after": "1.2 cm",
+     "okBefore": true,
+     "ok": true
+    },
+    {
+     "group": "Relações",
+     "item": "Nervo intercostobraquial sai lateral à linha hemiclavicular",
+     "norm": "1.7 a 5.2 cm",
+     "before": "3.4 cm no plano frontal",
+     "after": "2.8 cm no plano frontal",
+     "okBefore": true,
+     "ok": true
+    },
+    {
+     "group": "Linfonodos",
+     "item": "Grupo anterior: o mais distante, até vasos torácicos laterais",
+     "norm": "acompanha o vaso (0 a 18 mm)",
+     "before": "17 mm",
+     "after": "7 mm",
+     "okBefore": true,
+     "ok": true
+    },
+    {
+     "group": "Linfonodos",
+     "item": "Grupo lateral: nível de Berg",
+     "norm": "nível I",
+     "before": "2 de 2 no nível I",
+     "after": "5 de 5 no nível I",
+     "okBefore": true,
+     "ok": true
+    },
+    {
+     "group": "Linfonodos",
+     "item": "Grupo lateral atrás da veia axilar",
+     "norm": "posteromedial à veia",
+     "before": "32 mm atrás",
+     "after": "6 mm atrás",
+     "okBefore": true,
+     "ok": true
+    },
+    {
+     "group": "Pele",
+     "item": "Mamilos além da pele",
+     "norm": "0 a 8 mm",
+     "before": "4.7 mm",
+     "after": "7.2 mm",
+     "okBefore": true,
+     "ok": true
+    }
+   ]
+  },
+  {
+   "id": "2026-12-22",
+   "title": "Corpo e pele refeitos",
+   "revision": "8c4193d",
+   "changes": [
+    "Pele dos dois braços, da base do pescoço e da raiz das coxas: o tronco deixou de ter aberturas.",
+    "Esqueleto, músculos, vasos e nervos deformados juntos para o corpo da doadora da pele, com a linha mediana corrigida.",
+    "Os dois lados completos.",
+    "Bolsa da mama ptótica arredondada."
+   ],
+   "checks": {
+    "meshes": 415,
+    "triangles": 2276406,
+    "landmarksOk": 83,
+    "landmarks": 98,
+    "coursesM": 32.3,
+    "coursesInsidePct": 6.53
+   },
+   "changed": []
+  },
+  {
+   "id": "2026-11-18",
+   "title": "Pele lisa e hábito das mamas grandes",
+   "revision": "fc33707",
+   "changes": [
+    "Pele sem aspecto quadriculado.",
+    "Hábito obeso nas mamas G3 e G4.",
+    "Vasos e nervos que acompanham o braço nas poses."
+   ],
+   "checks": null,
+   "changed": []
+  },
+  {
+   "id": "2026-09-24",
+   "title": "Modelo híbrido",
+   "revision": "52ae31f",
+   "changes": [
+    "Primeira versão com a pele e as mamas do Visible Human Female (HRA) sobre o esqueleto, os músculos, os vasos e os nervos do BodyParts3D."
+   ],
+   "checks": null,
+   "changed": []
+  }
+ ]
+}

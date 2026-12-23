@@ -8,10 +8,10 @@ import { fromFirstVersion, recorded, type QuizKind, type QuizResult, type QuizSt
  * Small persistent stores (localStorage) shared by every screen: progress ("continue where I left off"),
  * personal notes pinned to views, and settings. Everything stays on this device.
  */
-type Store<T> = { get: () => T; set: (next: T | ((current: T) => T)) => void; subscribe: (listener: () => void) => () => void; initial: T };
+export type Store<T> = { get: () => T; set: (next: T | ((current: T) => T)) => void; subscribe: (listener: () => void) => () => void; initial: T };
 
 /** `before`: what an earlier version kept, when there is nothing under the key yet */
-function createStore<T extends object>(key: string, initial: T, before?: () => T): Store<T> {
+export function createStore<T extends object>(key: string, initial: T, before?: () => T): Store<T> {
   let state = initial;
   let loaded = false;
   const listeners = new Set<() => void>();
@@ -49,7 +49,7 @@ function createStore<T extends object>(key: string, initial: T, before?: () => T
   };
 }
 
-function useStore<T extends object>(store: Store<T>) {
+export function useStore<T extends object>(store: Store<T>) {
   return useSyncExternalStore(store.subscribe, store.get, () => store.initial);
 }
 

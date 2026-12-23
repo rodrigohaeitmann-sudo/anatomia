@@ -61,6 +61,7 @@ from concurrent.futures import ProcessPoolExecutor
 from functools import lru_cache
 from multiprocessing import get_context
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import trimesh
@@ -71,7 +72,9 @@ from scipy.sparse.linalg import splu
 from scipy.spatial import ConvexHull, cKDTree
 
 sys.path.insert(0, str(Path(__file__).parent))
+from body_courses import Courses  # noqa: E402
 from build_anatomy_layers import cotan_laplacian  # noqa: E402
+from frame import from_view, to_view  # noqa: E402
 from pose_skin import PoseSkin  # noqa: E402
 from pose_tubes import TubeNetwork  # noqa: E402
 from surface import Surface  # noqa: E402
@@ -1065,6 +1068,10 @@ def compute_weights() -> dict[str, np.ndarray]:
         name = BY_SOURCE[source]["name"]
         cpts.append(raw_mesh("desktop", name)[0])
         cw.append(weights[name])
+    for rec in MANIFEST["meshes"]:  # the scalenes and the sternocleidomastoid stay, and with them what comes out between them
+        if rec["structure"] == "neck-muscles" and rec["sourceName"].startswith("Left"):
+            cpts.append(raw_mesh("desktop", rec["name"])[0])
+            cw.append(np.tile(np.eye(4)[T], (len(cpts[-1]), 1)))
     ctree = cKDTree(np.vstack(cpts))
     cwa = np.vstack(cw)
     weights.update(follower_weights(follower_names(), ctree, cwa))
@@ -1836,6 +1843,28 @@ def sink_under_sheets(settle: Settle, under: dict[str, np.ndarray], corrected: d
         under[name][slip.rows] = new
 
 
+class SidesKept:
+    """The vessels and nerves stay on the side of every muscle and bone on which they run at rest (body_courses.py)."""
+
+    def __init__(self, variant: str, network: TubeNetwork):
+        parts = [SimpleNamespace(pos=from_view(p.pos * MM), fine=from_view(p.fine * MM), edges=p.edges, radius=p.radius, section=p.section) for p in network.parts.values()]
+        records = [BY_NAME[n] for n in network.names]
+        for rec in MANIFEST["meshes"]:
+            if rec["tissue"] in ("muscle", "bone", "cartilage") and not rec["name"].startswith("mirror") and not rec["sourceName"].startswith("Right "):
+                pos, idx = raw_mesh(variant, rec["name"])
+                records.append({**rec, "verts": from_view(pos), "faces": idx.reshape(-1, 3)})
+        skin = raw_mesh(variant, SKIN_TRUNK)
+        self.courses = Courses(records, Surface(from_view(skin[0]), skin[1].reshape(-1, 3)[:, ::-1]), parts, laid=True)
+        self.courses.threads = 1  # every pose has its own process
+        self.moved = None
+
+    def __call__(self, course: np.ndarray, posed: dict[str, np.ndarray]) -> np.ndarray:
+        """`course` in mm and the vertices of the muscles and bones, in the frame of the app."""
+        at = from_view(course * MM)
+        self.moved, _ = self.courses.clear(at, {name: from_view(v) for name, v in posed.items()}, self.moved)
+        return to_view(at + self.moved) / MM
+
+
 def pose_meshes(pose: dict, frames: list, weights: dict[str, np.ndarray]) -> tuple[dict[str, np.ndarray], dict[str, float], str]:
     """Displacement (mm) of every vertex of the meshes that move, [keyframes, vertices, 3], the stretch of the muscles in
     the pose and a line for the log."""
@@ -1861,6 +1890,7 @@ def pose_meshes(pose: dict, frames: list, weights: dict[str, np.ndarray]) -> tup
     first_follower = next(n for n in order if BY_NAME[n]["tissue"] in FOLLOWER_TISSUES)
     tubes = [n for n in order if BY_NAME[n]["tissue"] in TUBE_TISSUES]
     network = TubeNetwork({n: (raw_mesh(variant, n)[0] / MM, raw_mesh(variant, n)[1]) for n in tubes}, {n: BY_NAME[n]["tissue"] for n in tubes})
+    sides = SidesKept(variant, network)
     for k, mats in enumerate(frames):
         qr, qd = dual_quaternions(mats)
         sheets = pose_sheets(weights, qr, qd)
@@ -1911,8 +1941,9 @@ def pose_meshes(pose: dict, frames: list, weights: dict[str, np.ndarray]) -> tup
             under[name] = posed
             if source in MUSCLES:
                 corrected[name] = posed - skinned
-        # vessels and nerves glide along their course instead of stretching where it bends, and stay out of the bones
-        for name, posed in network.relax({n: under[n] / MM for n in tubes})[0].items():
+        # vessels and nerves glide along their course instead of stretching where it bends, and stay out of the muscles and bones
+        solid = {n: v for n, v in under.items() if BY_NAME[n]["tissue"] in ("muscle", "bone", "cartilage")}
+        for name, posed in network.relax({n: under[n] / MM for n in tubes}, lambda course: sides(course, solid))[0].items():
             under[name] = spread(name, *raw_mesh(variant, name), weights[name], posed * MM, moving[name], mats)[0]
         # the skin goes with them and is lifted over them; what it cannot give way to goes back under it, first the muscles
         # and then, carried by their corrections, the vessels, nerves and fasciae

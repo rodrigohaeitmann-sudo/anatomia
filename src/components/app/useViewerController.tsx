@@ -20,7 +20,7 @@ import { hybridTorsoModel, modelStructures, structureGroups, type Landmark } fro
 import type { Palpation } from "@/lib/palpation";
 import { FOUND_MM, landmarksOn, nextKind, nextQuestion, palpableLandmarks, type QuizKind, type QuizResult } from "@/lib/quiz";
 import { isRight, questionIds, questionOf, type Question } from "@/lib/quizQuestions";
-import { useReview } from "@/lib/review";
+import { addFinding, deleteFinding, reviewLandmark, updateFinding, useReview, type Finding, type FindingAspect } from "@/lib/review";
 import { axisComponent } from "@/lib/sectioning";
 import { addNote, FREE_PACK, FREE_VIEW, readQuiz, recordAnswer, recordState, recordVisit, updateNote, useNotes, useSettings, type Note } from "@/lib/store";
 import { ARM_SKIN, showsArms, TRUNK_SKIN } from "@/lib/skinParts";
@@ -31,7 +31,7 @@ import { defaultCut, defaultDissection, defaultStudy, hiddenByLayer, skeleton, t
 
 export type StudyMode = "guided" | "free";
 /** tools of the dock / toolbar, plus the panels reached from the "more" menu */
-export type ToolId = "layers" | "cut" | "shape" | "arm" | "note" | "study" | "quiz" | "dissection" | "structures" | "compare";
+export type ToolId = "layers" | "cut" | "shape" | "arm" | "note" | "study" | "quiz" | "dissection" | "structures" | "compare" | "review";
 
 /** ms at every view while the whole operation plays: the time to read its labels */
 const STAGE_REST_MS = 3200;
@@ -114,6 +114,8 @@ function dissectionFor(view: PackView): DissectionState {
 }
 
 export type NoteDraft = { id: string | null; text: string; point: Landmark | null; structure: string | null; awaitingPoint: boolean };
+/** a finding of the review being written; it needs no point */
+export type FindingDraft = NoteDraft & { about: FindingAspect };
 /** the user's choices in the steps of an operation (structures shown or hidden, the skin) */
 type StepPrefs = { technique: string; overrides: Record<string, boolean>; skin: SkinMode };
 /** what the user has changed in a view, to find it again as it was */
@@ -190,6 +192,7 @@ export function useViewerController({ compact, active }: { compact: boolean; act
   const [userTranslucent, setUserTranslucent] = useState<string[]>([]);
   const [lastPick, setLastPick] = useState<Landmark | null>(null);
   const [draft, setDraft] = useState<NoteDraft | null>(null);
+  const [finding, setFinding] = useState<FindingDraft | null>(null);
   const restore = useRef<Restore | null>(null);
   const pendingSelect = useRef<string | null>(null);
   const pendingPin = useRef<string | null>(null);
@@ -236,6 +239,7 @@ export function useViewerController({ compact, active }: { compact: boolean; act
   const entries = useMemo(() => viewAnnotations(view, space), [view, space]);
   const noteScope = free ? { packId: FREE_PACK, viewId: FREE_VIEW } : { packId: pack.id, viewId: view.id };
   const viewNotes = useMemo(() => notes.filter((note) => note.packId === noteScope.packId && note.viewId === noteScope.viewId), [notes, noteScope.packId, noteScope.viewId]);
+  const viewFindings = useMemo(() => review.findings.filter((item) => item.packId === noteScope.packId && item.viewId === noteScope.viewId), [review.findings, noteScope.packId, noteScope.viewId]);
 
   /** what the search or an address asks for in the free mode: a structure, or a landmark on the bare skeleton (the id of a
    * landmark opens its card), selected and framed */
@@ -281,6 +285,7 @@ export function useViewerController({ compact, active }: { compact: boolean; act
     setFinger(null);
     setRulerEnds([]);
     setDraft(null);
+    setFinding(null);
     if (!drawingOpens.current) setDrawing(null);
     drawingOpens.current = false;
     beforeDrawing.current = null;
@@ -711,7 +716,7 @@ export function useViewerController({ compact, active }: { compact: boolean; act
       }
       // measured where the bones were drawn: in an arm position the point goes back to the rest one
       const at = info.restPoint ?? info.point;
-      const point = review.store[target.id]?.point ?? target.point;
+      const point = review.landmarks[target.id]?.point ?? target.point;
       const errorMm = Math.hypot(at[0] - point[0], at[1] - point[1], at[2] - point[2]) / mm;
       answerQuiz({ guess: info.point }, () => ({ ok: errorMm <= FOUND_MM.landmark, errorMm }));
       return;
@@ -720,6 +725,10 @@ export function useViewerController({ compact, active }: { compact: boolean; act
     if (drawing) return;
     if (draft?.awaitingPoint) {
       if (info) setDraft({ ...draft, point: info.point, structure: structure ?? draft.structure, awaitingPoint: false });
+      return;
+    }
+    if (finding?.awaitingPoint) {
+      if (info) setFinding({ ...finding, point: info.point, structure: structure ?? finding.structure, awaitingPoint: false });
       return;
     }
     if (study.palpate) {
@@ -731,7 +740,7 @@ export function useViewerController({ compact, active }: { compact: boolean; act
       return;
     }
     if (adjusting) {
-      if (info) review.update(adjusting, { status: "ajustado", point: info.restPoint ?? info.point });
+      if (info) reviewLandmark(adjusting, { status: "ajustado", point: info.restPoint ?? info.point });
       setAdjusting(null);
       return;
     }
@@ -761,13 +770,13 @@ export function useViewerController({ compact, active }: { compact: boolean; act
   const pickLandmark = (id: string, info?: PickInfo) => {
     if (quiz) return;
     if (adjusting) {
-      if (info) review.update(adjusting, { status: "ajustado", point: info.restPoint ?? info.point });
+      if (info) reviewLandmark(adjusting, { status: "ajustado", point: info.restPoint ?? info.point });
       setAdjusting(null);
       return;
     }
     const landmark = landmarkById.get(id);
     if (study.ruler && landmark) {
-      measureTo({ point: review.store[id]?.point ?? landmark.point, landmark: id });
+      measureTo({ point: review.landmarks[id]?.point ?? landmark.point, landmark: id });
       return;
     }
     setSelectedLandmark(id);
@@ -777,7 +786,7 @@ export function useViewerController({ compact, active }: { compact: boolean; act
   };
   const focusLandmark = (id: string) => {
     const landmark = landmarkById.get(id);
-    if (landmark) setFocus({ structure: landmark.structure, nonce: Date.now(), point: review.store[id]?.point ?? landmark.point, from: seenFrom(id) });
+    if (landmark) setFocus({ structure: landmark.structure, nonce: Date.now(), point: review.landmarks[id]?.point ?? landmark.point, from: seenFrom(id) });
   };
   /** the card of a landmark, chosen by name: its bone is shown and framed */
   const openLandmark = (id: string) => {
@@ -808,17 +817,6 @@ export function useViewerController({ compact, active }: { compact: boolean; act
     setVisibility(skeletonOnly());
     setStudy((current) => ({ ...current, landmarks: true }));
     setDissection((current) => ({ ...current, layer: 0 }));
-  };
-  const exportReview = () => {
-    const blob = new Blob([review.exportJson()], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `revisao-anatomia-${new Date().toISOString().slice(0, 10)}.json`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 2000);
   };
   const handlePoseSettled = useCallback((settled: string | null) => {
     setPoseSettled(settled);
@@ -959,15 +957,41 @@ export function useViewerController({ compact, active }: { compact: boolean; act
   const notePins: NotePin[] = useMemo(() => {
     const pins = viewNotes.filter((note) => note.point && note.id !== draft?.id).map((note) => ({ key: `note:${note.id}`, point: note.point!, text: note.text }));
     if (draft?.point) pins.push({ key: "note:draft", point: draft.point, text: draft.text.trim() || "Nova anotação" });
+    // the findings of the review, while it is open
+    if (tool === "review") {
+      for (const item of viewFindings) if (item.point && item.id !== finding?.id) pins.push({ key: `finding:${item.id}`, point: item.point, text: item.text });
+      if (finding?.point) pins.push({ key: "note:draft", point: finding.point, text: finding.text.trim() || "Novo achado" });
+    }
     return pins;
-  }, [viewNotes, draft]);
+  }, [viewNotes, draft, tool, viewFindings, finding]);
+
+  // ---- specialist review ---------------------------------------------------------------------------------
+  const startFinding = (item?: Finding) =>
+    setFinding(
+      item
+        ? { id: item.id, about: item.about, text: item.text, point: item.point, structure: item.structure, awaitingPoint: false }
+        : { id: null, about: "forma", text: "", point: selected ? lastPick : null, structure: selected, awaitingPoint: false },
+    );
+  const saveFinding = () => {
+    if (!finding?.text.trim()) return;
+    const { id, about, point, structure } = finding;
+    const text = finding.text.trim();
+    if (id) updateFinding(id, { about, text, point, structure });
+    else addFinding({ packId: noteScope.packId, viewId: noteScope.viewId, about, text, point, structure, breast, pose: armPose });
+    setFinding(null);
+  };
+  const removeFinding = (id: string) => {
+    deleteFinding(id);
+    setFinding(null);
+  };
 
   // ---- tools -------------------------------------------------------------------------------------------
   const openTool = (id: ToolId | null) => {
     const next = tool === id ? null : id;
     // a note waits for its own tap; a cut shows the inside, which the finger only guesses
-    if (next === "note" || (next === "cut" && (study.palpate || drawing))) leaveTools();
+    if (next === "note" || next === "review" || (next === "cut" && (study.palpate || drawing))) leaveTools();
     if (tool === "note" && next !== "note") setDraft(null);
+    if (tool === "review") setFinding(null);
     if (next === "note" && tool !== "note") {
       startNote();
       return;
@@ -1034,7 +1058,7 @@ export function useViewerController({ compact, active }: { compact: boolean; act
         selectedPart={selectedPart}
         selectedLandmark={selectedLandmark}
         attachmentFocus={attachmentFocus}
-        review={review.store}
+        review={review.landmarks}
         finger={finger}
         onPalpation={setPalpation}
         rulerEnds={rulerEnds}
@@ -1064,6 +1088,8 @@ export function useViewerController({ compact, active }: { compact: boolean; act
         onOpenNote={(key) => {
           const note = viewNotes.find((item) => `note:${item.id}` === key);
           if (note) startNote({ note });
+          const found = viewFindings.find((item) => `finding:${item.id}` === key);
+          if (found) startFinding(found);
         }}
       />
     );
@@ -1140,6 +1166,11 @@ export function useViewerController({ compact, active }: { compact: boolean; act
     draft,
     setDraft,
     viewNotes,
+    finding,
+    setFinding,
+    /** where notes and findings of the view on screen are kept */
+    noteScope,
+    viewFindings,
     visibleCount,
     listedCount,
     // actions
@@ -1158,7 +1189,6 @@ export function useViewerController({ compact, active }: { compact: boolean; act
     showAttachments,
     openLandmark,
     showSkeleton,
-    exportReview,
     choosePose,
     chooseBreast,
     clearFinger: () => setFinger(null),
@@ -1186,6 +1216,9 @@ export function useViewerController({ compact, active }: { compact: boolean; act
     startNote,
     saveNote,
     cancelNote,
+    startFinding,
+    saveFinding,
+    removeFinding,
     focusLandmark,
     renderViewer,
   };

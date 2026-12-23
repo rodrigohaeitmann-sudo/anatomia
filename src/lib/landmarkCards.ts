@@ -26,6 +26,8 @@ export const landmarkMeasure = (id: string): LandmarkMeasure | undefined => file
 export const landmarkDetail = (id: string): LandmarkDetail | undefined => landmarkDetails[id];
 /** Sources cited in the cards of the landmarks: those of the text and those of the checks. */
 export const landmarkReference = (id: string): Reference | undefined => (landmarkReferences as Record<string, Reference>)[id] ?? file.references[id];
+/** All of them, for the page of sources. */
+export const landmarkReferenceList: Reference[] = [...new Map([...Object.values(file.references), ...(Object.values(landmarkReferences) as Reference[])].map((item) => [item.url ?? item.label, item])).values()].sort((a, b) => a.label.localeCompare(b.label, "pt-BR"));
 
 /** From where a structure is best seen with the whole model shown, or a landmark on the skeleton (scripts/hybrid/sight.py). */
 export const seenFrom = (id: string): Direction | undefined => file.landmarks[id]?.seenFrom ?? file.structures[id];

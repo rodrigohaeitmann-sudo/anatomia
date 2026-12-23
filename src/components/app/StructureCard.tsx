@@ -11,7 +11,7 @@ import { allPacks, viewsOfStructure } from "@/lib/catalog";
 import { landmarkDetail, landmarkFacts, landmarkMeasure, landmarkReference } from "@/lib/landmarkCards";
 import { modelMeshes, modelStructures } from "@/lib/modelConfig";
 import { sourcesOf } from "@/lib/modelSources";
-import { reviewTone, type ReviewStatus } from "@/lib/review";
+import { reviewLandmark, reviewTone, type ReviewStatus } from "@/lib/review";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Circ, cx, Lbl, Range, toneOfGroup } from "@/components/ui/kit";
 import { mm } from "@/components/viewer/shared";
@@ -437,7 +437,7 @@ const statusText: Record<ReviewStatus, string> = { ajustado: "Posição ajustada
  * the literature, nearby attachments, provenance and specialist review. */
 export function LandmarkCard({ ctl }: { ctl: ViewerController }) {
   const id = ctl.selectedLandmark;
-  const review = id ? ctl.review.store[id] : undefined;
+  const review = id ? ctl.review.landmarks[id] : undefined;
   const [comment, setComment] = useState(review?.comment ?? "");
   const item = id ? landmarkById.get(id) : undefined;
   if (!id || !item) return null;
@@ -446,7 +446,7 @@ export function LandmarkCard({ ctl }: { ctl: ViewerController }) {
   const checks = landmarkMeasure(id)?.checks ?? [];
   const fit = boneFit[item.bone];
   const adjusting = ctl.adjusting === id;
-  const setStatus = (status: ReviewStatus) => ctl.review.update(id, { status, comment: comment || undefined });
+  const setStatus = (status: ReviewStatus) => reviewLandmark(id, { status, comment: comment || undefined });
   const chip = "rounded-full border border-line bg-surface px-3.5 py-2 text-[13.5px] font-semibold text-ink active:bg-surface-alt";
   return (
     <article className="flex flex-col gap-4">
@@ -557,7 +557,7 @@ export function LandmarkCard({ ctl }: { ctl: ViewerController }) {
             Incorreto
           </button>
           {review && (
-            <button type="button" className={chip} onClick={() => ctl.review.update(id, null)}>
+            <button type="button" className={chip} onClick={() => reviewLandmark(id, null)}>
               Limpar
             </button>
           )}
@@ -565,7 +565,7 @@ export function LandmarkCard({ ctl }: { ctl: ViewerController }) {
         <textarea
           value={comment}
           onChange={(event) => setComment(event.target.value)}
-          onBlur={() => review && ctl.review.update(id, { comment: comment || undefined })}
+          onBlur={() => review && reviewLandmark(id, { comment: comment || undefined })}
           placeholder="Comentário (opcional)"
           rows={2}
           className="w-full resize-none rounded-2xl border border-line bg-surface px-3.5 py-2.5 text-sm text-ink outline-none placeholder:text-muted focus:border-ink"

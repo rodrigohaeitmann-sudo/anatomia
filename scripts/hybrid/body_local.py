@@ -31,13 +31,16 @@ from __future__ import annotations
 import numpy as np
 import trimesh
 from scipy.interpolate import CubicSpline
-from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinates, maximum_filter, maximum_filter1d
+from scipy.ndimage import distance_transform_edt, gaussian_filter, gaussian_filter1d, map_coordinates, maximum_filter, maximum_filter1d
 from scipy.sparse import coo_matrix, diags
+from scipy.sparse.csgraph import dijkstra
 from scipy.sparse.linalg import spsolve
 from scipy.spatial import cKDTree
 
+from body_courses import Obstacle, clear_courses
 from meshio_utils import sample_surface, weld
-from surface import Surface, slice_segments
+from pose_tubes import Skeleton
+from surface import Surface, slice_segments, within
 
 STERNUM = {"Manubrium", "Body of sternum", "Xiphoid process"}
 # height -> distance from the midline of the internal thoracic artery and, below the xiphoid, of the superior epigastric
@@ -50,6 +53,14 @@ ITA_STRUCTURES = {"internal-thoracic-vessels", "intercostal-vessels", "intercost
 ITA_NAMES = {"Left parasternal nodes", "Right superior epigastric artery"}
 NERVE_ENTRY_MM = 56.0  # musculocutaneous nerve: mean distance from the coracoid to the coracobrachialis (31 to 82 in 93 cadavers)
 LTN_BEHIND_MM = 6.0  # long thoracic nerve: behind the most lateral point of the ribs
+# its way from the roots to there: behind the cords of the plexus, over the first digitation of the serratus
+LTN_BEHIND_PLEXUS = [(43, -66, 1362), (50, -63, 1359.5), (60, -62, 1358), (70, -62, 1356.5), (80, -62, 1353.5), (87.5, -63, 1347), (92, -65, 1340), (96, -67, 1334),
+                     (101.5, -69.5, 1328), (107.5, -72, 1322), (111, -74.5, 1316)]
+# intercostobrachial nerve: out of the second space 34 mm lateral to the mid-clavicular line, 25 to 30 mm below the
+# axillary vein, 5 mm under the medial skin of the arm; a twig to the floor of the axilla and one to the back of the arm
+ICB_PATH = [(91, -87, 1311), (95, -92, 1307), (102, -95, 1302.5), (112, -91, 1290), (125, -86, 1272), (138, -83, 1250), (150, -84, 1222), (160, -83, 1196), (167, -82, 1170),
+            (172, -83, 1150), (178, -84, 1135), (184.5, -83, 1120), (191, -82, 1105), (199, -81, 1090), (207.5, -80, 1075), (217.5, -80, 1060)]
+ICB_TWIGS = [[(146, -83.5, 1232), (153, -78, 1212), (157, -70, 1192), (160, -62, 1174)], [(176, -83.5, 1140), (182, -78, 1123), (189, -73, 1107), (198, -69, 1092)]]
 # Axillary nodes (StatPearls NBK559188; Radiopaedia, axillary lymph nodes): anterior, along the lateral thoracic vessels
 # at the border of the pectoralis minor; posterior, along the subscapular and thoracodorsal vessels; lateral, behind and
 # medial to the axillary vein beside the humerus; central, in the fat behind the pectoralis minor; apical, along the vein
@@ -59,6 +70,15 @@ NODES = {"anterior": 5, "posterior": 6, "lateral": 5, "central": 4, "apical": 5}
 NODE_MM = (4.6, 2.9, 2.3)
 SMALL_NODE_MM = {"Left interpectoral nodes": (3.0, 2.1, 1.6), "Left parasternal nodes": (2.6, 1.8, 1.5)}
 NODE_GAP = 0.7  # between a node and what is round it
+LEVEL_MM = 1.5  # of every node from the border of the pectoralis minor that tells its level
+INTERPECTORAL_MM = 3.4  # between the two pectorales: a nerve and an artery run there
+FASCIA_MM = 0.8  # the pectoral fascia over the muscle
+ORIGIN_MM = 0.6  # of the deltoid and the pectoralis major over the clavicle, at their origin
+RIBS = "first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth".split()
+CAGE_AXIS = np.array([0.0, -95.0])  # x, y of the upright axis of the thoracic cage
+UNDER_RIB_MM = (0.5, -3.4)  # of an intercostal nerve from the lower inner border of its rib: outwards, up
+EASE_MM = 70.0  # past the end of the bone, back to the course it has
+INTERCOSTAL_RADIUS_MM = 0.9
 UNDER_COVER_MM = (1.0, 0.4)  # a covered muscle: least depth under the outer face of its cover, and wanted under the deep one
 # clearance under the skin by tissue (mm)
 MIN_DEPTH = {"bone": 4.0, "cartilage": 4.0, "muscle": 3.0}
@@ -252,6 +272,73 @@ def pectoral_origin(meshes: list[dict], report: dict) -> None:
     report["pectoralOrigin"] = {"forwardMm": round(float(field.max()), 1)}
 
 
+def interpectoral(meshes: list[dict], report: dict) -> None:
+    """The deep face of the pectoralis major off the pectoralis minor, the ribs and the intercostals: the plane where the
+    lateral pectoral nerve and the pectoral branch run. The front of the muscle stays where it is."""
+    named = by_name(meshes)
+    window = (40, 175), (1165, 1345)
+    heads = [m for m in meshes if "part of left pectoralis major" in m["sourceName"]]
+    points = np.vstack([sample_surface(m["verts"], m["faces"], 90000) for m in heads])
+    deep, front = Relief(points, *window, False, 0.0), Relief(points, *window, True, 0.0)
+    wall = [m for m in meshes if m["sourceName"] == "External intercostal muscle" or m["sourceName"].startswith("Left") and m["sourceName"].endswith(" rib")]
+    need = np.zeros_like(deep.grid)
+    for bed, room in ((["Left pectoralis minor"], INTERPECTORAL_MM), (wall, 0.8)):
+        sampled = np.vstack([sample_surface(m["verts"], m["faces"], 60000) for m in (named[x] if isinstance(x, str) else x for x in bed)])
+        under = Relief(sampled[(sampled[:, 0] > 0) & (sampled[:, 1] < -80)], *window, True, 0.0)
+        both = deep.known & under.known
+        lack = np.where(both, np.where(both, deep.grid, 0) - np.where(both, under.grid, 0) + room, 0.0)
+        need = np.maximum(need, np.where(lack < 14, lack, 0))  # beyond that the muscle goes round the edge of the other
+    field = gaussian_filter(maximum_filter(np.clip(need, 0, None), 5), 2.0)
+    known = distance_transform_edt(~deep.known, return_distances=False, return_indices=True)
+    faces = [gaussian_filter(r.grid[tuple(known)], 1.5) for r in (deep, front)]
+    for m in heads:
+        v = m["verts"]
+        y0, y1 = (deep(v[:, 0], v[:, 2], g) for g in faces)
+        push = deep(v[:, 0], v[:, 2], field) * smoothstep((v[:, 1] - y1) / np.maximum(0.7 * (y0 - y1), 1.0))
+        m["verts"] = v - np.stack([0 * push, push, 0 * push], 1)
+    report["interpectoral"] = {"forwardMm": round(float(field.max()), 1), "roomMm": INTERPECTORAL_MM}
+
+
+def pectoral_fascia(meshes: list[dict], skin: Surface, report: dict) -> None:
+    """The fascia over the pectoralis major on its outer face, and not inside the muscle."""
+    fascia = by_name(meshes)["Left pectoral fascia"]
+    heads = [Obstacle(m, skin) for m in meshes if "part of left pectoralis major" in m["sourceName"]]
+    v = fascia["verts"].copy()
+    before = 0
+    for turn in range(6):
+        push = np.zeros(len(v))
+        for head in heads:
+            rows, _, missing = head(v, np.full(len(v), FASCIA_MM), "over", 14.0)
+            np.maximum.at(push, rows, missing)
+        if not turn:
+            before = float((push > FASCIA_MM).mean())
+        if push.max() < 0.1:
+            break
+        v += spread(v, push, 4.0, 3.0)[:, None] * skin.query(v)[2]
+    fascia["verts"] = v
+    report["pectoralFascia"] = {"insideBefore": round(before, 3), "leftMm": round(float(push.max()), 1)}
+
+
+def clavicular_origin(meshes: list[dict], skin: Surface, report: dict) -> None:
+    """The deltoid and the pectoralis major where they lie flush with the front of the clavicle: a hair over the bone,
+    which showed through them in specks."""
+    named = by_name(meshes)
+    bone = Obstacle(named["Left clavicle"], skin)
+    lifted = {}
+    for name in ("Clavicular part of left deltoid", "Clavicular part of left pectoralis major"):
+        muscle = named[name]
+        for _ in range(3):
+            v = muscle["verts"]
+            rows, way, missing = bone(v, np.full(len(v), ORIGIN_MM), "over", 2.5)
+            need, by = np.zeros(len(v)), np.zeros((len(v), 3))
+            need[rows], by[rows] = np.maximum(missing, 0.0), way
+            if need.max() < 0.05:
+                break
+            muscle["verts"] = v + (need + 0.05 * (need > 0))[:, None] * by
+            lifted[name] = lifted.get(name, 0) or int((need > 0).sum())
+    report["clavicularOrigin"] = {"overMm": ORIGIN_MM, "vertices": lifted}
+
+
 def latissimus_crest(meshes: list[dict], report: dict) -> None:
     named = by_name(meshes)
     muscle, hip = named["Left latissimus dorsi"], named["Left hip bone"]["verts"]
@@ -336,31 +423,102 @@ def along(values: np.ndarray, levels: np.ndarray, z: np.ndarray) -> np.ndarray:
     return np.stack([np.interp(z, levels, column) for column in np.atleast_2d(np.asarray(values).T)], 1)
 
 
+def lower_border(meshes: list[dict], angles: np.ndarray) -> np.ndarray:
+    """The lower inner border of a rib (with its cartilage) in the half planes at `angles` round the axis of the cage:
+    distance from the axis and height, NaN where there is no rib."""
+    out = np.full((len(angles), 2), np.nan)
+    for k, a in enumerate(angles):
+        along, across = np.array([np.sin(a), -np.cos(a)]), np.array([np.cos(a), np.sin(a)])
+        points = []
+        for m in meshes:
+            q = m["verts"][:, :2] - CAGE_AXIS
+            side = q @ across
+            i, j = np.concatenate([m["faces"][:, [0, 1]], m["faces"][:, [1, 2]], m["faces"][:, [2, 0]]]).T
+            cut = (side[i] < 0) & (side[j] >= 0)
+            i, j = i[cut], j[cut]
+            t = (side[i] / (side[i] - side[j]))[:, None]
+            at = m["verts"][i] * (1 - t) + m["verts"][j] * t
+            r = (at[:, :2] - CAGE_AXIS) @ along
+            points.append(np.c_[r, at[:, 2]][r > 0])
+        points = np.vstack(points)
+        if len(points) > 5:
+            out[k] = points[np.argmax(points @ [-0.6, -0.8])]
+    return out
+
+
+def intercostal_nerves(meshes: list[dict], report: dict) -> None:
+    """The third to eleventh intercostal nerves under their ribs. They come from Z-Anatomy, whose ribs slope otherwise: on
+    these they left the spine beside the neck and ran along the upper border. Now each goes from below the neck of its rib
+    to the front end of the bone along the lower inner border, under the artery, and eases into the course it has."""
+    named = by_name(meshes)
+    angles = np.radians(np.arange(172, 18, -3.0))
+    lowered = []
+    for n, rib in enumerate(RIBS[2:11], 3):
+        nerve = named[f"Trunk of left {rib} intercostal nerve"]
+        part = Skeleton(nerve["verts"], nerve["faces"])
+        i, j = part.edges.T
+        graph = coo_matrix((np.linalg.norm(part.pos[i] - part.pos[j], axis=1), (i, j)), shape=(len(part.pos),) * 2).tocsr()
+        ends = np.nonzero(np.bincount(part.edges.ravel(), minlength=len(part.pos)) <= 1)[0]
+        far = dijkstra(graph, directed=False, indices=int(ends[np.argmax(part.pos[ends, 1])]))
+        far = np.where(np.isfinite(far), far, 0.0)
+        order = np.argsort(far)
+        p, s = part.pos[order], far[order]
+        bone = [named[f"Left {rib} rib"]] + ([named[f"Left {rib} costal cartilage"]] if n < 6 else [])
+        border = lower_border(bone, angles)
+        known = np.nonzero(np.isfinite(border[:, 0]))[0][1:-1]  # its ends are round
+        border = gaussian_filter1d(border[known], 1.2, axis=0, mode="nearest")
+        a = np.arctan2(p[:, 0], -(p[:, 1] - CAGE_AXIS[1]))
+        goal = np.stack([np.interp(-a, -angles[known], border[:, k]) for k in range(2)], 1) + UNDER_RIB_MM
+        move = np.c_[(goal[:, 0] * np.sin(a)) - p[:, 0], (-goal[:, 0] * np.cos(a) + CAGE_AXIS[1]) - p[:, 1], goal[:, 1] - p[:, 2]]
+        under = np.nonzero((a <= angles[known[0]]) & (a >= angles[known[-1]]))[0]
+        first, last = under[0], under[-1]
+        move[:first] = move[first]
+        move[last + 1:] = move[last] * (1 - smoothstep((s[last + 1:] - s[last]) / EASE_MM))[:, None]
+        path = gaussian_filter1d(p + move, 2.0, axis=0, mode="nearest")[::2]
+        nerve["verts"], nerve["faces"] = tube(path, np.full(len(path), INTERCOSTAL_RADIUS_MM))
+        nerve["derived"] = "Trajeto levado ao sulco da sua costela, abaixo da artéria intercostal (na fonte, com outras costelas, ele corria pela borda superior)."
+        lowered.append(float(-np.median(move[under, 2])))
+    report["intercostalNerves"] = {"loweredMm": [round(min(lowered), 1), round(max(lowered), 1)]}
+
+
 def long_thoracic(meshes: list[dict], report: dict) -> None:
     named = by_name(meshes)
     nerve = named["Trunk of left long thoracic nerve"]
-    v = nerve["verts"]
     ribs = [named[f"Left {n} rib"]["verts"] for n in ("second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth")]
     sides = np.array([r[np.argmax(r[:, 0])] for r in ribs])
     line = np.poly1d(np.polyfit(sides[:, 2], sides[:, 1], 2))  # the mid-axillary line
     wall = [named["Left serratus anterior"], *[m for m in meshes if m["structure"] == "intercostal-muscles" or m["sourceName"].startswith("Left") and m["sourceName"].endswith(" rib")]]
-    levels = np.arange(v[:, 2].min() + 2, v[:, 2].max() - 1, 4.0)
-    own = centreline(v, levels)[:, :2]
-    radius = float(np.median(np.linalg.norm(v[:, :2] - along(own, levels, v[:, 2]), axis=1)))
-    path = own.copy()
-    share = smoothstep((1345 - levels) / 65)
-    for i, z in enumerate(levels):
-        if share[i] <= 0:
-            continue
-        y = (1 - share[i]) * own[i, 1] + share[i] * (line(z) + LTN_BEHIND_MM)
+    part = Skeleton(nerve["verts"], nerve["faces"])
+    radius = float(np.median(part.radius))
+    own = part.pos[np.argsort(-part.pos[:, 2])]
+    down = []
+    for z in np.arange(LTN_BEHIND_PLEXUS[-1][2] - 8, own[-1, 2], -6.0):
+        y = line(z) + LTN_BEHIND_MM
         outline = np.vstack([section(m, z) for m in wall])
         near = outline[(np.abs(outline[:, 1] - y) < 2.5) & (outline[:, 0] > 0)]
-        x = near[:, 0].max() + radius + 0.6 if len(near) else own[i, 0]
-        path[i] = [(1 - share[i]) * own[i, 0] + share[i] * x, y]
-    shift = gaussian_filter(path - own, [2.0, 0], mode="nearest")
-    nerve["verts"] = v + np.c_[along(shift, levels, v[:, 2]), np.zeros(len(v))]
-    nerve["derived"] = "Trajeto recuado para a linha axilar média, sobre o serrátil (na fonte ele desce à frente dos vasos torácicos laterais)."
-    report["longThoracic"] = {"moveMm": round(float(np.linalg.norm(shift, axis=1).max()), 1), "behindMidAxillaryLineMm": LTN_BEHIND_MM}
+        if len(near):
+            down.append((near[:, 0].max() + radius + 0.6, y, z))
+    down = np.array(down)
+    down[:, 0] = gaussian_filter(down[:, 0], 1.0, mode="nearest")
+    path = np.vstack([own[own[:, 2] > LTN_BEHIND_PLEXUS[0][2] + 3][::3], LTN_BEHIND_PLEXUS, down])
+    nerve["verts"], nerve["faces"] = tube(path, np.full(len(path), radius))
+    nerve["derived"] = "Trajeto refeito: atrás do plexo e dos vasos e pela linha axilar média, sobre o serrátil (na fonte ele desce à frente deles)."
+    report["longThoracic"] = {"behindMidAxillaryLineMm": LTN_BEHIND_MM}
+
+
+def intercostobrachial(meshes: list[dict], report: dict) -> None:
+    nerve = by_name(meshes)["Left second intercostobrachial nerve"]
+    v, f = tube(np.array(ICB_PATH, float), np.linspace(1.1, 0.8, len(ICB_PATH)))
+    for path in ICB_TWIGS:
+        start = np.argmin(np.linalg.norm(v - path[0], axis=1))
+        tv, tf = tube(np.vstack([v[start], path[1:]]), np.full(len(path), 0.55))
+        cap = len(tv) - 2  # the closing point of the first ring: the twig hangs on the trunk by it
+        tf = np.where(tf == cap, start, tf + len(v))
+        v, f = np.vstack([v, tv]), np.vstack([f, tf])
+    used, f = np.unique(f, return_inverse=True)
+    nerve["verts"], nerve["faces"] = v[used], f.reshape(-1, 3)
+    nerve["derived"] = "Trajeto refeito: sai do 2º espaço intercostal, cruza a axila abaixo da veia axilar e termina sob a pele medial do braço (na fonte ele passa atrás da veia e entra no bíceps)."
+    report["intercostobrachial"] = {"lengthMm": round(float(np.linalg.norm(np.diff(ICB_PATH, axis=0), axis=1).sum()))}
 
 
 def coracobrachialis(meshes: list[dict], report: dict) -> None:
@@ -510,15 +668,6 @@ def bean(centre: np.ndarray, along: np.ndarray, hilum: np.ndarray, size: tuple[f
     return v, np.vstack(f)
 
 
-def within(p: np.ndarray, corners: np.ndarray) -> np.ndarray:
-    """Whether points are inside a mesh (triangles [m, 3, 3]), by its winding number: also right where the mesh is open."""
-    a, b, c = (corners[None, :, k] - p[:, None] for k in range(3))
-    la, lb, lc = (np.linalg.norm(x, axis=2) for x in (a, b, c))
-    volume = np.einsum("ijk,ijk->ij", a, np.cross(b, c))
-    turn = np.arctan2(volume, la * lb * lc + (a * b).sum(2) * lc + (b * c).sum(2) * la + (c * a).sum(2) * lb)
-    return np.abs(turn.sum(1)) > np.pi
-
-
 def lymph_nodes(meshes: list[dict], report: dict) -> None:
     named = by_name(meshes)
     path = lambda name, axis, step=4.0: np.array([c for at in np.arange(*np.percentile(named[name]["verts"][:, axis], [1, 99]), step)  # noqa: E731
@@ -597,6 +746,7 @@ def lymph_nodes(meshes: list[dict], report: dict) -> None:
             worst[near[deeper]], out[near[deeper]] = depth[deeper], away[deeper]
         return worst, out
 
+    outer, behind, inner = np.isin(group, ("anterior", "posterior", "lateral")), group == "central", group == "apical"
     for step in range(90):
         worst, out = overlap(balls(at))
         move = (np.clip(worst + NODE_GAP, 0, 5)[:, None] * out).reshape(len(at), 3, 3).mean(1)
@@ -605,6 +755,9 @@ def lymph_nodes(meshes: list[dict], report: dict) -> None:
         close = np.clip(size[:, None, 0] + size[None, :, 0] + 0.5 - far, 0, None)
         move += 0.3 * (close[:, :, None] * gap / far[:, :, None]).sum(1)
         at = at + 0.6 * move + (0.04 if step < 60 else 0.0) * (home - at)
+        # every group stays at its level: medial to, behind or lateral to the pectoralis minor
+        medial, lateral = (np.interp(at[:, 2], rows, borders[:, k]) for k in (0, 1))
+        at[:, 0] = np.clip(at[:, 0], np.where(outer, lateral + LEVEL_MM, np.where(behind, medial + LEVEL_MM, -np.inf)), np.where(inner, medial - LEVEL_MM, np.where(behind, lateral - LEVEL_MM, np.inf)))
     inside = overlap(balls(at), sure=True)[0].reshape(-1, 3).max(1)
 
     vessels = np.vstack([named[name]["verts"] for name in ("Left axillary vein", "Left thoracodorsal vein", "Left lateral thoracic vein", "Left internal thoracic vein", "Pectoral branch of left thoraco-acromial artery")])
@@ -646,11 +799,17 @@ def correct(meshes: list[dict], skin: Surface) -> dict:
     report: dict = {}
     internal_thoracic(meshes, report)
     pectoral_origin(meshes, report)
+    interpectoral(meshes, report)
+    clavicular_origin(meshes, skin, report)
+    pectoral_fascia(meshes, skin, report)
     latissimus_crest(meshes, report)
     thoracodorsal_hilum(meshes, report)
     serratus_posterior(meshes, skin, report)
+    intercostal_nerves(meshes, report)
     long_thoracic(meshes, report)
     coracobrachialis(meshes, report)
     musculocutaneous(meshes, report)
+    intercostobrachial(meshes, report)
+    clear_courses(meshes, skin, report)
     lymph_nodes(meshes, report)
     return report
