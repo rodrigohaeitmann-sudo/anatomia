@@ -6,6 +6,7 @@ import { Icon, type IconName } from "@/components/ui/Icon";
 import { Brand, Btn, Chip, Circ, cx, Lbl } from "@/components/ui/kit";
 import type { AppNav } from "./nav";
 import { presentSizes } from "./shared";
+import { StepTimeline } from "./StepTimeline";
 import type { ViewerController } from "./useViewerController";
 
 type Pointer = "laser" | "pen" | null;
@@ -125,6 +126,7 @@ export function MobilePresent({ ctl, nav }: { ctl: ViewerController; nav: AppNav
         <div className="text-[28px] font-semibold leading-tight tracking-[-0.8px]">{ctl.view.title}</div>
         <p className={cx("text-pretty leading-normal text-ink-2", settings.textSize === "l" ? "text-[16px]" : settings.textSize === "s" ? "text-[13.5px]" : "text-[14.5px]")}>{ctl.view.description}</p>
         <div className="min-h-2 flex-1" />
+        <StepTimeline ctl={ctl} className="shrink-0" />
         <div className="flex gap-2">
           {tools.map((tool) => (
             <button key={tool.id} type="button" aria-pressed={tool.on} onClick={tool.run} className={cx("flex flex-1 flex-col items-center gap-1 rounded-[14px] py-2 text-xs font-semibold", tool.on ? "bg-rose-tint text-rose-deep" : "bg-surface-alt text-ink-2")}>
@@ -160,6 +162,8 @@ export function WebPresent({ ctl, nav }: { ctl: ViewerController; nav: AppNav })
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") nav.present(false);
+      else if (event.key === " " && event.target instanceof HTMLButtonElement) return;
+      else if (event.key === " " && ctl.steps) ctl.steps.play();
       else if (event.key === "ArrowRight" || event.key === "PageDown" || event.key === " ") ctl.nextView();
       else if (event.key === "ArrowLeft" || event.key === "PageUp") ctl.prevView();
       else if (event.key.toLowerCase() === "l") ctl.toggleLabels();
@@ -187,7 +191,7 @@ export function WebPresent({ ctl, nav }: { ctl: ViewerController; nav: AppNav })
   ];
   return (
     <div className="fixed inset-0 z-50 bg-paper" role="dialog" aria-label="Modo aula">
-      <div className="absolute inset-0">{ctl.renderViewer("desktop", { top: 80, bottom: 120, right: 0 }, { notes: settings.presentNotes })}</div>
+      <div className="absolute inset-0">{ctl.renderViewer("desktop", { top: 80, bottom: ctl.steps ? 150 : 120, right: 0 }, { notes: settings.presentNotes })}</div>
       <PointerLayer mode={state.pointer} strokes={state.strokes} onStrokes={state.setStrokes} />
       <div className="pointer-events-none absolute left-7 top-6 z-30 flex items-center gap-3">
         <Brand size={17} />
@@ -199,6 +203,7 @@ export function WebPresent({ ctl, nav }: { ctl: ViewerController; nav: AppNav })
           {ctl.view.description}
         </p>
       </div>
+      <StepTimeline ctl={ctl} card className="absolute bottom-[96px] right-7 z-30 w-[460px]" />
       <div className="absolute bottom-7 right-7 z-30 flex items-center gap-1.5 rounded-[18px] bg-ink p-1.5 text-on-ink shadow-pop">
         {controls.map((control) => (
           <button key={control.label} type="button" title={control.label} aria-label={control.label} aria-pressed={control.on} disabled={control.disabled} onClick={control.run} className={cx("grid h-11 w-11 place-items-center rounded-[13px] transition-colors disabled:opacity-30", control.on ? "bg-white/[0.16]" : "hover:bg-white/[0.08]")}>

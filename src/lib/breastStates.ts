@@ -44,6 +44,8 @@ const raw = data as unknown as BreastModelParams & {
 
 export const breastStates: BreastStateData[] = raw.states;
 export const breastStateById = new Map(breastStates.map((state) => [state.id, state]));
+/** short name of a breast state ("Sem ptose", "Ptose II") */
+export const breastShort = (id: string | null) => (id ? breastStateById.get(id)?.short ?? id : "Sem ptose");
 export const breastMeasurements = raw.measurements;
 export const breastSkinMesh = raw.skin;
 /** The chart of each breast at rest (breastMap.ts), for what is drawn on it by the shader: axis and height of the nipple, side, its place (mm). */

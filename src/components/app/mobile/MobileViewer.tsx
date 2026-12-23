@@ -105,9 +105,12 @@ export function MobileViewer({ ctl, nav }: { ctl: ViewerController; nav: AppNav 
               </div>
             ) : (
               <>
-                <button type="button" onClick={() => setSheet("info")} className="rounded-[20px] border border-line bg-white/[0.92] px-4 py-3.5 text-left short:hidden" aria-label="Ler a vista completa">
-                  <ViewText ctl={ctl} clamp={2} />
-                </button>
+                {/* (two models need the height) */}
+                {!ctl.comparing && (
+                  <button type="button" onClick={() => setSheet("info")} className="rounded-[20px] border border-line bg-white/[0.92] px-4 py-3.5 text-left short:hidden" aria-label="Ler a vista completa">
+                    <ViewText ctl={ctl} clamp={2} />
+                  </button>
+                )}
                 <ViewNav ctl={ctl} />
               </>
             )}

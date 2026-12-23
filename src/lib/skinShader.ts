@@ -401,7 +401,7 @@ export type SurfaceOptions = {
   /** phones: colour and light, no micro-relief but that of the areola */
   lite?: boolean;
   /** the charts of both breasts at rest and their radius (mm), for the veins of the skin of the trunk */
-  veins?: { charts: VeinChart[]; radius: number };
+  veins?: { charts: VeinChart[]; radius: number; amount?: { value: number } };
   /** paints the areolas; `tint`: their colour divided by that of the skin; `toMm`: see vertexPart */
   nac?: { uniforms: NacUniforms; tint: THREE.Color; toMm?: THREE.Matrix4 };
 };
@@ -422,7 +422,7 @@ export function applySurfaceLook(material: THREE.MeshStandardMaterial, look: Sur
       `#include <common>\nuniform float uWorldPerMm;\nuniform float uSkinSaturation;\nvarying vec3 vRestMm;\nvarying float vRim;${skin ? "\nvarying float vBend;\nvarying vec3 vSkinTone;" : ""}\n${defines}\n${SIMPLEX}${skin ? SKIN_DETAIL : ""}${veins ? veinPars(veins.radius) : ""}${areola ? NAC_PARS : ""}`,
     );
     if (veins) {
-      shader.uniforms.uVeins = skinUniforms.uVeins;
+      shader.uniforms.uVeins = veins.amount ?? skinUniforms.uVeins;
       shader.uniforms.uSkinVeins = skinUniforms.uSkinVeins;
       shader.uniforms.uVeinAxis = { value: veins.charts.map((chart) => new THREE.Vector3(chart.xc, chart.zc, chart.s)) };
       shader.uniforms.uVeinNipple = { value: veins.charts.map((chart) => new THREE.Vector2(chart.u, chart.y0)) };

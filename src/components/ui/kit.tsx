@@ -192,12 +192,14 @@ export function Group({ children, className }: { children: ReactNode; className?
   );
 }
 
-type CircTone = "surface" | "ink" | "warm" | "glass";
+type CircTone = "surface" | "ink" | "warm" | "glass" | "rose" | "clear";
 const circTones: Record<CircTone, string> = {
   surface: "bg-surface border-line text-ink",
   ink: "bg-ink border-transparent text-on-ink",
   warm: "bg-warm border-line text-ink",
   glass: "glass border-line text-ink shadow-glass",
+  rose: "bg-rose-deep border-transparent text-on-ink",
+  clear: "border-transparent text-ink-2",
 };
 export function Circ({ icon, size = 44, iconSize = 20, tone = "surface", onClick, label, active, className, disabled }: { icon: IconName; size?: number; iconSize?: number; tone?: CircTone; onClick?: () => void; label: string; active?: boolean; className?: string; disabled?: boolean }) {
   return (

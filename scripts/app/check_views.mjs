@@ -22,8 +22,10 @@ const { resolvePoint } = await import("@/components/viewer/shared");
 const { surgicalSpaces, manipulations } = await import("@/data/surgicalSpaces");
 const { armPoseById } = await import("@/lib/armPoses");
 const { breastStateById } = await import("@/lib/breastStates");
-const { stepFramesOf, stepPoints } = await import("@/lib/mammaplastySteps");
+const { isReconstruction, stepCaseOf, stepFramesOf, stepPoints } = await import("@/lib/mammaplastySteps");
 const { hiddenInSteps } = await import("@/lib/surgeryVisibility");
+const { StepTrack } = await import("@/lib/stepPlayer");
+const { captionOf, comparisonsOf } = await import("@/lib/comparisons");
 const { planPoints } = await import("@/data/mammaplasty");
 const { structureNames } = await import("@/data/nomenclature");
 const { layerLandmarks } = await import("@/lib/anatomyLayers");
@@ -151,6 +153,81 @@ for (const { pack } of allPacks) {
   }
 }
 
+// ---- timelines of the operations ------------------------------------------------------------------------------------
+let tracks = 0;
+for (const { pack } of allPacks) {
+  for (const technique of new Set(pack.views.flatMap((view) => view.surgery?.technique ?? []))) {
+    where = `linha do tempo de ${pack.id}`;
+    tracks++;
+    const track = new StepTrack(technique, pack.views);
+    const { stages } = track;
+    const last = stepFramesOf(technique).length - 1;
+    if (stages.length < 3) say(`só ${stages.length} etapas`);
+    if (stages[0].frame !== 0 || stages.at(-1).frame !== last) say(`vai do quadro ${stages[0].frame} ao ${stages.at(-1).frame}, e a técnica do 0 ao ${last}`);
+    if (stages.some((stage, k) => k && stage.index <= stages[k - 1].index)) say("as vistas não estão na ordem dos quadros");
+    // the finger from one end to the other: time and level agree, never go back, and every stage is reached
+    let before = -1;
+    for (let k = 0; k <= 1000; k++) {
+      const level = track.levelAt(k / 1000);
+      const time = track.timeOf(level);
+      const stage = track.stageAt(level);
+      if (level < before) say(`em ${k / 10}% o nível volta de ${before} para ${level}`);
+      before = level;
+      // (only a stage reached at once has no way to it)
+      const jumped = pack.views[stage.index].surgery.instant || pack.views[track.after(stage).index].surgery.instant;
+      if (!jumped && Math.abs(time - k / 1000) > 1e-6) say(`em ${k / 10}% o tempo volta como ${time}`);
+      if (level > stage.frame + 1e-6 || (stage !== stages[0] && level <= track.before(stage).frame - 1e-6)) say(`em ${k / 10}% o nível ${level} cai na etapa ${stage.title}`);
+    }
+    for (const stage of stages) if (Math.abs(track.levelAt(track.timeOf(stage.frame)) - stage.frame) > 1e-6) say(`a etapa ${stage.title} não é alcançada`);
+  }
+}
+
+// ---- comparisons side by side ---------------------------------------------------------------------------------------
+const packs = new Map(allPacks.map(({ pack }) => [pack.id, pack]));
+let pairs = 0;
+for (const { pack } of allPacks) {
+  pack.views.forEach((view, index) => {
+    where = `comparações de ${pack.id}/${view.id}`;
+    const groups = comparisonsOf(pack.id, index, view.breast ?? null, view.pose ?? null);
+    const items = groups.flatMap((group) => group.items);
+    pairs += items.length;
+    if (!items.length) say("nenhuma");
+    for (const group of groups) once(`"${group.title}"`, group.items.map((item) => item.label));
+    for (const { label, left, right } of items) {
+      if (!("packId" in right)) continue;
+      const [other, start] = [packs.get(right.packId)?.views[right.index], left && packs.get(left.packId)?.views[left.index]];
+      if (!other || (left && !start)) {
+        say(`${label}: a vista não existe`);
+        continue;
+      }
+      if (!left && right.packId === pack.id && right.index === index) say(`${label}: é a própria vista`);
+      if (!view.surgery) continue;
+      if (!other.surgery) {
+        say(`${label}: leva a uma vista fora da cirurgia`);
+        continue;
+      }
+      if (left) {
+        if (start.surgery.frame !== 0 || other.surgery.frame !== stepFramesOf(other.surgery.technique).length - 1) say(`${label}: não vai do começo ao fim`);
+        continue;
+      }
+      // the marking beside a marking, a result beside a result, and what comes between beside something that does too
+      // (the operations without a view of the result end in their last step)
+      const at = ({ surgery }, { views }) => {
+        if (surgery.instant || (surgery.frame === stepFramesOf(surgery.technique).length - 1 && !views.some((item) => item.surgery?.instant))) return "resultado";
+        return surgery.frame === 0 ? "marcação" : "operação";
+      };
+      const [here, there] = [at(view, pack), at(other, packs.get(right.packId))];
+      if (here !== there) say(`${label}: ${here} ao lado de ${there} (${other.id})`);
+      const [ours, theirs] = [view.surgery.technique, other.surgery.technique];
+      if (ours === theirs) say(`${label}: é a mesma técnica`);
+      if (!isReconstruction(ours) && stepCaseOf(ours) !== stepCaseOf(theirs) && ours.split("-")[0] !== theirs.split("-")[0]) say(`${label}: muda a mama e a técnica ao mesmo tempo`);
+    }
+    const caption = captionOf(pack, view, view.breast ?? null, view.pose ?? null);
+    if (!caption.title || !caption.detail) say("lado sem legenda");
+  });
+}
+if (comparisonsOf(null, 0, null, null).flatMap((group) => group.items).length < 5) say("o modo livre não tem com que comparar");
+
 // ---- spaces ---------------------------------------------------------------------------------------------------------
 for (const space of surgicalSpaces) {
   where = `espaço ${space.id}`;
@@ -180,5 +257,5 @@ for (const { id } of layerLandmarks) {
 }
 
 problems.forEach((line) => console.log(line));
-console.log(`${views} vistas, ${labels} rótulos e pontos de zona${existsSync(meshes) ? `, ${placed.size} postos sobre as malhas` : " (sem as malhas decodificadas: posições não conferidas)"}; ${anatomy.length} nomes de estruturas, ${layerLandmarks.length} fichas de marcos: ${problems.length ? `${problems.length} problemas` : "ok"}`);
+console.log(`${views} vistas, ${labels} rótulos e pontos de zona${existsSync(meshes) ? `, ${placed.size} postos sobre as malhas` : " (sem as malhas decodificadas: posições não conferidas)"}; ${anatomy.length} nomes de estruturas, ${layerLandmarks.length} fichas de marcos, ${tracks} linhas do tempo, ${pairs} comparações: ${problems.length ? `${problems.length} problemas` : "ok"}`);
 process.exit(problems.length ? 1 : 0);

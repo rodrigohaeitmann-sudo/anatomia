@@ -5,6 +5,7 @@ import { CutPanel } from "@/components/tools/CutPanel";
 import { DissectionPanel } from "@/components/tools/DissectionPanel";
 import { PracticePanel } from "@/components/tools/PracticePanel";
 import { StudyPanel } from "@/components/tools/StudyPanel";
+import { ComparePanel } from "./ComparePanel";
 import { ArmPanel, LayersPanel, NotePanel, ShapePanel } from "./ToolPanels";
 import type { ViewerController } from "./useViewerController";
 
@@ -29,6 +30,8 @@ export function ToolBody({ ctl, wide = false }: { ctl: ViewerController; wide?: 
       return <DissectionPanel dissection={ctl.dissection} onChange={ctl.setDissection} />;
     case "structures":
       return <StructureToggleList visibility={ctl.visibility} onToggle={ctl.toggleStructure} embedded steps={ctl.stepStructures} allow={ctl.allowed} />;
+    case "compare":
+      return <ComparePanel ctl={ctl} />;
     default:
       return null;
   }

@@ -31,10 +31,6 @@ const allStats = (state: string | null) => {
   return [nipple, notch, fold, { label: "Linha média–mamilo", value: cm(measurementsOf(state).nippleToMidlineMm), unit: "cm" }, { label: "Mamilo–mamilo", value: cm(betweenNipples(state)), unit: "cm" }, volume];
 };
 
-/** Short name of a breast state ("Sem ptose", "Ptose II") and of an arm position ("Anatômica", "Abdução 90°"). */
-export const breastShort = (id: string | null) => (id ? breastStateById.get(id)?.short ?? id : "Sem ptose");
-export const poseShort = (id: string | null) => (id ? armPoseById.get(id)?.short ?? id : "Anatômica");
-
 // ---- Forma da mama ---------------------------------------------------------------------------------------
 
 export function ShapePanel({ ctl, columns = 3 }: { ctl: ViewerController; columns?: 2 | 3 }) {
@@ -300,6 +296,8 @@ export function toolMeta(ctl: ViewerController): { eyebrow: string; title: strin
       return { eyebrow: "Dissecção", title: "Planos e espaços" };
     case "structures":
       return { eyebrow: "Camadas", title: "Estruturas", action: { label: "Redefinir", run: ctl.showViewStructures } };
+    case "compare":
+      return { eyebrow: "Lado a lado", title: "Comparar" };
     default:
       return null;
   }

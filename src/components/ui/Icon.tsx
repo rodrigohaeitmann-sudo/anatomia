@@ -111,6 +111,10 @@ const paths = {
   ),
   rotate: <path d="M20 12a8 8 0 11-2.3-5.7M20 4v4h-4" strokeLinecap="round" strokeLinejoin="round" />,
   play: <path d="M8 5.5v13l10-6.5z" strokeLinejoin="round" />,
+  pause: <path d="M9 5.5v13M15 5.5v13" strokeLinecap="round" strokeWidth={2.4} />,
+  again: <path d="M4 12a8 8 0 102.3-5.7M4 4v4h4" strokeLinecap="round" strokeLinejoin="round" />,
+  compare: <path d="M12 3.5v17M8.5 6.5h-4v11h4M15.5 6.5h4v11h-4" strokeLinecap="round" strokeLinejoin="round" />,
+  swap: <path d="M5 8.5h13.5L15 5M19 15.5H5.5L9 19" strokeLinecap="round" strokeLinejoin="round" />,
   more: (
     <g fill="currentColor" stroke="none">
       <circle cx="6" cy="12" r="1.6" />

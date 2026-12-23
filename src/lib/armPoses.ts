@@ -17,8 +17,12 @@ export type ArmPose = {
   plane: number;
   elevation: number;
   external: number;
-  clavicle: { elevation: number; retraction: number };
-  scapula: { upward: number; tilt: number };
+  /** degrees from the anatomical position: the clavicle and the scapula on the thorax, and the scapula on the clavicle */
+  clavicle: { elevation: number; retraction: number; rotation: number };
+  scapula: { upward: number; tilt: number; internal: number };
+  acromioclavicular: { tilt: number; internal: number; upward: number };
+  /** length of the coracoclavicular ligaments */
+  ligamentsMm: { conoid: number; trapezoid: number };
   humeralElevation: number;
   muscleStretch: Record<string, number>;
   frames: number[][][][];
@@ -38,6 +42,8 @@ const raw = data as unknown as {
 
 export const armPoses = raw.poses;
 export const armPoseById = new Map(armPoses.map((pose) => [pose.id, pose]));
+/** short name of an arm position ("Anatômica", "Abdução 90°") */
+export const poseShort = (id: string | null) => (id ? armPoseById.get(id)?.short ?? id : "Anatômica");
 export const poseKeyframes = raw.keyframes;
 export type PoseVariant = "desktop" | "mobile";
 export const variantOf = (modelPath: string): PoseVariant => (modelPath.includes("-mobile") ? "mobile" : "desktop");

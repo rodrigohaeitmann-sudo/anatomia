@@ -7,11 +7,14 @@ import { hybridTorsoModel, modelStructures } from "@/lib/modelConfig";
 import { learned } from "@/lib/quiz";
 import { optionKinds, questionIds, type OptionKind } from "@/lib/quizQuestions";
 import { FREE_PACK, useNotes, useProgress, useQuizStore, useSettings, type Note, type TextSize } from "@/lib/store";
+import { poseShort } from "@/lib/armPoses";
+import { breastShort } from "@/lib/breastStates";
 import { relativeDay } from "@/lib/text";
 import { Cover } from "@/components/ui/Cover";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Circ, cx, Dots, Lbl, Stat, Switch } from "@/components/ui/kit";
-import { breastShort, breastStats, poseShort } from "./ToolPanels";
+import { StepTimeline } from "./StepTimeline";
+import { breastStats } from "./ToolPanels";
 import type { ToolId, ViewerController } from "./useViewerController";
 
 export const textSizes: Record<TextSize, string> = { s: "text-[13.5px]", m: "text-[14.5px]", l: "text-[16px]" };
@@ -63,20 +66,26 @@ export function ViewText({ ctl, clamp, className }: { ctl: ViewerController; cla
   );
 }
 
-/** Previous / title with progress dots / next; after the last view, the self-assessment of the pack. */
+/** Previous / title with progress dots / next, and the timeline of an operation; after the last view, the self-assessment of the pack. */
 export function ViewNav({ ctl, className }: { ctl: ViewerController; className?: string }) {
   const count = ctl.pack.views.length;
   const last = ctl.viewIndex >= count - 1;
   return (
-    <div className={cx("flex items-center gap-2.5 rounded-[22px] border border-line bg-surface p-2 shadow-card", className)}>
-      <Circ icon="chevL" tone="warm" onClick={ctl.prevView} disabled={ctl.viewIndex === 0} label="Vista anterior" />
-      <div className="min-w-0 flex-1 text-center">
-        <div className="truncate text-base font-semibold">{ctl.view.title}</div>
-        <div className="mt-1.5 flex justify-center">
-          <Dots count={count} active={ctl.viewIndex} />
+    <div className={cx("rounded-[22px] border border-line bg-surface p-2 shadow-card", className)}>
+      <div className="flex items-center gap-2.5">
+        <Circ icon="chevL" tone="warm" onClick={ctl.prevView} disabled={ctl.viewIndex === 0} label="Vista anterior" />
+        <div className="min-w-0 flex-1 text-center">
+          <div className="truncate text-base font-semibold">{ctl.view.title}</div>
+          {/* (in an operation the timeline tells how far it is) */}
+          {!ctl.steps && (
+            <div className="mt-1.5 flex justify-center">
+              <Dots count={count} active={ctl.viewIndex} />
+            </div>
+          )}
         </div>
+        <Circ icon={last ? "check" : "chevR"} tone="ink" onClick={last ? () => ctl.openTool("quiz") : ctl.nextView} label={last ? "Autoavaliação do pack" : "Próxima vista"} />
       </div>
-      <Circ icon={last ? "check" : "chevR"} tone="ink" onClick={last ? () => ctl.openTool("quiz") : ctl.nextView} label={last ? "Autoavaliação do pack" : "Próxima vista"} />
+      <StepTimeline ctl={ctl} className="mt-1 pr-1" />
     </div>
   );
 }
@@ -171,6 +180,7 @@ export function moreItems(ctl: ViewerController): MoreItem[] {
     { id: "study", icon: "study", label: "Estudo", sub: "Régua, desenho na pele, marcos ósseos, fibras, linhas de referência e zonas de perfurantes", tool: "study" },
     { id: "quiz", icon: "check", label: "Autoavaliação", sub: "Identificar, relacionar, pôr em ordem, palpar e desenhar, com o seu progresso", tool: "quiz" },
     { id: "dissection", icon: "scalpel", label: "Dissecção", sub: "Profundidade, janelas de pele, rebater estruturas e espaços cirúrgicos", tool: "dissection" },
+    { id: "compare", icon: "compare", label: "Comparar", sub: "Antes e depois, duas técnicas ou duas formas da mama lado a lado, com a mesma câmera", tool: "compare" },
     { id: "structures", icon: "layers", label: "Estruturas", sub: "Ligar e desligar cada estrutura do modelo", tool: "structures" },
     { id: "skin", icon: "skin", label: "Pele", sub: "Mostrar a pele (nas vistas de lado, sem os braços)", on: Boolean(ctl.visibility.skin), toggle: () => ctl.toggleStructure("skin") },
     { id: "neuro", icon: "vessel", label: "Vasos e nervos", sub: "Acrescentar os feixes neurovasculares à vista", on: ctl.neuro, toggle: ctl.toggleNeuro },

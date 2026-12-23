@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { Html, OrbitControls, useProgress } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Play, Shirt } from "lucide-react";
+import { Shirt } from "lucide-react";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import type { PackView, ViewOrientation } from "@/data/packs";
@@ -22,11 +22,14 @@ import { ARM_SKIN, showsArms, skinPartOf, skinPartShown, THIGHS_CUT_MM, TRUNK_SK
 import { skinUniforms } from "@/lib/skinShader";
 import { heldInBody, isReconstruction, stepArrows, stepFramesOf, stepReplacesOf, stepSkinIdsOf, stepStructuresOf, stepSurfaceIdsOf } from "@/lib/mammaplastySteps";
 import { hiddenInSteps } from "@/lib/surgeryVisibility";
+import { frameWeight, type StepPlayer } from "@/lib/stepPlayer";
 import { PinStore } from "@/lib/pinStore";
 import type { DrawingReference } from "@/lib/drawingReferences";
 import { AttachmentAreas, FibreLines, LandmarkDots, PerforatorZones, QuizFeedback, RegionHighlight, SkinMarkings, skinMarkNames, useLayerBuffers } from "./viewer/StudyLayers";
+import { Circ } from "@/components/ui/kit";
 import { askedColor, viewAnnotations, type AnnotationEntry, type LabelMode } from "@/lib/annotations";
 import { annotationAnchors, askedPoint, labelPlaces, PackOverlay, SelectionMarker, SpaceOverlay, type AnnotationProps } from "./viewer/Guides";
+import { forward, StillPass, type Beside, type StillModel } from "./viewer/Beside";
 import { CameraLights } from "./viewer/CameraLights";
 import { FloorShadow } from "./viewer/FloorShadow";
 import { Inspector } from "./viewer/Inspector";
@@ -117,6 +120,15 @@ type AnatomyViewerProps = {
   /** step-by-step views: skin as drawn, or forced opaque or see-through; the toggle shows when onSkinMode is given */
   skinMode?: SkinMode;
   onSkinMode?: (mode: SkinMode) => void;
+  /** step-by-step views: told where the sequence is, and commands it (the timeline) */
+  player?: StepPlayer;
+  /** a comparison: one side of the screen keeps a still copy of the model, and the other goes on as before */
+  beside?: Beside | null;
+  onStill?: (id: number, model: StillModel) => void;
+  onSwapSides?: () => void;
+  onEndComparison?: () => void;
+  /** what the live side of a comparison belongs to (its pack) */
+  detail?: string;
   /** structures the user made see-through (ficha: Transparência) */
   userTranslucent?: string[];
   /** the user's notes on this view */
@@ -134,6 +146,7 @@ const SURGERY_MAX_MS = 4500;
 /** height of the floor the figure stands on: just below the cut faces of the thighs */
 const FLOOR = THIGHS_CUT_MM * mm - 0.02;
 const emptyAnchors = new Map<string, Landmark>();
+const noInsets = { top: 0, bottom: 0, right: 0 };
 const emptyNotes: NotePin[] = [];
 const ASKED_PIN = "asked";
 const noEnds: RulerEnd[] = [];
@@ -353,6 +366,72 @@ function CameraFollow({ shift, signature }: { shift: THREE.Vector3; signature: s
   return null;
 }
 
+/** The camera while a sequence is paused: free to be turned, it goes back to where it was when the sequence goes on. */
+type HeldCamera = { hold: () => void; back: () => void; drop: () => void };
+function CameraHold({ signature, held }: { signature: string; held: MutableRefObject<HeldCamera | null> }) {
+  const { camera, controls, invalidate } = useThree();
+  const kept = useRef<{ position: THREE.Vector3; target: THREE.Vector3 } | null>(null);
+  // (another side to look from, or the framing asked for again: there is nothing to go back to)
+  useEffect(() => {
+    kept.current = null;
+  }, [signature]);
+  useEffect(() => {
+    const orbit = controls as unknown as { target: THREE.Vector3; update: () => void } | null;
+    let frame = 0;
+    held.current = {
+      hold: () => {
+        if (orbit) kept.current ??= { position: camera.position.clone(), target: orbit.target.clone() };
+      },
+      drop: () => {
+        kept.current = null;
+      },
+      back: () => {
+        const goal = kept.current;
+        kept.current = null;
+        if (!orbit || !goal || (camera.position.distanceTo(goal.position) < 1e-3 && orbit.target.distanceTo(goal.target) < 1e-3)) return;
+        // round the target, not through the body
+        const from = new THREE.Spherical().setFromVector3(camera.position.clone().sub(orbit.target));
+        const to = new THREE.Spherical().setFromVector3(goal.position.clone().sub(goal.target));
+        const turn = THREE.MathUtils.euclideanModulo(to.theta - from.theta + Math.PI, 2 * Math.PI) - Math.PI;
+        const fromTarget = orbit.target.clone();
+        const now = new THREE.Spherical();
+        const start = performance.now();
+        cancelAnimationFrame(frame);
+        const step = (time: number) => {
+          const t = Math.min(1, (time - start) / 700);
+          const k = ease(t);
+          now.set(THREE.MathUtils.lerp(from.radius, to.radius, k), THREE.MathUtils.lerp(from.phi, to.phi, k), from.theta + turn * k);
+          orbit.target.lerpVectors(fromTarget, goal.target, k);
+          camera.position.setFromSpherical(now).add(orbit.target);
+          orbit.update();
+          invalidate();
+          if (t < 1) frame = requestAnimationFrame(step);
+        };
+        frame = requestAnimationFrame(step);
+      },
+    };
+    return () => {
+      cancelAnimationFrame(frame);
+      held.current = null;
+    };
+  }, [camera, controls, invalidate, held]);
+  return null;
+}
+
+/** What a side of a comparison shows; on the still one, with the ways to swap them and to leave. */
+function SideCaption({ title, detail, top, mobile, onSwap, onEnd }: { title: string; detail: string; top: number; mobile: boolean; onSwap?: () => void; onEnd?: () => void }) {
+  return (
+    <div className={`glass absolute z-10 flex items-center gap-1 rounded-[18px] border border-line py-1 text-xs leading-tight text-ink-2 shadow-glass ${mobile ? "left-3" : "left-4"} max-w-[calc(100%-5.5rem)] ${onEnd ? "pl-3 pr-1" : "pointer-events-none px-3"}`} style={{ top }}>
+      <span className="min-w-0 py-0.5">
+        <span className="block text-[11px] text-muted">{detail}</span>
+        <span className="font-semibold text-ink">{title}</span>
+      </span>
+      {onSwap && <Circ icon="swap" size={mobile ? 36 : 30} iconSize={16} tone="clear" onClick={onSwap} label="Trocar os lados da comparação" className="shrink-0" />}
+      {onEnd && <Circ icon="x" size={mobile ? 36 : 30} iconSize={15} tone="clear" onClick={onEnd} label="Sair da comparação" className="shrink-0" />}
+    </div>
+  );
+}
+
 function Invalidator({ deps }: { deps: unknown[] }) {
   const invalidate = useThree((state) => state.invalidate);
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -428,13 +507,26 @@ function modelExtent(root: THREE.Object3D) {
 }
 
 export function AnatomyViewer(props: AnatomyViewerProps) {
-  const { view, viewKey, caption, visibility, viewMode, frameSignal, modelPath, lowPower, cut, dissection, selected, focus, onSelect, onOpenDetails, onSection, layout = "desktop", labelMode = "names", activePin = null, onPin, insets } = props;
-  const { study = defaultStudy, selectedPart = null, selectedLandmark = null, attachmentFocus = null, review = {}, finger = null, onPalpation, rulerEnds = noEnds, onRuler, quiz = null, asked = null, onExam, drawing = null, onStrokes, onDrawing, onPickLandmark, onPickAttachment, pose = null, onPoseSettled, breast = null, onBreastSettled, skinMode = "auto", onSkinMode, userTranslucent, notePins = emptyNotes, onOpenNote } = props;
+  const { view, viewKey, caption, visibility, viewMode, frameSignal, modelPath, lowPower, cut, dissection, selected, focus, onSelect, onOpenDetails, onSection, layout = "desktop", labelMode = "names", activePin = null, onPin } = props;
+  const { study = defaultStudy, selectedPart = null, selectedLandmark = null, attachmentFocus = null, review = {}, finger = null, onPalpation, rulerEnds = noEnds, onRuler, quiz = null, asked = null, onExam, drawing = null, onStrokes, onDrawing, onPickLandmark, onPickAttachment, pose = null, onPoseSettled, breast = null, onBreastSettled, skinMode = "auto", onSkinMode, player, beside = null, onStill, onSwapSides, onEndComparison, detail, userTranslucent, notePins = emptyNotes, onOpenNote } = props;
   const mobile = layout === "mobile";
+  const stageRef = useRef<HTMLDivElement>(null);
+  const [upright, setUpright] = useState(false);
+  useEffect(() => {
+    if (!stageRef.current) return;
+    const observer = new ResizeObserver(([entry]) => setUpright(entry.contentRect.height > entry.contentRect.width));
+    observer.observe(stageRef.current);
+    return () => observer.disconnect();
+  }, []);
+  /** two models: one over the other on an upright phone, between the bars, and one beside the other where there is width */
+  const split = beside?.model ? (mobile && upright ? "rows" : "columns") : null;
+  const insets = split === "rows" ? noInsets : props.insets;
   const [handle, setHandle] = useState<ModelHandle | null>(null);
   const [canvas, setCanvas] = useState(0);
   const [extent, setExtent] = useState<THREE.Box3 | null>(null);
   const [section, setSection] = useState<SectionResult | null>(null);
+  /** the model and the plane of that section */
+  const sectionOf = useRef<{ handle: ModelHandle; cut: object } | null>(null);
   const space = useMemo(() => surgicalSpaces.find((item) => item.id === dissection.space) ?? null, [dissection.space]);
 
   // ---- visibility (toggles, dissection depth, space) -------------------------------------------
@@ -504,7 +596,7 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
     return map;
   }, [view, handle, ownAnchors, found, notePins, labelMode, asked]);
   const pinStore = useMemo(() => new PinStore(), []);
-  const places = useMemo(() => (handle && ownAnchors.size ? labelPlaces(view, space, handle.snap) : null), [handle, view, space, ownAnchors]);
+  const labelSpots = useMemo(() => (handle && ownAnchors.size ? labelPlaces(view, space, handle.snap) : null), [handle, view, space, ownAnchors]);
   const findPlaces = useCallback((points: Map<string, Landmark>) => setFound({ of: ownAnchors, points }), [ownAnchors]);
   const shellRef = useRef<HTMLDivElement>(null);
   const [shellSize, setShellSize] = useState({ width: 0, height: 0 });
@@ -519,15 +611,18 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
   const orientation = view.orientation;
   const focusAnchor = focus ? (focus.point ?? handle?.snap(focus.structure, structureById.get(focus.structure)?.labelAnchor ?? L.breastCenter) ?? structureById.get(focus.structure)?.labelAnchor) : undefined;
   const anchor = focusAnchor ?? (view.anchor ? resolvePoint(view.anchor) : undefined) ?? (space ? resolvePoint(space.centre) : undefined) ?? L.breastCenter;
-  // a step-by-step sequence shows the whole breast and the specimen beside it: phones (narrow canvas) step back
-  const distance = (view.distance ?? (space ? 0.8 : 1)) * (mobile && view.surgery ? 1.45 : 1);
+  // a step-by-step sequence shows the whole breast and the specimen beside it: a narrow canvas (phones, half a screen) steps back
+  // ... and two views that turn round different points need both in the picture
+  const facing = split && !focusAnchor ? beside?.model?.anchor : undefined;
+  const between = facing ? Math.hypot(facing[0] - anchor[0], facing[1] - anchor[1], facing[2] - anchor[2]) : 0;
+  const distance = Math.max((view.distance ?? (space ? 0.8 : 1)) * (split === "columns" && view.cut ? 1.65 : split === "columns" || (mobile && view.surgery && !split) ? 1.45 : 1), between * (split === "columns" ? 0.9 : 0.45));
   const frame = useMemo(() => framing(orientation, anchor, focusAnchor ? focus?.distance ?? 0.55 : distance, focus?.from, focusAnchor ? undefined : view.turn), [orientation, anchor, focusAnchor, distance, focus?.from, focus?.distance, view.turn]);
   const look = useMemo(lookOf, []);
   skinUniforms.uSkinSaturation.value = look.skinSaturation;
   const rotationMatrix = useMemo(() => new THREE.Matrix4().makeRotationFromEuler(frame.rotation), [frame.rotation]);
   // the steps of one surgical technique seen from the same side share the camera: the tissue moves, the point of view
   // the user chose stays
-  const cameraSignature = `${view.surgery ? `passos:${view.surgery.technique}:${view.orientation}` : viewKey}|${space?.id ?? ""}|${focus?.nonce ?? ""}|${frameSignal}`;
+  const cameraSignature = `${view.surgery ? `passos:${view.surgery.technique}:${view.orientation}` : viewKey}|${space?.id ?? ""}|${focus?.nonce ?? ""}|${frameSignal}|${split ?? ""}|${facing?.join() ?? ""}`;
 
   // ---- clipping planes (defined in model space, applied in world space) --------------------------
   const cutWorld = useRef(new THREE.Plane()).current;
@@ -709,11 +804,15 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
       live = false;
     };
   }, [planKey, handle]);
-  // ---- step-by-step sequence (reduction mammaplasty): animate the key frame, on the breast it was planned on ---
+  // ---- step-by-step sequence of an operation: animate the key frame, on the breast it was planned on ---
   const surgery = view.surgery ?? null;
   const [surgeryAnimating, setSurgeryAnimating] = useState(false);
+  /** the timeline left the sequence between two stages, at this level ("held": the finger still moves it): what the view points at is not there yet */
+  const [partway, setPartway] = useState<number | "held" | null>(null);
   const [replay, setReplay] = useState(0);
-  const surgeryRun = useRef<{ technique: string | null; level: number; goal: string; token: number; root: THREE.Object3D | null; replay: number }>({ technique: null, level: 0, goal: "", token: 0, root: null, replay: 0 });
+  const [resume, setResume] = useState(0);
+  const heldCamera = useRef<HeldCamera | null>(null);
+  const surgeryRun = useRef<{ technique: string | null; level: number; goal: string; token: number; root: THREE.Object3D | null; replay: number; resume: number }>({ technique: null, level: 0, goal: "", token: 0, root: null, replay: 0, resume: 0 });
   const motion = useRef<Motion>({ technique: "", from: 0, to: 0, level: 0, active: false, end: 0 });
   useEffect(() => {
     if (!handle) return;
@@ -731,20 +830,27 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
         run.token += 1;
         run.goal = "";
         setSurgeryAnimating(false);
+        setPartway(null);
       }
+      player?.tell({ technique: null, level: 0, moving: false });
       void handle.setSkinHole(false);
       return;
     }
     const replaying = replay !== run.replay;
+    const resuming = resume !== run.resume;
     run.replay = replay;
+    run.resume = resume;
     const goal = `${surgery.technique}:${surgery.frame}`;
     // already there, or on the way
-    if (!replaying && run.goal === goal) return;
+    if (!replaying && !resuming && run.goal === goal) return;
     run.goal = goal;
+    if (!resuming) heldCamera.current?.drop();
     const token = ++run.token;
     const live = () => run.token === token;
     (async () => {
       setSurgeryAnimating(true);
+      setPartway(null);
+      player?.tell({ moving: true });
       try {
         await handle.prepareBreast();
         if (!live()) return;
@@ -762,8 +868,8 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
         const hi = Math.ceil(Math.max(from, to));
         const weight = stepFramesOf(surgery.technique)
           .slice(lo + 1, hi + 1)
-          .reduce((sum, item) => sum + (item.id.includes(":") ? 0.5 : 1), 0);
-        const duration = Math.min(SURGERY_MAX_MS, SURGERY_MS * weight);
+          .reduce((sum, item) => sum + frameWeight(item.id), 0);
+        const duration = Math.min(SURGERY_MAX_MS, SURGERY_MS * weight * (resuming && hi > lo ? Math.abs(to - from) / (hi - lo) : 1));
         motion.current = { technique: surgery.technique, from, to, level: from, active: duration > 0, end: 0 };
         await new Promise<void>((resolve) => {
           const start = performance.now();
@@ -773,6 +879,7 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
             run.level = from + (to - from) * ease(k);
             motion.current.level = run.level;
             handleRef.current?.setSurgeryLevel(run.level);
+            player?.tell({ technique: surgery.technique, level: run.level });
             if (k < 1) requestAnimationFrame(step);
             else resolve();
           };
@@ -786,18 +893,64 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
       }
       if (!live()) return;
       setSurgeryAnimating(false);
+      player?.tell({ moving: false });
       handleRef.current?.refresh();
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [surgery?.technique, surgery?.frame, replay, handle]);
+  }, [surgery?.technique, surgery?.frame, replay, resume, handle]);
   useEffect(
     () => () => {
       surgeryRun.current.token += 1;
     },
     [],
   );
-  const canReplay = Boolean(surgery && surgery.replayFrom !== null && surgery.frame > 0);
-  const animating = poseAnimating || breastAnimating || surgeryAnimating || plansLoading;
+  // the timeline
+  useEffect(() => {
+    if (!player) return;
+    const run = surgeryRun.current;
+    /** stops the animation where it is */
+    const stop = () => {
+      run.token += 1;
+      setSurgeryAnimating(false);
+      player.tell({ moving: false });
+    };
+    const arrived = () => run.goal === `${run.technique}:${run.level}`;
+    /** at the stage of the view, whose labels come back; or on the way to it */
+    const rest = () => {
+      heldCamera.current?.hold();
+      setPartway(arrived() ? null : run.level);
+      handleRef.current?.refresh();
+    };
+    const remote = {
+      seek: (level: number, from: number, to: number) => {
+        if (!run.technique) return;
+        stop();
+        run.goal = `${run.technique}:${to}`; // the view that opens finds it there
+        run.level = level;
+        motion.current = { technique: run.technique, from, to, level, active: level < to, end: performance.now() };
+        setPartway("held");
+        handleRef.current?.setSurgeryLevel(level);
+        player.tell({ level });
+      },
+      settle: rest,
+      pause: () => {
+        stop();
+        rest();
+      },
+      resume: () => {
+        heldCamera.current?.back();
+        if (!arrived()) setResume((value) => value + 1);
+      },
+      replay: () => setReplay((value) => value + 1),
+    };
+    player.remote = remote;
+    return () => {
+      if (player.remote === remote) player.remote = null;
+    };
+  }, [player]);
+  const animating = poseAnimating || breastAnimating || surgeryAnimating || plansLoading || partway === "held";
+  /** what the view says is not on the model: its labels wait */
+  const unsettled = animating || partway !== null;
   // the chart itself, to carry loose overlay points (skin markings, perforator zones) with the breast
   const [breastSides, setBreastSides] = useState<Record<BreastSideId, BreastSide> | null>(null);
   useEffect(() => {
@@ -811,13 +964,18 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
     };
   }, [settledBreast, breastSides]);
   const mats = useMemo(() => boneMatrices(settledPose, 1), [settledPose]);
-  const anchorShift = useMemo(() => {
-    const shift = new THREE.Vector3();
-    if ((!settledPose && settledBreast <= 0) || animating || focusAnchor || !handle || view.follow === false) return shift;
-    const moved = handle.snap.follow(anchor);
-    return shift.set(moved[0] - anchor[0], moved[1] - anchor[1], moved[2] - anchor[2]).applyEuler(frame.rotation);
+  /** where the point the view turns round is now, with the arm and the breast as they are */
+  const anchorNow = useMemo(() => {
+    if ((!settledPose && settledBreast <= 0) || animating || focusAnchor || !handle || view.follow === false) return anchor;
+    return handle.snap.follow(anchor);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settledPose, settledBreast, animating, Boolean(focusAnchor), handle, anchor[0], anchor[1], anchor[2], frame.rotation, view.follow]);
+  }, [settledPose, settledBreast, animating, Boolean(focusAnchor), handle, anchor[0], anchor[1], anchor[2], view.follow]);
+  // (side by side the camera turns round the middle of the points of both sides)
+  const anchorShift = useMemo(() => {
+    const [x, y, z] = anchorNow.map((value, k) => (facing ? (value + facing[k]) / 2 : value) - anchor[k]);
+    return new THREE.Vector3(x, y, z).applyEuler(frame.rotation);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [anchorNow, facing, anchor[0], anchor[1], anchor[2], frame.rotation]);
 
   const landmarkItems = useMemo(() => {
     if (animating) return [];
@@ -908,7 +1066,7 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
   const skinTools = useSkinTools({
     root: handle && !animating ? handle.root : null,
     wanted: closed || (study.ruler && study.rulerOnSkin) ? "skin" : study.ruler ? "points" : null,
-    shape: [settledPose, settledBreast, surgery?.technique, surgery?.frame, replay, ...displaced].join("|"),
+    shape: [settledPose, settledBreast, surgery?.technique, surgery?.frame, replay, partway, ...displaced].join("|"),
     present,
     pose: settledPose,
     mats,
@@ -953,6 +1111,31 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
     setExtent((current) => current ?? modelExtent(next.root));
   }, []);
 
+  // ---- comparison: a still copy of what is on the model ------------------------------------------
+  const bodyRef = useRef<THREE.Group>(null);
+  const pictureRef = useRef<HTMLCanvasElement>(null);
+  const taken = useRef(0);
+  // (looked at whenever something changes, until the view that was asked for stands still on the model with its cut filled)
+  useEffect(() => {
+    if (!beside?.take || taken.current === beside.id || !handle || animating || !handle.wears(visible)) return;
+    const there = settledPose === pose && breastRun.current.level === breastLevel(breast) && (!surgery || partway !== null || (surgeryRun.current.technique === surgery.technique && surgeryRun.current.level === surgery.frame));
+    if (!there || (cutModel && (sectionOf.current?.cut !== cutModel || sectionOf.current.handle !== handle))) return;
+    taken.current = beside.id;
+    onStill?.(beside.id, { ...handle.freeze(), section: cutModel ? section : null, facing: cutModel?.plane.normal ?? null, anchor: anchorNow });
+  });
+  // the still side turns the same camera
+  useEffect(() => {
+    const picture = pictureRef.current;
+    if (!picture) return;
+    const send = (event: PointerEvent | WheelEvent) => forward(event, shellRef.current?.querySelector("canvas") ?? undefined);
+    picture.addEventListener("pointerdown", send);
+    picture.addEventListener("wheel", send, { passive: false });
+    return () => {
+      picture.removeEventListener("pointerdown", send);
+      picture.removeEventListener("wheel", send);
+    };
+  }, [split]);
+
   // ---- cross-section (debounced CPU slicing) -----------------------------------------------------
   useEffect(() => {
     if (!cutModel || !handle || !cut.axis) {
@@ -963,6 +1146,7 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
     const axis = cut.axis;
     const timer = window.setTimeout(() => {
       const result = computeSection(handle.sliceTargets(), axis, cutModel.plane);
+      sectionOf.current = { handle, cut: cutModel };
       setSection(result);
       onSection({ result, axis, positionModel: cutModel.position });
     }, 140);
@@ -970,162 +1154,172 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
   }, [cutModel, handle, cut.axis, onSection]);
 
 
-  // light sand stage (MamaFlow Anatomia): the canvas fills the area its layout gives it
-  const shellClass = "viewer-shell stage-bg absolute inset-0 overflow-hidden";
+  const captionTop = (insets?.top ?? 0) + (mobile ? 10 : 16);
+  /** the two halves of a comparison, between the bars of the phone */
+  const [above, below] = [props.insets?.top ?? 0, props.insets?.bottom ?? 0];
+  const half = `calc((100% - ${above + below}px) / 2)`;
+  const places = {
+    still: split === "rows" ? { top: above, height: half, left: 0, right: 0 } : { top: 0, bottom: 0, left: 0, width: "50%" },
+    live: split === "rows" ? { bottom: below, height: half, left: 0, right: 0 } : { top: 0, bottom: 0, left: split ? "50%" : 0, right: 0 },
+  };
 
+  // light sand stage (MamaFlow Anatomia): the canvas fills the area its layout gives it
   return (
-    <div ref={shellRef} className={shellClass} aria-busy={!handle || animating}>
-      <span className="sr-only">{caption}</span>
-      {space && (
-        <div className="pointer-events-none absolute left-3 z-10" style={{ top: (insets?.top ?? 0) + 12 }}>
-          <span className="glass rounded-full border border-line px-3 py-1.5 text-xs font-semibold text-ink shadow-glass">{space.label}</span>
+    <div ref={stageRef} className="viewer-shell stage-bg absolute inset-0 overflow-hidden" aria-busy={!handle || animating}>
+      {beside && split && (
+        <div className="absolute overflow-hidden" style={places.still}>
+          <canvas ref={pictureRef} className="absolute inset-0 h-full w-full cursor-grab touch-none" role="img" aria-label={`${beside.detail}: ${beside.title}`} />
+          <SideCaption title={beside.title} detail={beside.detail} top={captionTop} mobile={mobile} onSwap={onSwapSides} onEnd={onEndComparison} />
+          <div className={`pointer-events-none absolute bg-line ${split === "rows" ? "inset-x-0 bottom-0 h-px" : "inset-y-0 right-0 w-px"}`} aria-hidden />
         </div>
       )}
-      <Canvas
-        key={canvas}
-        frameloop="demand"
-        camera={{ position: frame.position.toArray(), fov: 40, near: 0.05, far: 200 }}
-        shadows={!lowPower}
-        dpr={lowPower ? [1, 1.5] : [1, 2]}
-        gl={{ antialias: true, localClippingEnabled: true, toneMapping: look.toneMapping, toneMappingExposure: look.exposure, powerPreference: "high-performance" }}
-        onCreated={({ gl }) => {
-          // phones take the graphics card from pages left in the background: the scene is then built again
-          gl.domElement.addEventListener("webglcontextlost", () => window.setTimeout(() => gl.domElement.isConnected && setCanvas((value) => value + 1), 200));
-        }}
-        onPointerMissed={(event) => {
-          if (event.type !== "click") return;
-          onSelect(null);
-          onPin?.(null);
-        }}
-      >
-        <StudioEnvironment intensity={look.environment} />
-        <hemisphereLight args={["#fffaf4", "#cdbba6", look.hemisphere]} />
-        <CameraLights intensity={look.lights} shadows={!lowPower} />
-        <group rotation={frame.rotation}>
-          <Suspense fallback={<LoadingModel />}>
-            <HybridModel
-              modelPath={modelPath}
-              visible={visible}
-              activeStructures={activeStructures}
-              viewMode={viewMode}
-              planes={planes}
-              selected={selected}
-              highlight={highlight}
-              emphasised={emphasised}
-              manipulation={dissection.manipulations}
-              retracted={dissection.retracted}
-              lowPower={lowPower}
-              selectedMeshes={selectedMeshes}
-              translucent={translucent}
-              solid={solid}
-              proximity={study.proximity}
-              fadeMs={view.surgery ? 650 : 0}
-              hiddenMeshes={hiddenMeshes}
-              posed={Boolean(pose || settledPose || poseAnimating)}
-              opened={stepFrame > 0 || Boolean(lensAt)}
-              pickSkin={palpating || (study.ruler && study.rulerOnSkin)}
-              onReady={handleReady}
-              onPick={(structure, info) => {
-                // a tap within 9 mm of a shown landmark picks the landmark (rulers and quizzes still get the point)
-                if (info && onPickLandmark && study.landmarks && !quiz) {
-                  let best: string | null = null;
-                  let bestMm = 9;
-                  for (const item of landmarkItems) {
-                    const d = Math.hypot(item.point[0] - info.point[0], item.point[1] - info.point[1], item.point[2] - info.point[2]) / mm;
-                    if (d < bestMm) {
-                      bestMm = d;
-                      best = item.id;
+      <div ref={shellRef} className="absolute overflow-hidden" style={places.live}>
+        <span className="sr-only">{caption}</span>
+        {space && !split && (
+          <div className="pointer-events-none absolute left-3 z-10" style={{ top: (insets?.top ?? 0) + 12 }}>
+            <span className="glass rounded-full border border-line px-3 py-1.5 text-xs font-semibold text-ink shadow-glass">{space.label}</span>
+          </div>
+        )}
+        <Canvas
+          key={canvas}
+          frameloop="demand"
+          camera={{ position: frame.position.toArray(), fov: 40, near: 0.05, far: 200 }}
+          shadows={!lowPower}
+          dpr={lowPower ? [1, 1.5] : [1, 2]}
+          gl={{ antialias: true, localClippingEnabled: true, toneMapping: look.toneMapping, toneMappingExposure: look.exposure, powerPreference: "high-performance" }}
+          onCreated={({ gl }) => {
+            // phones take the graphics card from pages left in the background: the scene is then built again
+            gl.domElement.addEventListener("webglcontextlost", () => window.setTimeout(() => gl.domElement.isConnected && setCanvas((value) => value + 1), 200));
+          }}
+          onPointerMissed={(event) => {
+            if (event.type !== "click") return;
+            onSelect(null);
+            onPin?.(null);
+          }}
+        >
+          <StudioEnvironment intensity={look.environment} />
+          <hemisphereLight args={["#fffaf4", "#cdbba6", look.hemisphere]} />
+          <CameraLights intensity={look.lights} shadows={!lowPower} />
+          <group ref={bodyRef} rotation={frame.rotation}>
+            {beside?.model && <StillPass still={beside.model} body={bodyRef} picture={pictureRef} />}
+            <Suspense fallback={<LoadingModel />}>
+              <HybridModel
+                modelPath={modelPath}
+                visible={visible}
+                activeStructures={activeStructures}
+                viewMode={viewMode}
+                planes={planes}
+                selected={selected}
+                highlight={highlight}
+                emphasised={emphasised}
+                manipulation={dissection.manipulations}
+                retracted={dissection.retracted}
+                lowPower={lowPower}
+                selectedMeshes={selectedMeshes}
+                translucent={translucent}
+                solid={solid}
+                proximity={study.proximity}
+                fadeMs={view.surgery ? 650 : 0}
+                hiddenMeshes={hiddenMeshes}
+                posed={Boolean(pose || settledPose || poseAnimating)}
+                opened={stepFrame > 0 || Boolean(lensAt)}
+                pickSkin={palpating || (study.ruler && study.rulerOnSkin)}
+                onReady={handleReady}
+                onPick={(structure, info) => {
+                  // a tap within 9 mm of a shown landmark picks the landmark (rulers and quizzes still get the point)
+                  if (info && onPickLandmark && study.landmarks && !quiz) {
+                    let best: string | null = null;
+                    let bestMm = 9;
+                    for (const item of landmarkItems) {
+                      const d = Math.hypot(item.point[0] - info.point[0], item.point[1] - info.point[1], item.point[2] - info.point[2]) / mm;
+                      if (d < bestMm) {
+                        bestMm = d;
+                        best = item.id;
+                      }
+                    }
+                    if (best) {
+                      onPickLandmark(best, info);
+                      return;
                     }
                   }
-                  if (best) {
-                    onPickLandmark(best, info);
-                    return;
-                  }
-                }
-                onSelect(structure, info);
-              }}
-            />
-          </Suspense>
-          {landmarkItems.length > 0 && <LandmarkDots items={landmarkItems} selected={selectedLandmark} review={reviewStatus} showNames={labelMode !== "hidden" || Boolean(selectedLandmark)} />}
-          {attachmentItems.length > 0 && !animating && (
-            <AttachmentAreas items={attachmentItems} buffers={buffers} planes={cutModel && cut.scope === "all" ? [cutWorld] : []} mats={settledPose ? mats : null} onPick={(item) => onPickAttachment?.(item)} />
-          )}
-          {fibreItems.length > 0 && !animating && <FibreLines items={fibreItems} buffers={buffers} pose={settledPose} />}
-          {selectedRegion && !animating && <RegionHighlight key={settledPose ?? "rest"} root={handle?.root ?? null} structure={selectedRegion.structure} labelIndex={selectedRegion.labelIndex} buffers={buffers} />}
-          {markings.length > 0 && <SkinMarkings markings={markings} />}
-          {zones.length > 0 && <PerforatorZones zones={zones} />}
-          {skinTools.found && <FingerMark found={skinTools.found} />}
-          {skinTools.tape && <TapeMark ends={skinTools.tape.ends} way={skinTools.tape.way} />}
-          {skinTools.answer && quiz && <PalpateFeedback {...skinTools.answer} name={quiz.name} />}
-          {skinTools.body && skinTools.drawn && <DrawnMark body={skinTools.body} strokes={skinTools.drawn.strokes} result={skinTools.drawn.told.result} reference={skinTools.drawn.reference} />}
-          {drawing && !drawing.compared && skinTools.body && handle && onStrokes && <SkinPen body={skinTools.body} root={handle.root} onStrokes={onStrokes} />}
-          {palpating && <SkinLens centre={lensAt} radius={lensMm(lensOver)} />}
-          {quizPoint && quiz && <QuizFeedback target={quizPoint} guess={quiz.guess} name={quiz.name} />}
-          <SectionCaps section={section} planeNormal={cutModel ? cutModel.plane.normal : null} selected={selected} />
-          {!animating && !closed && !asked && <PackOverlay view={view} snap={handle?.snap ?? null} annotations={annotations} store={pinStore} />}
-          <MotionArrows motion={motion} technique={view.surgery?.technique ?? null} />
-          {space && !animating && !closed && !asked && <SpaceOverlay space={space} snap={handle?.snap ?? null} annotations={annotations} store={pinStore} />}
-          {asked && handle && !animating && <ShownThrough root={handle.root} about={asked.about} color={askedColor} />}
-          {selected && !animating && <SelectionMarker structure={selected} snap={handle?.snap ?? null} showName={!mobile && labelMode !== "hidden"} />}
-        </group>
-        {!lowPower && <FloorShadow y={FLOOR} />}
-        <OrbitControls makeDefault enableDamping dampingFactor={0.12} />
-        <CameraDirector position={frame.position} target={frame.target} signature={cameraSignature} scene={`${viewKey}|${focus?.nonce ?? ""}`} smooth={Boolean(view.surgery)} settled={anchorShift.lengthSq() === 0} />
-        <CameraFollow shift={anchorShift} signature={cameraSignature} />
-        <Invalidator deps={[cutModel, skinModel, rotationMatrix]} />
-        {insets && <ViewInsets top={insets.top} bottom={insets.bottom} />}
-        <Inspector busy={!handle || animating} store={pinStore} />
-        <PinProjector anchors={animating ? emptyAnchors : allAnchors} rotation={frame.rotation} store={pinStore} />
-        {places && !animating && !closed && !asked && labelMode !== "hidden" && found?.of !== ownAnchors && <PinSeeker places={places} rotation={frame.rotation} store={pinStore} onFound={findPlaces} />}
-      </Canvas>
-      {allAnchors.size > 0 && (
-        <PinOverlay
-          store={pinStore}
-          entries={allEntries}
-          activePin={asked ? null : activePin}
-          onPin={asked || !onPin ? () => undefined : onPin}
-          onOpenDetails={onOpenDetails ?? ((structure) => onSelect(structure))}
-          onOpenNote={onOpenNote}
-          showNames={labelMode === "names" || Boolean(asked?.name)}
-          compact={mobile}
-          width={shellSize.width}
-          height={shellSize.height}
-          insets={insets ?? { top: 0, bottom: 0 }}
-        />
-      )}
-      {/* (its caption may name what a question asks for, and the pin has the room) */}
-      {surgery && !asked?.pin && (
-        <div
-          className={`glass absolute z-10 flex flex-wrap items-center gap-1.5 rounded-[18px] border border-line py-1 pl-3 pr-1 text-xs text-ink-2 shadow-glass ${mobile ? "left-3 max-w-[calc(100%-5.5rem)]" : "left-4 max-w-[60%]"}`}
-          style={{ top: (insets?.top ?? 0) + (mobile ? 10 : 16) }}
-        >
-          <span className="mr-0.5 font-semibold text-ink">{surgery.caption ?? stepFramesOf(surgery.technique)[surgery.frame]?.label}</span>
-          {/* (the tools on the skin show it closed) */}
-          {onSkinMode && !closed && (
-            <button
-              type="button"
-              onClick={() => onSkinMode(skinOpaque ? "translucent" : "opaque")}
-              className="flex items-center gap-1 rounded-full bg-warm px-2.5 py-1 font-semibold text-ink transition active:bg-line"
-              aria-label={skinOpaque ? "Deixar a pele transparente" : "Deixar a pele opaca"}
-              aria-pressed={skinMode !== "auto"}
-            >
-              <Shirt size={12} /> {skinOpaque ? "Pele transparente" : "Pele opaca"}
-            </button>
-          )}
-          {canReplay && (
-            <button
-              type="button"
-              onClick={() => setReplay((value) => value + 1)}
-              disabled={surgeryAnimating}
-              className="flex items-center gap-1 rounded-full bg-rose-tint px-2.5 py-1 font-semibold text-rose-deep transition enabled:active:bg-rose-bg disabled:opacity-50"
-              aria-label="Rever a animação deste passo"
-            >
-              <Play size={12} /> Rever
-            </button>
-          )}
-        </div>
-      )}
+                  onSelect(structure, info);
+                }}
+              />
+            </Suspense>
+            {landmarkItems.length > 0 && <LandmarkDots items={landmarkItems} selected={selectedLandmark} review={reviewStatus} showNames={labelMode !== "hidden" || Boolean(selectedLandmark)} />}
+            {attachmentItems.length > 0 && !animating && (
+              <AttachmentAreas items={attachmentItems} buffers={buffers} planes={cutModel && cut.scope === "all" ? [cutWorld] : []} mats={settledPose ? mats : null} onPick={(item) => onPickAttachment?.(item)} />
+            )}
+            {fibreItems.length > 0 && !animating && <FibreLines items={fibreItems} buffers={buffers} pose={settledPose} />}
+            {selectedRegion && !animating && <RegionHighlight key={settledPose ?? "rest"} root={handle?.root ?? null} structure={selectedRegion.structure} labelIndex={selectedRegion.labelIndex} buffers={buffers} />}
+            {markings.length > 0 && <SkinMarkings markings={markings} />}
+            {zones.length > 0 && <PerforatorZones zones={zones} />}
+            {skinTools.found && <FingerMark found={skinTools.found} />}
+            {skinTools.tape && <TapeMark ends={skinTools.tape.ends} way={skinTools.tape.way} />}
+            {skinTools.answer && quiz && <PalpateFeedback {...skinTools.answer} name={quiz.name} />}
+            {skinTools.body && skinTools.drawn && <DrawnMark body={skinTools.body} strokes={skinTools.drawn.strokes} result={skinTools.drawn.told.result} reference={skinTools.drawn.reference} />}
+            {drawing && !drawing.compared && skinTools.body && handle && onStrokes && <SkinPen body={skinTools.body} root={handle.root} onStrokes={onStrokes} />}
+            {palpating && <SkinLens centre={lensAt} radius={lensMm(lensOver)} />}
+            {quizPoint && quiz && <QuizFeedback target={quizPoint} guess={quiz.guess} name={quiz.name} />}
+            <SectionCaps section={section} planeNormal={cutModel ? cutModel.plane.normal : null} selected={selected} />
+            {!unsettled && !closed && !asked && <PackOverlay view={view} snap={handle?.snap ?? null} annotations={annotations} store={pinStore} />}
+            <MotionArrows motion={motion} technique={view.surgery?.technique ?? null} />
+            {space && !unsettled && !closed && !asked && <SpaceOverlay space={space} snap={handle?.snap ?? null} annotations={annotations} store={pinStore} />}
+            {asked && handle && !animating && <ShownThrough root={handle.root} about={asked.about} color={askedColor} />}
+            {selected && !animating && <SelectionMarker structure={selected} snap={handle?.snap ?? null} showName={!mobile && labelMode !== "hidden"} />}
+          </group>
+          {!lowPower && <FloorShadow y={FLOOR} />}
+          <OrbitControls makeDefault enableDamping dampingFactor={0.12} />
+          <CameraDirector position={frame.position} target={frame.target} signature={cameraSignature} scene={`${viewKey}|${focus?.nonce ?? ""}`} smooth={Boolean(view.surgery)} settled={anchorShift.lengthSq() === 0} />
+          <CameraFollow shift={anchorShift} signature={cameraSignature} />
+          <CameraHold signature={cameraSignature} held={heldCamera} />
+          <Invalidator deps={[cutModel, skinModel, rotationMatrix]} />
+          {insets && <ViewInsets top={insets.top} bottom={insets.bottom} />}
+          <Inspector busy={!handle || animating} store={pinStore} />
+          <PinProjector anchors={unsettled ? emptyAnchors : allAnchors} rotation={frame.rotation} store={pinStore} />
+          {labelSpots && !unsettled && !closed && !asked && labelMode !== "hidden" && found?.of !== ownAnchors && <PinSeeker places={labelSpots} rotation={frame.rotation} store={pinStore} onFound={findPlaces} />}
+        </Canvas>
+        {allAnchors.size > 0 && (
+          <PinOverlay
+            store={pinStore}
+            entries={allEntries}
+            activePin={asked ? null : activePin}
+            onPin={asked || !onPin ? () => undefined : onPin}
+            onOpenDetails={onOpenDetails ?? ((structure) => onSelect(structure))}
+            onOpenNote={onOpenNote}
+            showNames={labelMode === "names" || Boolean(asked?.name)}
+            compact={mobile}
+            width={shellSize.width}
+            height={shellSize.height}
+            insets={insets ?? { top: 0, bottom: 0 }}
+          />
+        )}
+        {/* (its caption may name what a question asks for, and the pin has the room) */}
+        {split && !surgery && !asked?.pin && <SideCaption title={view.title} detail={detail ?? ""} top={captionTop} mobile={mobile} />}
+        {surgery && !asked?.pin && (
+          <div
+            className={`glass absolute z-10 flex flex-wrap items-center gap-1.5 rounded-[18px] border border-line py-1 pl-3 pr-1 text-xs text-ink-2 shadow-glass ${mobile ? "left-3 max-w-[calc(100%-5.5rem)]" : split ? "left-4 max-w-[calc(100%-5.5rem)]" : "left-4 max-w-[60%]"}`}
+            style={{ top: captionTop }}
+          >
+            <span className="mr-0.5 py-1 leading-tight">
+              {split && <span className="block text-[11px] text-muted">{detail}</span>}
+              <span className="font-semibold text-ink">{split ? view.title : surgery.caption ?? stepFramesOf(surgery.technique)[surgery.frame]?.label}</span>
+            </span>
+            {/* (the tools on the skin show it closed) */}
+            {onSkinMode && !closed && (
+              <button
+                type="button"
+                onClick={() => onSkinMode(skinOpaque ? "translucent" : "opaque")}
+                className="flex items-center gap-1 rounded-full bg-warm px-2.5 py-1 font-semibold text-ink transition active:bg-line"
+                aria-label={skinOpaque ? "Deixar a pele transparente" : "Deixar a pele opaca"}
+                aria-pressed={skinMode !== "auto"}
+              >
+                <Shirt size={12} /> {skinOpaque ? "Pele transparente" : "Pele opaca"}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
-

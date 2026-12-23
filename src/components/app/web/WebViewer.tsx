@@ -6,9 +6,10 @@ import { Icon } from "@/components/ui/Icon";
 import { Btn, Circ, cx, Empty, Lbl, ModeToggle, ToolButton } from "@/components/ui/kit";
 import { dockTools, modeOptions, toolBadge } from "../mobile/MobileViewer";
 import type { AppNav } from "../nav";
-import { ViewerPrompts } from "../Prompts";
+import { isPrompting, ViewerPrompts } from "../Prompts";
 import { QuestionCard } from "../QuestionCard";
 import { MoreList, NoteCard, ViewDetails, usePackProgress, usePractice } from "../shared";
+import { StepTimeline } from "../StepTimeline";
 import { LandmarkCard, StructureCard } from "../StructureCard";
 import { ToolBody } from "../ToolBody";
 import { toolMeta } from "../ToolPanels";
@@ -16,7 +17,7 @@ import type { ViewerController } from "../useViewerController";
 
 const typing = (target: EventTarget | null) => target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
 
-/** Keyboard of the viewer: ← → views, L labels, A note, P palpation, G ruler, D pen (Ctrl+Z takes a line back), R centre, F focus, Esc closes; in a question, 1 to 9 choose and Enter goes on. */
+/** Keyboard of the viewer: ← → views, space plays an operation, L labels, A note, P palpation, G ruler, D pen (Ctrl+Z takes a line back), C comparison, R centre, F focus, Esc closes; in a question, 1 to 9 choose and Enter goes on. */
 function useViewerKeys(ctl: ViewerController, setFocus: (update: (on: boolean) => boolean) => void) {
   const latest = useRef(ctl);
   latest.current = ctl;
@@ -55,6 +56,11 @@ function useViewerKeys(ctl: ViewerController, setFocus: (update: (on: boolean) =
         case "ArrowLeft":
           if (!c.free) c.prevView();
           break;
+        case " ":
+          // (a focused button answers to it by itself)
+          if (!c.steps || event.target instanceof HTMLButtonElement) return;
+          c.steps.play();
+          break;
         case "l":
         case "L":
           c.toggleLabels();
@@ -76,6 +82,10 @@ function useViewerKeys(ctl: ViewerController, setFocus: (update: (on: boolean) =
           if (c.drawing) c.leaveTools();
           else c.startDrawing(null);
           break;
+        case "c":
+        case "C":
+          c.openTool("compare");
+          break;
         case "r":
         case "R":
           c.resetCamera();
@@ -89,6 +99,7 @@ function useViewerKeys(ctl: ViewerController, setFocus: (update: (on: boolean) =
           else if (c.leaveTools()) break;
           else if (c.tool && !c.free) c.setTool(null);
           else if (c.selected || c.selectedLandmark) c.deselect();
+          else if (c.comparing) c.stopComparing();
           else setFocus(() => false);
           break;
         default:
@@ -203,7 +214,7 @@ function ViewInfo({ ctl }: { ctl: ViewerController }) {
             <span className="truncate">{next ? next.title : "Autoavaliação do pack"}</span>
           </Btn>
         </div>
-        <div className="mt-2.5 text-center text-[12.5px] text-muted">← → vistas · L rótulos · A anotar · P palpar · G régua · D desenhar</div>
+        <div className="mt-2.5 text-center text-[12.5px] text-muted">← → vistas{ctl.steps ? " · espaço reproduz" : ""} · L rótulos · A anotar · P palpar · G régua · D desenhar · C comparar</div>
       </div>
     </>
   );
@@ -258,6 +269,8 @@ export function WebViewer({ ctl, nav }: { ctl: ViewerController; nav: AppNav }) 
   const card = Boolean(ctl.selected || ctl.selectedLandmark);
   // a question with options takes the column of the view, whose text would answer it
   const question = ctl.quiz?.question && !focus ? ctl.quiz : null;
+  /** the operation of the view as a film, over the dock */
+  const timeline = Boolean(ctl.steps) && !question && !isPrompting(ctl);
   // the free mode keeps a tool in its left column (Camadas by default)
   useEffect(() => {
     if (ctl.free && !ctl.tool) ctl.setTool("layers");
@@ -283,7 +296,8 @@ export function WebViewer({ ctl, nav }: { ctl: ViewerController; nav: AppNav }) 
             <ViewList ctl={ctl} />
           ))}
         <div className="relative min-w-0 flex-1">
-          {ctl.renderViewer("desktop", { top: 0, bottom: ctl.free ? 16 : 92, right: 72 })}
+          {ctl.renderViewer("desktop", { top: 0, bottom: ctl.free ? 16 : timeline ? 140 : 92, right: 72 })}
+          {timeline && <StepTimeline ctl={ctl} card className="absolute inset-x-[18px] bottom-[86px] z-20 mx-auto max-w-[560px]" />}
           <div className="absolute right-[18px] top-[18px] z-20 flex flex-col gap-2">
             <Circ icon="rotate" tone="glass" size={40} iconSize={18} onClick={ctl.resetCamera} label="Centralizar o modelo (R)" />
             <Circ icon={ctl.labelsHidden ? "eyeOff" : "label"} tone="glass" size={40} iconSize={18} onClick={ctl.toggleLabels} label={ctl.labelsHidden ? "Mostrar rótulos (L)" : "Ocultar rótulos (L)"} />
@@ -294,7 +308,7 @@ export function WebViewer({ ctl, nav }: { ctl: ViewerController; nav: AppNav }) 
           {!ctl.free && (
             <>
               {ctl.tool && (
-                <section aria-label={toolMeta(ctl)?.title} className="absolute bottom-[86px] left-1/2 z-30 flex max-h-[calc(100%-120px)] w-[400px] -translate-x-1/2 flex-col rounded-[22px] border border-line bg-surface shadow-menu">
+                <section aria-label={toolMeta(ctl)?.title} className={cx("absolute left-1/2 z-30 flex w-[400px] -translate-x-1/2 flex-col rounded-[22px] border border-line bg-surface shadow-menu", timeline ? "bottom-[142px] max-h-[calc(100%-176px)]" : "bottom-[86px] max-h-[calc(100%-120px)]")}>
                   <ToolFrame ctl={ctl} />
                 </section>
               )}

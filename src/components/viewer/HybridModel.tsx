@@ -44,11 +44,20 @@ export type ModelHandle = {
   prepareSurgery: (technique: string) => Promise<void>;
   /** 0 = marking, k = k-th key frame of the prepared technique; fractions blend neighbouring frames */
   setSurgeryLevel: (level: number) => void;
-  /** opens the trunk skin over the operated breast, where the skin of the step-by-step sequence takes its place (after prepareBreast) */
-  /** cut the patch of the open step sequence (or of `technique`) out of the trunk skin, or close it again */
+  /** cut the patch of the open step sequence (or of `technique`) out of the trunk skin, where the skin of the sequence takes its place (after prepareBreast), or close it again */
   setSkinHole: (on: boolean, technique?: string) => Promise<void>;
+  /** a copy of what is drawn now, that nothing changes any more: one side of a comparison (viewer/Beside.tsx) */
+  freeze: () => FrozenModel;
+  /** whether the meshes have been given the look of this choice of structures (the prop `visible`) */
+  wears: (visible: Props["visible"]) => boolean;
   /** rebuilds anchors (snapper) and section targets after the geometry moved */
   refresh: () => void;
+};
+export type FrozenModel = {
+  root: THREE.Group;
+  /** the planes that cut it, in the body and in the world, where they are applied */
+  planes: { rest: THREE.Plane; world: THREE.Plane }[];
+  dispose: () => void;
 };
 
 /** Area-weighted vertex normals of an indexed triangle list (local space). */
@@ -85,6 +94,37 @@ type MorphSlot = "state" | "pose";
  * frames of a step sequence) and the arm pose. Both are kept per mesh and put on the geometry together, states first.
  */
 const morphSlots = new WeakMap<THREE.Mesh, { state: MorphSet | null; pose: MorphSet | null }>();
+/** The geometry of a mesh as it is drawn now: its targets are added up, and nothing of it is shared but the numbers. */
+function bakedGeometry(mesh: THREE.Mesh) {
+  const { attributes, index, morphAttributes } = mesh.geometry;
+  const baked = new THREE.BufferGeometry();
+  const active = (mesh.morphTargetInfluences ?? []).map((weight, k) => ({ weight, k })).filter(({ weight }) => weight !== 0);
+  for (const [name, attribute] of Object.entries(attributes)) {
+    const { count, itemSize, normalized } = attribute;
+    const targets = active.length ? morphAttributes[name] : undefined;
+    if (targets) {
+      const sum = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) for (let c = 0; c < 3; c++) sum[i * 3 + c] = attribute.getComponent(i, c);
+      for (const { weight, k } of active) {
+        const delta = targets[k].array;
+        for (let i = 0; i < sum.length; i++) sum[i] += weight * delta[i];
+      }
+      baked.setAttribute(name, new THREE.BufferAttribute(sum, 3));
+    } else if (attribute instanceof THREE.InterleavedBufferAttribute) {
+      const { array, stride } = attribute.data;
+      const own = new (array.constructor as new (length: number) => THREE.TypedArray)(count * itemSize);
+      for (let i = 0; i < count; i++) for (let c = 0; c < itemSize; c++) own[i * itemSize + c] = array[i * stride + attribute.offset + c];
+      baked.setAttribute(name, new THREE.BufferAttribute(own, itemSize, normalized));
+    } else {
+      baked.setAttribute(name, new THREE.BufferAttribute(attribute.array, itemSize, normalized));
+    }
+  }
+  if (index) baked.setIndex(new THREE.BufferAttribute(index.array, 1));
+  baked.computeBoundingBox();
+  baked.computeBoundingSphere();
+  return baked;
+}
+
 /** Number of targets of each block on the geometry, for the influence writers. */
 const morphBlocks = new WeakMap<THREE.Mesh, { state: number; pose: number }>();
 
@@ -382,7 +422,8 @@ function ghostly(material: THREE.Material) {
   material.customProgramCacheKey = () => "ghost-skin";
 }
 
-function makeMaterial(tissue: Tissue, opts: { active: boolean; viewMode: ViewMode; selected: boolean; override?: string; emphasis: boolean; planes: THREE.Plane[]; lowPower: boolean; translucent: boolean; ghost?: boolean; solid: boolean; vertexColors: boolean; base?: string; baseOpacity?: number; cutting?: boolean; window?: boolean; inward?: boolean; nac?: NacPaint | null }) {
+type LookOptions = Parameters<typeof makeMaterial>[1];
+function makeMaterial(tissue: Tissue, opts: { active: boolean; viewMode: ViewMode; selected: boolean; override?: string; emphasis: boolean; planes: THREE.Plane[]; lowPower: boolean; translucent: boolean; ghost?: boolean; solid: boolean; vertexColors: boolean; base?: string; baseOpacity?: number; cutting?: boolean; window?: boolean; inward?: boolean; nac?: NacPaint | null; /** how much the dilated veins show, when not as on the live model */ veins?: { value: number } }) {
   const color = new THREE.Color(opts.vertexColors ? "#ffffff" : opts.override ?? opts.base ?? tissueColors[tissue]);
   let opacity = opts.solid ? 1 : opts.baseOpacity ?? tissueOpacity[tissue] ?? 1;
   if (opts.translucent) opacity = Math.min(opacity, opts.ghost ? GHOST_OPACITY : 0.3);
@@ -434,7 +475,7 @@ function makeMaterial(tissue: Tissue, opts: { active: boolean; viewMode: ViewMod
     applySurfaceLook(material, look, {
       worldPerMm: mm,
       lite: opts.lowPower,
-      veins: opts.window ? { charts: breastCharts, radius: breastChartRadius } : undefined,
+      veins: opts.window ? { charts: breastCharts, radius: breastChartRadius, amount: opts.veins } : undefined,
       // a highlighted areola has the colour of the highlight
       nac: painted && opts.nac ? { ...opts.nac, tint: opts.override && tissue !== "skin" ? NO_TINT : AREOLA_TINT } : undefined,
     });
@@ -970,6 +1011,53 @@ export function HybridModel(props: Props) {
     }
     if (changed) invalidate();
   };
+  /** what the material of every mesh on the screen was made from */
+  const looks = useRef(new Map<THREE.Mesh, LookOptions>());
+  const worn = useRef<Props["visible"] | null>(null);
+  const freeze = (): FrozenModel => {
+    const root = new THREE.Group();
+    scene.updateMatrixWorld(true);
+    const toBody = (scene.parent?.matrixWorld ?? new THREE.Matrix4()).clone().invert();
+    const materials = new Map<string, THREE.Material>();
+    // the areolas and the veins of the skin of the trunk go with the live breast: here they stay
+    const nacStill: NacPaint = { key: "nac-still", uniforms: placeNacAt(makeNacUniforms(), breast.current.level) };
+    nacStill.uniforms.uNacOn.value.copy(nacNow.uNacOn.value);
+    const veins = { value: skinUniforms.uVeins.value };
+    const planesOf = new Map<THREE.Plane, FrozenModel["planes"][number]>();
+    const stillPlane = (plane: THREE.Plane) => {
+      const own = planesOf.get(plane) ?? { rest: plane.clone().applyMatrix4(toBody), world: plane.clone() };
+      planesOf.set(plane, own);
+      return own.world;
+    };
+    looks.current.forEach((opts, mesh) => {
+      const record = recordFor(mesh);
+      if (!record || !mesh.visible) return;
+      const { planes: cuts, nac, ...rest } = opts;
+      const key = JSON.stringify([record.tissue, rest, cuts.length, nac?.key ?? ""]);
+      let material = materials.get(key);
+      if (!material) {
+        material = makeMaterial(record.tissue, { ...opts, selected: false, planes: cuts.map(stillPlane), veins, nac: nac?.key === "nac-now" ? { ...nacStill, toMm: nac.toMm } : nac });
+        materials.set(key, material);
+      }
+      const copy = new THREE.Mesh(bakedGeometry(mesh), material);
+      copy.matrixAutoUpdate = false;
+      copy.matrix.multiplyMatrices(toBody, mesh.matrixWorld);
+      copy.renderOrder = mesh.renderOrder;
+      copy.castShadow = mesh.castShadow;
+      copy.receiveShadow = mesh.receiveShadow;
+      copy.customDepthMaterial = mesh.customDepthMaterial;
+      root.add(copy);
+    });
+    return {
+      root,
+      planes: [...planesOf.values()],
+      dispose: () => {
+        root.removeFromParent();
+        root.children.forEach((copy) => (copy as THREE.Mesh).geometry.dispose());
+        materials.forEach((material) => material.dispose());
+      },
+    };
+  };
   const handle = (): ModelHandle => ({
     snap: buildSnapper(scene),
     sliceTargets: () => sliceTargets(scene, visible, planes),
@@ -982,6 +1070,8 @@ export function HybridModel(props: Props) {
     prepareSurgery,
     setSurgeryLevel,
     setSkinHole,
+    freeze,
+    wears: (look) => worn.current === look,
     refresh: () => onReady(handle()),
   });
 
@@ -1115,6 +1205,8 @@ export function HybridModel(props: Props) {
       nacNow.uNacOn.value.setComponent(i, visible(record.structure) ? 1 : 0);
       nacNow.uNacGlow.value.setComponent(i, (selectedMeshes ? selectedMeshes.has(record.name) : selected === record.structure) ? 1 : 0);
     });
+    looks.current.clear();
+    worn.current = visible;
     // with a window in the skin of the trunk the arms are left out, as the window would cut them open
     const skinShown = { trunk: visible(TRUNK_SKIN), arms: visible(ARM_SKIN) && !planes.skin, closed: skinClosed, posed };
     scene.traverse((object) => {
@@ -1171,6 +1263,7 @@ export function HybridModel(props: Props) {
         inward: looksInward(record),
         nac: nacPaintOf(record, () => new THREE.Matrix4().makeScale(1 / mm, 1 / mm, 1 / mm).multiply(restMatrix(object))),
       };
+      looks.current.set(object, opts);
       const key = `${record.tissue}|${record.color ?? ""}|${record.opacity ?? ""}|${opts.active}|${viewMode}|${opts.selected}|${override}|${opts.emphasis}|${opts.translucent}|${opts.ghost}|${opts.solid}|${painted}|${list.includes(planes.cut as THREE.Plane)}${list.includes(planes.skin as THREE.Plane)}${list.includes(planes.step as THREE.Plane)}|${opts.window}|${opts.inward}|${opts.nac?.key ?? ""}`;
       let material = cache.get(key);
       if (!material) {

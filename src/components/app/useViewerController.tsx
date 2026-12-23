@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AnatomyViewer, type AskedStructure, type DrawingRequest, type FocusRequest, type NotePin, type QuizTarget, type SectionReport, type SkinMode } from "@/components/AnatomyViewer";
+import type { StillModel } from "@/components/viewer/Beside";
 import type { WayOnSkin } from "@/components/viewer/bodyNow";
 import type { DrawingTold } from "@/components/viewer/useSkinTools";
 import { mm, resolvePoint } from "@/components/viewer/shared";
@@ -13,6 +14,7 @@ import { drawingReferences, type DrawingReference } from "@/lib/drawingReference
 import { viewAnnotations, type AnnotationEntry, type LabelMode } from "@/lib/annotations";
 import { planCaseOf } from "@/lib/breastAnatomy";
 import { breastStateById } from "@/lib/breastStates";
+import { captionOf, comparisonsOf, type Comparison, type Other } from "@/lib/comparisons";
 import { isReconstruction, stepCaseOf, stepSkinIdsOf, stepStructuresOf, stepVesselIdsOf } from "@/lib/mammaplastySteps";
 import { hybridTorsoModel, modelStructures, structureGroups, type Landmark } from "@/lib/modelConfig";
 import type { Palpation } from "@/lib/palpation";
@@ -22,13 +24,17 @@ import { useReview } from "@/lib/review";
 import { axisComponent } from "@/lib/sectioning";
 import { addNote, FREE_PACK, FREE_VIEW, readQuiz, recordAnswer, recordState, recordVisit, updateNote, useNotes, useSettings, type Note } from "@/lib/store";
 import { ARM_SKIN, showsArms, TRUNK_SKIN } from "@/lib/skinParts";
+import { StepPlayer, StepTrack } from "@/lib/stepPlayer";
 import { listedInSteps } from "@/lib/surgeryVisibility";
 import { useLowPower } from "@/lib/useLowPower";
 import { defaultCut, defaultDissection, defaultStudy, hiddenByLayer, skeleton, type CutState, type DissectionState, type PickInfo, type RulerEnd, type SkinAnchor, type StructureVisibility, type StudyState, type ViewMode } from "@/lib/viewerTypes";
 
 export type StudyMode = "guided" | "free";
 /** tools of the dock / toolbar, plus the panels reached from the "more" menu */
-export type ToolId = "layers" | "cut" | "shape" | "arm" | "note" | "study" | "quiz" | "dissection" | "structures";
+export type ToolId = "layers" | "cut" | "shape" | "arm" | "note" | "study" | "quiz" | "dissection" | "structures" | "compare";
+
+/** ms at every view while the whole operation plays: the time to read its labels */
+const STAGE_REST_MS = 3200;
 
 const neuroGroups = new Set(["Vasos", "Nervos"]);
 const skeletonOnly = (): StructureVisibility => Object.fromEntries(modelStructures.map((item) => [item.id, skeleton.includes(item.id)]));
@@ -108,7 +114,38 @@ function dissectionFor(view: PackView): DissectionState {
 }
 
 export type NoteDraft = { id: string | null; text: string; point: Landmark | null; structure: string | null; awaitingPoint: boolean };
-type Restore = { key: string; breast: string | null; pose: string | null };
+/** the user's choices in the steps of an operation (structures shown or hidden, the skin) */
+type StepPrefs = { technique: string; overrides: Record<string, boolean>; skin: SkinMode };
+/** what the user has changed in a view, to find it again as it was */
+type Kept = { visibility: StructureVisibility; cut: CutState; dissection: DissectionState; translucent: string[]; neuro: boolean; prefs: StepPrefs | null };
+type Restore = { key: string; breast: string | null; pose: string | null; kept?: Kept };
+/** a view of a pack or the free mode; with its state, as it was left */
+type Place = { packId: string; index: number; state?: Omit<Restore, "key"> };
+/** Two sides seen together: one keeps a still copy of the model, the other goes on as the viewer. */
+type Comparing = {
+  id: number;
+  still: { title: string; detail: string; place: Place };
+  model: StillModel | null;
+  /** key of the view of the still side, while it opens */
+  opening: string | null;
+  /** the still side is to be taken from the screen */
+  take: boolean;
+  /** what the live side shows then */
+  next: Place | null;
+  /** where it all started, when views were opened for it */
+  from: Place | null;
+};
+const viewAt = ({ packId, index }: Place) => (packId === FREE_PACK ? freeView : allPacks.find((entry) => entry.pack.id === packId)?.pack.views[index]);
+const keyOf = (place: Place) => (place.packId === FREE_PACK ? FREE_PACK : `${place.packId}/${viewAt(place)?.id}`);
+/** the other side of a comparison: a view, or the one that stays with another shape or arm */
+function otherOf(other: Other, stays: Place): Place {
+  if ("packId" in other) return other;
+  const view = viewAt(stays) ?? freeView;
+  const state = { breast: view.breast ?? null, pose: view.pose ?? null, ...stays.state, ...other };
+  // (the skin of the arms goes with the arm: choosePose)
+  const visibility = state.kept?.visibility;
+  return { ...stays, state: { ...state, kept: state.kept && visibility && { ...state.kept, visibility: { ...visibility, [ARM_SKIN]: visibility[TRUNK_SKIN] && showsArms(view, state.pose) } } } };
+}
 
 /**
  * State and actions of the 3D viewer, shared by the phone and desktop layouts: the pack and view (guided mode) or the
@@ -160,9 +197,8 @@ export function useViewerController({ compact, active }: { compact: boolean; act
   const drawingOpens = useRef(false);
   /** the shape and the arm of before a line of the body was drawn, which is drawn at rest */
   const beforeDrawing = useRef<{ breast: string | null; pose: string | null } | null>(null);
-  // the user's choices in the steps of a surgery (structures shown or hidden, the skin) hold for every step of the
-  // technique, until they are undone or another technique is opened
-  type StepPrefs = { technique: string; overrides: Record<string, boolean>; skin: SkinMode };
+  // the choices in the steps of a surgery hold for every step of the technique, until they are undone or another
+  // technique is opened
   const [stepPrefs, setStepPrefs] = useState<StepPrefs | null>(null);
   const stepPrefsRef = useRef<StepPrefs | null>(null);
   const rememberStep = (overrides: Record<string, boolean>, skin?: SkinMode) => {
@@ -187,6 +223,12 @@ export function useViewerController({ compact, active }: { compact: boolean; act
       ? "Nos passos da mastectomia e da reconstrução a mama é a do modelo como escaneada (sem ptose, 427 mL), a forma que a reconstrução refaz."
       : `Nos passos da cirurgia a mama fica na forma em que a técnica foi planejada (${breastStateById.get(view.breast ?? "")?.label ?? "ptose grau II com hipertrofia moderada"}).`
     : undefined;
+  // the timeline of the operation on screen (StepTimeline.tsx)
+  const player = useMemo(() => new StepPlayer(), []);
+  const technique = view.surgery?.technique ?? null;
+  const track = useMemo(() => (technique ? new StepTrack(technique, pack.views) : null), [technique, pack]);
+  /** the whole operation plays, with a stop at every view */
+  const [touring, setTouring] = useState(false);
   // the pieces, vessels and sutures of the technique on screen can be shown or hidden like any structure
   const stepStructures = useMemo(() => (view.surgery ? stepStructuresOf(view.surgery.technique) : []), [view.surgery]);
   const modelPath = lowPower ? hybridTorsoModel.modelPath.replace(/\.glb$/, "-mobile.glb") : hybridTorsoModel.modelPath;
@@ -218,20 +260,23 @@ export function useViewerController({ compact, active }: { compact: boolean; act
   /** the complete state of a view (in the steps of a surgery, with the user's choices for the technique) */
   const applyView = useCallback((view: PackView, viewKey: string) => {
     const technique = view.surgery?.technique ?? null;
-    const prefs = technique ? (stepPrefsRef.current?.technique === technique ? stepPrefsRef.current : { technique, overrides: {}, skin: "auto" as SkinMode }) : null;
+    const pending = restore.current?.key === viewKey ? restore.current : null;
+    restore.current = null;
+    const kept = pending?.kept;
+    const prefs = technique ? (kept?.prefs ?? (stepPrefsRef.current?.technique === technique ? stepPrefsRef.current : { technique, overrides: {}, skin: "auto" as SkinMode })) : null;
     stepPrefsRef.current = prefs;
     setStepPrefs(prefs);
-    setVisibility({ ...visibilityFor(view), ...(prefs?.overrides ?? {}) });
-    setCut(cutFor(view));
-    setDissection(dissectionFor(view));
+    setVisibility(kept?.visibility ?? { ...visibilityFor(view), ...(prefs?.overrides ?? {}) });
+    setCut(kept?.cut ?? cutFor(view));
+    setDissection(kept?.dissection ?? dissectionFor(view));
     setFocus(null);
     setSelected(null);
     setSelectedPart(null);
     setSelectedLandmark(null);
     setAttachmentFocus(null);
     setActivePin(null);
-    setNeuro(false);
-    setUserTranslucent([]);
+    setNeuro(kept?.neuro ?? false);
+    setUserTranslucent(kept?.translucent ?? []);
     setStudy((current) => ({ ...current, proximity: null }));
     setFinger(null);
     setRulerEnds([]);
@@ -239,8 +284,6 @@ export function useViewerController({ compact, active }: { compact: boolean; act
     if (!drawingOpens.current) setDrawing(null);
     drawingOpens.current = false;
     beforeDrawing.current = null;
-    const pending = restore.current?.key === viewKey ? restore.current : null;
-    restore.current = null;
     setArmPose(pending && !view.surgery ? pending.pose : view.pose ?? null);
     setBreast(pending && !view.surgery ? pending.breast : view.breast ?? null);
     // a note opened from the list: its pin is shown open
@@ -275,6 +318,7 @@ export function useViewerController({ compact, active }: { compact: boolean; act
     setModeState("guided");
     setPackId(id);
     setViewIndexState(safeIndex);
+    setTouring(false);
     setTool(null);
   }, []);
   const openFree = useCallback(
@@ -296,9 +340,165 @@ export function useViewerController({ compact, active }: { compact: boolean; act
     },
     [openFree, openGuided, packId, viewIndex],
   );
-  const setViewIndex = useCallback((index: number) => setViewIndexState(Math.max(0, Math.min(pack.views.length - 1, index))), [pack.views.length]);
+  const openView = useCallback((index: number) => setViewIndexState(Math.max(0, Math.min(pack.views.length - 1, index))), [pack.views.length]);
+  const setViewIndex = useCallback(
+    (index: number) => {
+      setTouring(false);
+      openView(index);
+    },
+    [openView],
+  );
   const nextView = () => setViewIndex(viewIndex + 1);
   const prevView = () => setViewIndex(viewIndex - 1);
+
+  // ---- the operation as a film: played, stopped, dragged ------------------------------------------------
+  const frame = view.surgery?.frame ?? 0;
+  const following = view.surgery && pack.views[viewIndex + 1]?.surgery?.technique === technique ? viewIndex + 1 : null;
+  /** the tissue is at the stage of the view, and stays */
+  const resting = useSyncExternalStore(
+    player.subscribe,
+    () => !player.moment.moving && player.moment.technique === technique && player.moment.level === frame,
+    () => false,
+  );
+  const busy = Boolean(quiz) || Boolean(drawing) || study.palpate || study.ruler || !active || !track;
+  useEffect(() => {
+    if (busy) setTouring(false);
+  }, [busy]);
+  useEffect(() => {
+    if (!touring || !resting) return;
+    if (following === null) {
+      setTouring(false);
+      return;
+    }
+    const timer = window.setTimeout(() => openView(following), STAGE_REST_MS);
+    return () => window.clearTimeout(timer);
+  }, [touring, resting, following, viewKey, openView]);
+  /** an operation goes to a stage at once, not played up to it */
+  const jumpTo = (view: PackView) => {
+    if (!view.surgery || player.moment.technique !== view.surgery.technique) return;
+    const { frame } = view.surgery;
+    player.remote?.seek(frame, frame, frame);
+    player.remote?.settle();
+  };
+  const playSteps = () => {
+    if (!track) return;
+    if (touring || player.moment.moving) {
+      setTouring(false);
+      player.remote?.pause();
+      return;
+    }
+    setTouring(true);
+    player.remote?.resume();
+    if (!resting) return;
+    if (following !== null) openView(following);
+    else {
+      // from the beginning again
+      const first = track.stages[0].index;
+      jumpTo(pack.views[first]);
+      openView(first);
+    }
+  };
+  /** the finger on the timeline: the view of the stage it lies in opens with the tissue already there */
+  const seekStep = (level: number) => {
+    if (!track) return;
+    setTouring(false);
+    const stage = track.stageAt(level);
+    player.remote?.seek(level, track.before(stage).frame, stage.frame);
+    if (stage.frame !== frame) openView(stage.index);
+  };
+  const steps = track && {
+    player,
+    track,
+    frame,
+    touring,
+    /** nothing comes after this view: playing starts again */
+    ended: following === null && resting,
+    replayable: frame > 0 && view.surgery?.replayFrom !== null,
+    play: playSteps,
+    replay: () => {
+      setTouring(false);
+      player.remote?.replay();
+    },
+    seek: seekStep,
+    settle: () => player.remote?.settle(),
+  };
+
+  // ---- comparison side by side ---------------------------------------------------------------------------
+  const [comparing, setComparing] = useState<Comparing | null>(null);
+  const comparisonId = useRef(0);
+  useEffect(() => () => comparing?.model?.dispose(), [comparing?.model]);
+  const hereNow = (): Place => ({ packId: free ? FREE_PACK : pack.id, index: viewIndex, state: { breast, pose: armPose, kept: { visibility, cut, dissection, translucent: userTranslucent, neuro, prefs: stepPrefsRef.current } } });
+  const openPlace = (place: Place) => {
+    const target = viewAt(place);
+    if (!target) return;
+    const key = keyOf(place);
+    jumpTo(target);
+    restore.current = place.state ? { key, ...place.state } : null;
+    if (key === viewKey) {
+      applyView(view, viewKey);
+      return;
+    }
+    if (place.packId !== FREE_PACK) {
+      setPackId(place.packId);
+      setViewIndexState(place.index);
+    }
+    setModeState(place.packId === FREE_PACK ? "free" : "guided");
+  };
+  /** what the comparison starts from: the view that stays, or the one on the screen */
+  const compared = comparing?.still.place ?? null;
+  const comparisons = useMemo(() => {
+    if (compared) return comparisonsOf(compared.packId === FREE_PACK ? null : compared.packId, compared.index, compared.state?.breast ?? null, compared.state?.pose ?? null);
+    return comparisonsOf(free ? null : pack.id, viewIndex, breast, armPose);
+  }, [compared, free, pack.id, viewIndex, breast, armPose]);
+  /** puts what is on the screen (or the view `item` begins with) on the still side, and the rest of the comparison on the live one */
+  const compareWith = (item: Comparison | null) => {
+    leaveTools();
+    setTouring(false);
+    setAdjusting(null);
+    setDraft(null);
+    deselect();
+    uncover();
+    // another side for the one that stays
+    if (comparing?.model && item && !item.left) {
+      setComparing({ ...comparing, from: comparing.from ?? comparing.still.place });
+      openPlace(otherOf(item.right, comparing.still.place));
+      return;
+    }
+    const here = hereNow();
+    const left: Place = item?.left && keyOf(item.left) !== viewKey ? item.left : here;
+    const leftView = viewAt(left)!;
+    const opens = left !== here;
+    const still = opens ? captionOf(allPacks.find((entry) => entry.pack.id === left.packId)!.pack, leftView, leftView.breast ?? null, leftView.pose ?? null) : captionNow();
+    setComparing({ id: ++comparisonId.current, still: { ...still, place: left }, model: null, opening: opens ? keyOf(left) : null, take: !opens, next: item && otherOf(item.right, left), from: comparing?.from ?? (item ? here : null) });
+    if (opens) openPlace(left);
+  };
+  const captionNow = () => captionOf(free ? null : pack, view, breast, armPose);
+  // the view of the still side is on the screen with its own state (applyView ran just before)
+  useEffect(() => {
+    if (comparing?.opening) setComparing(comparing.opening === viewKey ? { ...comparing, opening: null, take: true } : null);
+  }, [comparing, viewKey]);
+  const takeStill = (id: number, model: StillModel) => {
+    if (comparing?.id !== id) {
+      model.dispose();
+      return;
+    }
+    setComparing({ ...comparing, model, take: false, next: null });
+    if (comparing.next) openPlace(comparing.next);
+  };
+  const swapSides = () => {
+    if (!comparing?.model || comparing.take) return;
+    setTouring(false);
+    setComparing({ ...comparing, id: ++comparisonId.current, still: { ...captionNow(), place: hereNow() }, take: true, next: comparing.still.place, from: comparing.from ?? comparing.still.place });
+  };
+  /** `stay`: on the live side, instead of going back to where the comparison started */
+  const stopComparing = (stay = false) => {
+    if (!comparing) return;
+    setComparing(null);
+    if (!stay && comparing.from) openPlace(comparing.from);
+  };
+  useEffect(() => {
+    if (!active) setComparing(null);
+  }, [active]);
 
   // ---- tools that take the taps on the model: only one at a time ----------------------------------------
   /** closes the panel that lies over the body to be touched (in the free mode of the desktop it has its own column) */
@@ -311,6 +511,7 @@ export function useViewerController({ compact, active }: { compact: boolean; act
     if (started || !next.palpate) setFinger(null);
     if (started || !next.ruler) setRulerEnds([]);
     if (!started) return;
+    stopComparing(true);
     setQuiz(null);
     stopDrawing();
     setAdjusting(null);
@@ -335,6 +536,7 @@ export function useViewerController({ compact, active }: { compact: boolean; act
   /** takes up the pen for a line of the body or a marking; null: to draw at will and read the length */
   const startDrawing = (id: string | null) => {
     const next = drawable.find((item) => item.id === id) ?? null;
+    stopComparing(true);
     leaveTools();
     setAdjusting(null);
     setDraft(null);
@@ -424,6 +626,7 @@ export function useViewerController({ compact, active }: { compact: boolean; act
       nextDrawing();
       return;
     }
+    stopComparing(true);
     leaveTools();
     setAdjusting(null);
     setDraft(null);
@@ -848,6 +1051,12 @@ export function useViewerController({ compact, active }: { compact: boolean; act
         onPoseSettled={handlePoseSettled}
         breast={breast}
         onBreastSettled={handleBreastSettled}
+        player={player}
+        beside={comparing && { id: comparing.id, title: comparing.still.title, detail: comparing.still.detail, model: comparing.model, take: comparing.take }}
+        onStill={takeStill}
+        onSwapSides={swapSides}
+        onEndComparison={() => stopComparing()}
+        detail={captionNow().detail}
         skinMode={view.surgery && quiz?.kind !== "identify" ? stepPrefs?.skin ?? "auto" : "auto"}
         onSkinMode={view.surgery ? chooseSkinMode : undefined}
         userTranslucent={userTranslucent}
@@ -922,6 +1131,10 @@ export function useViewerController({ compact, active }: { compact: boolean; act
     setAdjusting,
     review,
     stepStructures,
+    steps,
+    comparing,
+    comparisons,
+    liveCaption: captionNow(),
     tool,
     userTranslucent,
     draft,
@@ -961,6 +1174,9 @@ export function useViewerController({ compact, active }: { compact: boolean; act
     chooseOption,
     checkOrder,
     showQuestionView,
+    compareWith,
+    swapSides,
+    stopComparing,
     openDetails,
     pickLegend,
     deselect,
