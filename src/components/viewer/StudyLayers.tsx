@@ -18,9 +18,9 @@ import {
   type Zone,
 } from "@/lib/anatomyLayers";
 import { attachmentBody, deltaUnit, fibreRange, loadFibreOffsets } from "@/lib/armPoses";
-import type { PinStore } from "@/lib/pinStore";
-import { useProbe } from "./Guides";
-import { isMesh, mm, recordFor } from "./shared";
+import type { AnnotationEntry } from "@/lib/annotations";
+import type { Landmark } from "@/lib/modelConfig";
+import { beforeSkin, isMesh, mm, recordFor } from "./shared";
 
 // Overlays for the study layers. Everything is positioned in model space (inside the rotated group),
 // from data computed offline on the model's own meshes; nothing anatomical is modelled here.
@@ -304,37 +304,47 @@ const markingShort: Record<string, string> = {
   "pt-escapula.angulo-inferior": "Âng. inferior",
 };
 
-/** Small caption beside a marking (no box, so lines and points stay readable); none when its point is behind something. */
-function MarkLabel({ position, text, color, store, id }: { position: THREE.Vector3Tuple; text: string; color: string; store: PinStore; id: string }) {
-  if (useProbe(store, `mark:${id}`, position) !== "front") return null;
-  return (
-    <Html position={position} className="pointer-events-none" zIndexRange={[24, 0]}>
-      <span className="ml-1.5 -translate-y-1/2 whitespace-nowrap rounded bg-white/85 px-1 text-[10px] font-semibold leading-tight shadow-sm" style={{ color, display: "inline-block" }}>
-        {text}
-      </span>
-    </Html>
-  );
+/** Where the name of a line may stand, along it: the overlay takes the first place that is seen. */
+const NAME_AT = [0.12, 0.4, 0.68, 0.94];
+
+/** The names of what is drawn on the skin, for the overlay of the pins, which keeps them from lying over each other. */
+export function skinMarkNames(markings: Marking[], zones: Zone[]): { entry: AnnotationEntry; point: Landmark }[] {
+  const named = (id: string, text: string, color: string, points: Landmark[]) =>
+    points.map((point, index) => ({ entry: { key: `mark:${id}:${index}`, number: 0, text, color, kind: "mark" as const, group: id }, point }));
+  return [
+    ...zones.flatMap((zone) => {
+      const { left, right } = zone.strip;
+      const across = (share: number) => Math.min(Math.round(share * (left.length - 1)), right.length - 1);
+      return named(zone.id, zone.label.split(" (")[1]?.replace(")", "") ?? zone.label, zone.color, [0.5, 0.2, 0.8].map((share) => centre([left[across(share)], right[across(share)]])));
+    }),
+    ...markings.flatMap((item) =>
+      named(item.id, markingShort[item.id] ?? item.label, item.color, item.kind === "line" ? NAME_AT.map((share) => item.points[Math.floor(item.points.length * share)]) : [item.points[0]]),
+    ),
+  ];
 }
 
-export function SkinMarkings({ markings, showLabels, store }: { markings: Marking[]; showLabels: boolean; store: PinStore }) {
+/** Lines and points of the skin: a light edge round each keeps it readable over the skin and over the muscles. */
+export function SkinMarkings({ markings }: { markings: Marking[] }) {
   return (
     <group>
       {markings.map((item) => {
-        const text = markingShort[item.id] ?? item.label;
         if (item.kind === "line")
           return item.points.length > 1 ? (
             <group key={item.id}>
-              <Line points={item.points} color={item.color} lineWidth={2.2} dashed dashSize={5 * mm} gapSize={3 * mm} renderOrder={6} raycast={() => undefined} />
-              {showLabels && <MarkLabel position={item.points[Math.floor(item.points.length * 0.12)]} text={text} color={item.color} store={store} id={item.id} />}
+              <Line points={item.points} color="#FFFFFF" lineWidth={4.6} transparent opacity={0.85} renderOrder={6} raycast={() => undefined} />
+              <Line points={item.points} color={item.color} lineWidth={2.4} dashed dashSize={5 * mm} gapSize={3 * mm} renderOrder={6.5} raycast={() => undefined} {...beforeSkin} />
             </group>
           ) : null;
         return (
-          <group key={item.id}>
-            <mesh position={item.points[0]} renderOrder={6} raycast={() => undefined}>
-              <sphereGeometry args={[2.4 * mm, 14, 10]} />
+          <group key={item.id} position={item.points[0]}>
+            <mesh renderOrder={6} raycast={() => undefined}>
+              <sphereGeometry args={[2.9 * mm, 14, 10]} />
+              <meshBasicMaterial color="#FFFFFF" side={THREE.BackSide} />
+            </mesh>
+            <mesh renderOrder={6.5} raycast={() => undefined}>
+              <sphereGeometry args={[2.3 * mm, 14, 10]} />
               <meshBasicMaterial color={item.color} />
             </mesh>
-            {showLabels && <MarkLabel position={item.points[0]} text={text} color={item.color} store={store} id={item.id} />}
           </group>
         );
       })}
@@ -342,7 +352,7 @@ export function SkinMarkings({ markings, showLabels, store }: { markings: Markin
   );
 }
 
-export function PerforatorZones({ zones, store }: { zones: Zone[]; store: PinStore }) {
+export function PerforatorZones({ zones }: { zones: Zone[] }) {
   const built = useMemo(
     () =>
       zones.map((zone) => ({
@@ -365,7 +375,6 @@ export function PerforatorZones({ zones, store }: { zones: Zone[]; store: PinSto
               <meshBasicMaterial color={zone.color} transparent opacity={0.6} depthWrite={false} side={THREE.DoubleSide} />
             </mesh>
           )}
-          <MarkLabel position={centre([...zone.strip.left, ...zone.strip.right])} text={zone.label.split(" (")[1]?.replace(")", "") ?? zone.label} color={zone.color} store={store} id={zone.id} />
         </group>
       ))}
     </group>

@@ -19,6 +19,11 @@ export type PackLabel = AnchoredPoint & {
   text: string;
   /** what it points at lies behind something at the camera of the view, on purpose: drawn pale and never asked by name */
   behind?: true;
+  /**
+   * It tells a place and not the whole structure: when something covers it in the view, the pin may go this far (mm) to be
+   * seen. Without it the pin goes to the nearest part of the mesh that is seen; on the skin it goes SKIN_ROAM_MM at most.
+   */
+  roamMm?: number;
 };
 
 export type PackZone = {
@@ -41,6 +46,8 @@ export type PackView = {
   anchor?: string;
   /** < 1 = closer */
   distance?: number;
+  /** degrees the camera goes to its right and up from where the orientation puts it */
+  turn?: [right: number, up: number];
   labels?: PackLabel[];
   /** points the self-assessment asks by name although the view has no label there (src/lib/quizQuestions.ts) */
   ask?: AnchoredPoint[];
@@ -117,7 +124,7 @@ const ptosisLabels: PackLabel[] = [
   { structure: "nipple-areola", near: "nipple", text: "Mamilo" },
   { structure: "skin", near: "inframammaryFold", text: "Sulco inframamário (fixo)" },
   { structure: "skin", near: "nipple", nearOffsetMm: [0, 60, -25], text: "Polo superior" },
-  { structure: "skin", near: "nipple", nearOffsetMm: [0, -32, -8], text: "Polo inferior" },
+  { structure: "skin", near: "nipple", nearOffsetMm: [0, -32, -8], text: "Polo inferior", roamMm: 40 },
 ];
 const ptosisProfile = (index: number, extra: string[]): PackView => {
   const state = breastStates[index];
@@ -257,7 +264,7 @@ export const packGroups: PackGroup[] = [
             labels: [
               { structure: "nipple-areola", near: "nipple", text: "Mamilo" },
               { structure: "skin", near: "nipple", nearOffsetMm: [0, 60, -25], text: "Polo superior esvaziado" },
-              { structure: "skin", near: "nipple", nearOffsetMm: [0, -32, -8], text: "Polo inferior pendente" },
+              { structure: "skin", near: "nipple", nearOffsetMm: [0, -32, -8], text: "Polo inferior pendente", roamMm: 40 },
             ],
             relations: [`No modelo: ${breastFacts("ptose-2")}`, "A base da mama (pegada sobre o tórax) continua no lugar: o volume, agora maior, acumula-se no polo inferior e alarga a mama"],
           },
@@ -308,7 +315,7 @@ export const packGroups: PackGroup[] = [
             labels: [
               { structure: "nipple-areola", near: "nipple", text: "Mamilo no contorno mais baixo" },
               { structure: "skin", near: "nipple", nearOffsetMm: [0, 60, -25], text: "Polo superior esvaziado" },
-              { structure: "skin", near: "nipple", nearOffsetMm: [0, -32, -8], text: "Bolsa pendente" },
+              { structure: "skin", near: "nipple", nearOffsetMm: [0, -32, -8], text: "Bolsa pendente", roamMm: 60 },
             ],
             relations: [`No modelo: ${breastFacts("g4")}`, "Na gigantomastia a base da mama se alarga em direção à axila; o sulco continua no lugar"],
           },
@@ -603,8 +610,8 @@ export const packGroups: PackGroup[] = [
             distance: 0.7,
             labels: [
               { structure: "pectoral-fascia", near: "axillaryArteryCenter", text: "Fáscia clavipeitoral" },
-              { structure: "pectoralis-major", near: "axillaryArteryCenter", text: "Peitoral maior (prega anterior)" },
-              { structure: "latissimus-dorsi", near: "latissimusAnteriorBorder.0", text: "Grande dorsal (prega posterior)" },
+              { structure: "pectoralis-major", near: "axillaryArteryCenter", text: "Peitoral maior (prega anterior)", roamMm: 50 },
+              { structure: "latissimus-dorsi", near: "latissimusAnteriorBorder.0", text: "Grande dorsal (prega posterior)", roamMm: 50 },
             ],
             relations: ["A fáscia clavipeitoral continua como ligamento suspensor da axila até a fáscia axilar", "As pregas axilares anterior e posterior são formadas pelo peitoral maior e pelo grande dorsal"],
           },
@@ -625,11 +632,12 @@ export const packGroups: PackGroup[] = [
             focus: ["pectoralis-major", "latissimus-dorsi", "axillary-vessels"],
             orientation: "axillary",
             anchor: "axillaryArteryCenter",
-            distance: 0.85,
+            distance: 0.95,
+            turn: [30, -45],
             pose: "abducao-90",
             labels: [
-              { structure: "pectoralis-major", near: "axillaryArteryCenter", nearOffsetMm: [0, -40, 30], text: "Prega anterior (peitoral maior)" },
-              { structure: "latissimus-dorsi", near: "latissimusAnteriorBorder.0", text: "Prega posterior (GD)" },
+              { structure: "pectoralis-major", near: "axillaryArteryCenter", nearOffsetMm: [0, -40, 30], text: "Prega anterior (peitoral maior)", roamMm: 50 },
+              { structure: "latissimus-dorsi", near: "latissimusAnteriorBorder.0", text: "Prega posterior (GD)", roamMm: 50 },
               { structure: "axillary-vessels", near: "axillaryArteryCenter", text: "Veia/artéria axilares" },
               { structure: "intercostobrachial-nerve", near: "axillaryArteryCenter", text: "Intercostobraquial" },
             ],
@@ -708,7 +716,7 @@ export const packGroups: PackGroup[] = [
             distance: 0.9,
             pose: "abducao-130",
             labels: [
-              { structure: "pectoralis-minor", near: "axillaryArteryCenter", text: "Peitoral menor (fulcro)" },
+              { structure: "pectoralis-minor", near: "axillaryArteryCenter", text: "Peitoral menor (fulcro)", roamMm: 25 },
               { structure: "brachial-plexus", near: "axillaryArteryCenter", nearOffsetMm: [-20, 10, 0], text: "Plexo braquial estirado" },
               { structure: "long-thoracic-nerve", near: "thoracodorsalArteryDistal", text: "Torácico longo" },
               { structure: "thoracodorsal-nerve", near: "thoracodorsalArteryOrigin", text: "Toracodorsal" },
@@ -779,10 +787,10 @@ export const packGroups: PackGroup[] = [
             orientation: "posterior",
             anchor: "latissimusCenter",
             labels: [
-              { structure: "latissimus-dorsi", near: "latissimusInferior", text: "Origem: fáscia toracolombar / crista ilíaca" },
-              { structure: "latissimus-dorsi", near: "latissimusAnteriorBorder.0", text: "Borda anterior livre" },
-              { structure: "latissimus-dorsi", near: "scapulaInferiorAngle", text: "Sobre o ângulo inferior da escápula" },
-              { structure: "trapezius", near: "trapeziusInferiorBorder", text: "Trapézio (borda inferior)" },
+              { structure: "latissimus-dorsi", near: "latissimusInferior", text: "Origem: fáscia toracolombar / crista ilíaca", roamMm: 60 },
+              { structure: "latissimus-dorsi", near: "latissimusAnteriorBorder.0", text: "Borda anterior livre", roamMm: 40 },
+              { structure: "latissimus-dorsi", near: "scapulaInferiorAngle", text: "Sobre o ângulo inferior da escápula", roamMm: 25 },
+              { structure: "trapezius", near: "trapeziusInferiorBorder", text: "Trapézio (borda inferior)", roamMm: 30 },
             ],
             relations: ["O trapézio recobre a porção superomedial do GD", "O tendão contorna o redondo maior até o sulco intertubercular"],
           },
@@ -794,11 +802,12 @@ export const packGroups: PackGroup[] = [
             focus: ["thoracodorsal-vessels", "thoracodorsal-nerve", "subscapular-vessels"],
             orientation: "axillary",
             anchor: "thoracodorsalArteryOrigin",
-            distance: 0.6,
+            distance: 0.68,
+            turn: [52, -4],
             labels: [
               { structure: "subscapular-vessels", near: "thoracodorsalArteryOrigin", text: "Subescapular" },
               { structure: "subscapular-vessels", near: "thoracodorsalArteryOrigin", nearOffsetMm: [-10, 6, -30], text: "Circunflexa da escápula" },
-              { structure: "thoracodorsal-vessels", near: "thoracodorsalArteryDistal", text: "Toracodorsais (hilo)" },
+              { structure: "thoracodorsal-vessels", near: "thoracodorsalArteryDistal", text: "Toracodorsais (hilo)", roamMm: 20 },
               { structure: "thoracodorsal-nerve", near: "thoracodorsalNerveDistal", text: "N. toracodorsal" },
             ],
             relations: ["Hilo na face profunda, ~8–10 cm abaixo da axila e 2–3 cm medial à borda anterior", "O ramo do serrátil permite fluxo retrógrado se o tronco for ligado"],
@@ -813,8 +822,8 @@ export const packGroups: PackGroup[] = [
             anchor: "latissimusCenter",
             pose: "flexao-90",
             labels: [
-              { structure: "latissimus-dorsi", near: "latissimusAnteriorBorder.0", text: "Borda anterior do GD" },
-              { structure: "latissimus-dorsi", near: "scapulaInferiorAngle", text: "Sobre a ponta da escápula" },
+              { structure: "latissimus-dorsi", near: "latissimusAnteriorBorder.0", text: "Borda anterior do GD", roamMm: 40 },
+              { structure: "latissimus-dorsi", near: "scapulaInferiorAngle", text: "Sobre a ponta da escápula", roamMm: 25 },
               { structure: "teres-major", near: "scapulaInferiorAngle", text: "Redondo maior" },
               { structure: "trapezius", near: "trapeziusInferiorBorder", text: "Trapézio" },
             ],
@@ -874,7 +883,7 @@ export const packGroups: PackGroup[] = [
               { structure: "lateral-thoracic-vessels", near: "breastLateral", text: "Torácica lateral" },
               { structure: "intercostal-vessels", near: "breastLateral", text: "Perfurantes intercostais laterais (LICAP)" },
               { structure: "thoracodorsal-vessels", near: "thoracodorsalArteryDistal", text: "Toracodorsais (TDAP)" },
-              { structure: "latissimus-dorsi", near: "latissimusAnteriorBorder.0", text: "Borda anterior do GD" },
+              { structure: "latissimus-dorsi", near: "latissimusAnteriorBorder.0", text: "Borda anterior do GD", roamMm: 40 },
             ],
             relations: ["Perfurantes intercostais laterais emergem ao longo da borda anterior do GD (4º–8º espaços)", "A torácica lateral corre sobre o serrátil, na borda lateral do peitoral menor"],
           },

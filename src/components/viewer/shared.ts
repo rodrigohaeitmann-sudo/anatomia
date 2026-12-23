@@ -7,6 +7,11 @@ import { skinPartOf } from "@/lib/skinParts";
 export const meshRecordByName = new Map(modelMeshes.map((mesh) => [mesh.name, mesh]));
 export const structureById = new Map(modelStructures.map((structure) => [structure.id, structure]));
 export const mm = L.unitsPerMm;
+/**
+ * Material of a line drawn on the skin: where it is seen aslant, the skin beside it stands nearer than its middle and would
+ * hide half its width, so it goes before what is up to about 2 mm nearer.
+ */
+export const beforeSkin = { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -300 };
 export const v3 = (p: Landmark) => new THREE.Vector3(...p);
 
 export function isMesh(object: THREE.Object3D): object is THREE.Mesh {
@@ -44,6 +49,8 @@ export type Snapper = {
   (structureId: string, near: Landmark): Landmark | undefined;
   /** where a rest-pose point is carried by the current arm pose (displacement of the nearest sampled vertex) */
   follow: (point: Landmark) => Landmark;
+  /** places of the mesh `snap` answers with, thinned out: its answer first, then further and further away, up to `withinMm` */
+  around: (structureId: string, near: Landmark, count: number, withinMm?: number) => Landmark[];
 };
 
 const derived: Record<string, () => Landmark> = {
@@ -75,6 +82,8 @@ export function buildSnapper(root: THREE.Object3D): Snapper {
   const toModel = root.matrixWorld.clone().invert();
   const restLists = new Map<string, number[]>();
   const posedLists = new Map<string, number[]>();
+  /** where the samples of each mesh of a structure begin */
+  const starts = new Map<string, number[]>();
   const vertex = new THREE.Vector3();
   const matrix = new THREE.Matrix4();
   let posedAny = false;
@@ -90,6 +99,7 @@ export function buildSnapper(root: THREE.Object3D): Snapper {
     const stride = Math.max(1, Math.floor(position.count / 3000));
     const rest = restLists.get(record.structure) ?? [];
     const posed = posedLists.get(record.structure) ?? [];
+    starts.set(record.structure, [...(starts.get(record.structure) ?? []), rest.length]);
     // posed meshes (arm poses are morph targets): remember both the rest and the deformed position
     const morphed = Boolean(object.morphTargetInfluences?.some((value) => value !== 0));
     posedAny ||= morphed;
@@ -140,6 +150,32 @@ export function buildSnapper(root: THREE.Object3D): Snapper {
     const rest = restSamples.get(owner)!;
     const posed = posedSamples.get(owner)!;
     return [point[0] + posed[at] - rest[at], point[1] + posed[at + 1] - rest[at + 1], point[2] + posed[at + 2] - rest[at + 2]];
+  };
+  snap.around = (structureId, near, count, withinMm = Infinity) => {
+    const rest = restSamples.get(structureId);
+    if (!rest?.length) return [];
+    const posed = posedSamples.get(structureId)!;
+    const { best } = nearestIn(rest, near);
+    const ends = [...(starts.get(structureId) ?? [0]), rest.length];
+    const mesh = ends.findIndex((end) => end > best);
+    const at = (i: number): Landmark => [posed[i], posed[i + 1], posed[i + 2]];
+    const from = at(best);
+    const apart = (a: Landmark, b: Landmark) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / mm;
+    const out = [from];
+    if (count < 2) return out;
+    const others: { point: Landmark; far: number }[] = [];
+    for (let i = ends[mesh - 1]; i < ends[mesh]; i += 3) {
+      const point = at(i);
+      const far = apart(point, from);
+      if (far <= withinMm) others.push({ point, far });
+    }
+    others.sort((a, b) => a.far - b.far);
+    for (const { point, far } of others) {
+      if (out.length >= count) break;
+      const spacing = Math.max(4, 0.2 * far);
+      if (out.every((kept) => apart(kept, point) >= spacing)) out.push(point);
+    }
+    return out;
   };
   return snap;
 }

@@ -6,6 +6,7 @@ import { layerLandmarks } from "@/lib/anatomyLayers";
 import { posedLandmark } from "@/lib/armPoses";
 import type { Landmark, ModelMeshRecord } from "@/lib/modelConfig";
 import { feltCategories, sternalLineMm, type Palpation } from "@/lib/palpation";
+import { compareDrawing, lineLength, type DrawingResult, type ReferenceLine } from "@/lib/skinDrawing";
 import type { Vec3 } from "@/lib/surfaceMesh";
 import type { RulerEnd, SkinAnchor } from "@/lib/viewerTypes";
 import { BodyNow, type Presence, type WayOnSkin } from "./bodyNow";
@@ -36,17 +37,24 @@ type Input = {
   rulerOnSkin: boolean;
   /** "Palpe e confirme": where the finger went and the landmark that was asked for */
   exam: { finger: SkinAnchor; landmark: string } | null;
+  /** "Desenhar na pele": the lines, and what they are compared with once the user asks for it */
+  drawing: DrawnInput | null;
   onPalpation?: (found: Palpation | null) => void;
   onRuler?: (way: WayOnSkin | null) => void;
   onExam?: (way: WayOnSkin | null) => void;
+  onDrawing?: (told: DrawingTold | null) => void;
 };
 
+/** `lines`: places in mm; `meshes`: the tubes of a marking, whose centre lines are taken where they are now */
+export type DrawnInput = { strokes: SkinAnchor[][]; reference: { lines?: ReferenceLine[]; meshes?: { name: string; label: string }[] } | null };
+export type DrawingTold = { lengthMm: number; result: DrawingResult | null };
+
 /**
- * The tools that work on the skin (docs/plano-revisao-modelos.md, 4.1 and 4.2): what lies under the finger, the tape and
- * the exercise. Everything is measured on the body as it is (bodyNow.ts) and again whenever its shape changes: the finger
- * and the ends of the tape are kept on their spot of the tissue.
+ * The tools that work on the skin (docs/plano-revisao-modelos.md, 4.1 to 4.3): what lies under the finger, the tape, the
+ * exercise and the pen. Everything is measured on the body as it is (bodyNow.ts) and again whenever its shape changes: the
+ * finger, the ends of the tape and the lines are kept on their spots of the tissue.
  */
-export function useSkinTools({ root, wanted, shape, present, pose, mats, review, finger, ends, rulerOnSkin, exam, onPalpation, onRuler, onExam }: Input) {
+export function useSkinTools({ root, wanted, shape, present, pose, mats, review, finger, ends, rulerOnSkin, exam, drawing, onPalpation, onRuler, onExam, onDrawing }: Input) {
   // (made again with `shape`: the meshes are the same objects, their vertices are elsewhere)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const body = useMemo(() => (root && wanted ? new BodyNow(root, present) : null), [root, wanted, shape, present]);
@@ -103,5 +111,24 @@ export function useSkinTools({ root, wanted, shape, present, pose, mats, review,
   }, [body, exam, landmarks]);
   useEffect(() => onExam?.(answer?.way ?? null), [answer, onExam]);
 
-  return { body, found, tape, answer };
+  const [drawn, setDrawn] = useState<{ strokes: Vec3[][]; reference: ReferenceLine[]; told: DrawingTold } | null>(null);
+  useEffect(() => {
+    if (!body || !drawing) {
+      setDrawn(null);
+      return;
+    }
+    const strokes = drawing.strokes.map((stroke) => stroke.map((anchor) => body.pointOf(anchor)).filter((at): at is Vec3 => at !== null));
+    const { lines = [], meshes = [] } = drawing.reference ?? {};
+    const tubes = meshes.flatMap(({ name, label }) => {
+      const parts = body.tubeLines(name);
+      const names = label.split(" e ");
+      return parts.map((points, i) => ({ id: `${name}:${i}`, label: names.length === parts.length ? names[i] : label, points }));
+    });
+    const result = compareDrawing(strokes, [...lines, ...tubes]);
+    // (the tubes of a marking show themselves)
+    setDrawn({ strokes, reference: result ? lines : [], told: { lengthMm: strokes.reduce((sum, stroke) => sum + lineLength(stroke), 0), result } });
+  }, [body, drawing]);
+  useEffect(() => onDrawing?.(drawn?.told ?? null), [drawn, onDrawing]);
+
+  return { body, found, tape, answer, drawn };
 }

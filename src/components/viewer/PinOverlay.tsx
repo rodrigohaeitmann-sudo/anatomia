@@ -26,6 +26,9 @@ const offsets: [number, number][] = [[0, 0]];
 for (const dy of [30, 60, 90, 120]) offsets.push([0, -dy], [0, dy]);
 for (const dx of [40, 80]) for (const dy of [0, -30, 30, -60, 60]) offsets.push([dx, dy], [-dx, dy]);
 const DISC = 28;
+/** names of the lines, points and zones of the skin: a small tag with a swatch of their colour */
+const TAG_H = 21;
+const tagWidth = (text: string) => Math.round(text.length * 6.2 + 31);
 /** notes keep their pill short: the full text opens on tap */
 const NOTE_TEXT = 22;
 /** opacity of the pins whose point is behind another structure */
@@ -37,6 +40,7 @@ const PALE = 0.55;
  * no room becomes a disc. Anchors outside the visible area are held at the edge with a dashed leader, and a pin with no
  * free slot at all is drawn on its anchor. Points on the other side of the body have no pin (unless it is the open one);
  * those behind another structure come after the others and are drawn pale. What a question asks for always has its pin.
+ * The names of the lines of the skin come last, each at the first of its places that is seen, and only where there is room.
  */
 function declutter(pins: ProjectedPin[], entries: Map<string, AnnotationEntry>, width: number, height: number, safe: { top: number; bottom: number; right: number }, names: boolean, compact: boolean, order: string[], active: string | null): Box[] {
   const placed: Box[] = [];
@@ -45,23 +49,27 @@ function declutter(pins: ProjectedPin[], entries: Map<string, AnnotationEntry>, 
   const minY = safe.top + 6;
   const maxY = height - safe.bottom - 6;
   const always = (pin: ProjectedPin) => pin.key === active || Boolean(entries.get(pin.key)?.mark);
-  const later = (pin: ProjectedPin) => Number(pin.state !== "front" && !always(pin));
+  const isMark = (pin: ProjectedPin) => entries.get(pin.key)?.kind === "mark";
+  const later = (pin: ProjectedPin) => (isMark(pin) ? 2 : Number(pin.state !== "front" && !always(pin)));
+  const named = new Set<string>();
   const sorted = [...pins]
-    .filter((pin) => pin.visible && entries.has(pin.key) && (pin.state !== "far" || always(pin)))
+    .filter((pin) => pin.visible && entries.has(pin.key) && (pin.state !== "far" || always(pin)) && (pin.state === "front" || !isMark(pin)))
     .sort((a, b) => later(a) - later(b) || order.indexOf(a.key) - order.indexOf(b.key));
   const hit = (a: { x: number; y: number; w: number; h: number }) => placed.some((b) => a.x < b.x + b.w + GAP && b.x < a.x + a.w + GAP && a.y < b.y + b.h + GAP && b.y < a.y + a.h + GAP);
   for (const pin of sorted) {
     const entry = entries.get(pin.key)!;
     const note = entry.kind === "note";
-    const wantsPill = names || note;
-    const pillW = pillWidth(note ? entry.text.slice(0, NOTE_TEXT) : entry.text, compact, maxText(entry));
-    const pillH = compact ? 26 : 28;
+    const mark = entry.kind === "mark";
+    if (mark && (named.has(entry.group!) || pin.x < minX || pin.x > maxX || pin.y < minY || pin.y > maxY)) continue;
+    const wantsPill = names || note || mark;
+    const pillW = mark ? tagWidth(entry.text) : pillWidth(note ? entry.text.slice(0, NOTE_TEXT) : entry.text, compact, maxText(entry));
+    const pillH = mark ? TAG_H : compact ? 26 : 28;
     const cx = Math.min(maxX - DISC / 2, Math.max(minX + DISC / 2, pin.x));
     const cy = Math.min(maxY - DISC / 2, Math.max(minY + DISC / 2, pin.y));
     const offscreen = Math.abs(cx - pin.x) > 1 || Math.abs(cy - pin.y) > 1;
     const covered = pin.state !== "front" && !entry.mark;
     let best: Box | null = null;
-    for (const pill of wantsPill ? [true, false] : [false]) {
+    for (const pill of mark ? [true] : wantsPill ? [true, false] : [false]) {
       const w = pill ? pillW : DISC;
       const h = pill ? pillH : DISC;
       for (const [dx, dy] of offsets) {
@@ -79,6 +87,10 @@ function declutter(pins: ProjectedPin[], entries: Map<string, AnnotationEntry>, 
         if (best) break;
       }
       if (best) break;
+    }
+    if (mark) {
+      if (!best) continue;
+      named.add(entry.group!);
     }
     placed.push(best ?? { key: pin.key, ax: pin.x, ay: pin.y, x: cx - DISC / 2, y: cy - DISC / 2, w: DISC, h: DISC, flip: false, offscreen, dot: false, covered });
   }
@@ -145,6 +157,17 @@ export function PinOverlay({ store, entries, activePin, onPin, onOpenDetails, on
       {placed.map((pin) => {
         const entry = entries.get(pin.key);
         if (!entry) return null;
+        if (entry.kind === "mark")
+          return (
+            <span
+              key={pin.key}
+              className={`absolute flex w-max items-center gap-1.5 whitespace-nowrap rounded-full border border-line bg-white px-2 text-[11px] font-semibold text-ink shadow-pin ${pin.flip ? "flex-row-reverse" : ""}`}
+              style={{ top: pin.y, height: pin.h, ...(pin.flip ? { right: width - (pin.x + pin.w) } : { left: pin.x }) }}
+            >
+              <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: entry.color }} />
+              {entry.text}
+            </span>
+          );
         const isActive = pin.key === activePin;
         const note = entry.kind === "note";
         const tone = note ? roseDeep : entry.kind === "label" ? ink : entry.color;

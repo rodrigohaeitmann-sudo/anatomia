@@ -45,7 +45,7 @@ Ordem completa, depois de mudar o modelo: `build:hybrid` → `layers:hybrid` →
 ## Camadas de estudo (marcos, fixações, fibras, marcação, zonas)
 
 ```bash
-npm run layers:hybrid  # extract_zanatomy_skeleton.mjs → decode_model.mjs → build_anatomy_layers.py (~3 min)
+npm run layers:hybrid  # extract_zanatomy_skeleton.mjs → decode_model.mjs → build_anatomy_layers.py → build_skin_lines.py (~3 min)
 ```
 
 Gera `src/data/anatomyLayers.json` (metadados, pontos, linhas, medidas) e `public/models/hybrid/anatomy-layers.bin` (áreas de fixação, fibras e amostras de partição, quantizadas em 16 bits). Tudo é calculado sobre a geometria publicada no GLB desktop, que `decode_model.mjs` decodifica.
@@ -57,7 +57,7 @@ Gera `src/data/anatomyLayers.json` (metadados, pontos, linhas, medidas) e `publi
 | Fibras | Campo harmônico na superfície de cada músculo (Laplaciano cotangente; u = 0 na origem, 1 na inserção; Choi & Blemker 2013) e linhas de corrente do gradiente, espaçadas pelo lado da origem. |
 | Digitações / fascículos | Partição harmônica do serrátil anterior e do peitoral menor pela costela de origem. |
 | Hilos | Primeiro contato (< 3 mm) da artéria/nervo com o músculo, a partir da origem da artéria subescapular. |
-| Marcação na pele | Bordas e pontos calculados nas malhas (borda livre do grande dorsal, borda inferolateral do peitoral maior, clavícula, margem medial da escápula, linha esternal, linha hemiclavicular, sulco inframamário, EIC) projetados na pele do HRA. |
+| Marcação na pele | Pontos (processos ósseos e espaços intercostais) projetados na pele e sete linhas, feitas em separado por `build_skin_lines.py` como se palpam ou se veem: sulco inframamário na prega da própria pele, clavícula sobre a parte do osso mais perto da pele, margem medial da escápula vista de trás, linhas esternal e hemiclavicular nos seus planos verticais, prega axilar anterior onde a borda do peitoral maior está a menos de 20 mm da pele, borda livre do grande dorsal da prega axilar posterior à crista ilíaca. São o gabarito da ferramenta "Desenhar na pele". |
 | Zonas de perfurantes | Faixas desenhadas com as distâncias da literatura (`src/data/literature.ts`) medidas ao longo do contorno da pele a partir das referências do modelo. São probabilísticas; nenhum vaso é modelado. |
 
 ## Anatomia esquemática da mama
@@ -234,6 +234,9 @@ O CI roda as mesmas conferências sobre o modelo publicado em cada pull request 
 | `npm run check:nipple` | Mamilo e aréola: borda do mamilo logo abaixo da pele em repouso e nos cinco estados, placa toda sob a pele, tamanhos contra a literatura, mamilo rígido sobre a nova aréola em todos os quadros das 19 mamoplastias (`check_nipple_areola.py`) |
 | `npm run check:habitus` | O hábito do app contra o pipeline (`check_habitus_map.mjs`), os perímetros, a folga entre bolsa e abdome, faces que o hábito viraria e quanto ele move vasos, nervos e fáscias (`check_habitus.py`) |
 | `npm run check:skin` | Vincos do mapa, pele movida fora da mama, arestas e bordas do recorte (`check_skin.py`); refinamento e normais da pele como o app os faz, no desktop e no celular (`check_skin_app.mjs`) |
+| `npm run check:palpation` | Palpação e régua: caminhos conhecidos sobre plano, cilindro e esfera; marcos palpáveis achados pelo dedo; costelas em ordem (`scripts/app/check_palpation.mjs`) |
+| `npm run check:quiz` | Autoavaliação: respostas iguais às das fichas, estruturas à vista, opções sem segunda resposta certa (`scripts/app/check_quiz.mjs`) |
+| `npm run check:drawing` | Desenho na pele: a comparação contra desvios conhecidos; as linhas do corpo lisas e sobre a pele; a marcação de cada cirurgia desenhada por cima dela mesma; a pele operada voltada para fora e sem emendas, da fúrcula à nova aréola (`scripts/app/check_drawing.mjs`) |
 | `npm run check:steps` | Passos da mamoplastia: arestas longas e dobras da pele, borda parada no tronco, retalhos e pedículo dentro da pele fechada, medidas do resultado (`check_steps.py`) |
 | `npm run check:flaps` | Mastectomia e retalhos: pedículo, pele deitada no corpo, encaixe da ilha, tecido dentro da pele e da parede (`check_flaps.py`) |
 | `npm run check:poses` | Vasos e nervos nas posições do braço: estiramento das arestas, trechos parados além do cotovelo e raiz dos ramos esquemáticos no vaso de origem (`check_pose_followers.py`); pele sem frestas e nada através dela em cada quadro (`check_pose_skin.py`) |

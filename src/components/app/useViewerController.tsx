@@ -1,13 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AnatomyViewer, type AskedStructure, type FocusRequest, type NotePin, type QuizTarget, type SectionReport, type SkinMode } from "@/components/AnatomyViewer";
+import { AnatomyViewer, type AskedStructure, type DrawingRequest, type FocusRequest, type NotePin, type QuizTarget, type SectionReport, type SkinMode } from "@/components/AnatomyViewer";
 import type { WayOnSkin } from "@/components/viewer/bodyNow";
+import type { DrawingTold } from "@/components/viewer/useSkinTools";
 import { mm, resolvePoint } from "@/components/viewer/shared";
 import { allPacks, type PackView } from "@/data/packs";
 import { surgicalSpaces } from "@/data/surgicalSpaces";
 import { seenFrom } from "@/lib/landmarkCards";
-import { attachmentsFor, landmarkById, layerLandmarks, loadLayerBuffers, partByMesh, regionByStructure, regionLookup, type LayerAttachment } from "@/lib/anatomyLayers";
+import { attachmentsFor, landmarkById, layerLandmarks, loadLayerBuffers, partByMesh, regionByStructure, regionLookup, skinMarkings, type LayerAttachment } from "@/lib/anatomyLayers";
+import { drawingReferences, type DrawingReference } from "@/lib/drawingReferences";
 import { viewAnnotations, type AnnotationEntry, type LabelMode } from "@/lib/annotations";
 import { planCaseOf } from "@/lib/breastAnatomy";
 import { breastStateById } from "@/lib/breastStates";
@@ -65,6 +67,14 @@ export const freeView: PackView = {
   distance: 1.3,
   relations: [],
 };
+
+/** where the camera stands to have a line of the body in sight, from its side (its length and a margin, in heights of a view) */
+function frameOfLine({ marking, from }: NonNullable<DrawingReference["line"]>, compact: boolean) {
+  const points = skinMarkings.find((item) => item.id === marking)?.points ?? [];
+  const middle = [0, 1, 2].map((c) => (Math.min(...points.map((p) => p[c])) + Math.max(...points.map((p) => p[c]))) / 2) as Landmark;
+  const size = points.reduce((most, p) => Math.max(most, Math.hypot(p[0] - middle[0], p[1] - middle[1], p[2] - middle[2])), 0) * 2;
+  return { point: middle, from, distance: Math.max(0.6, (1.4 * (size / mm) + 90) / 617) * (compact ? 1.35 : 1) };
+}
 
 /** Display name and members of each group of structures (tool Camadas). */
 const groupNames: Record<string, string> = { Superfície: "Pele", Esqueleto: "Ossos" };
@@ -135,6 +145,9 @@ export function useViewerController({ compact, active }: { compact: boolean; act
   const [rulerEnds, setRulerEnds] = useState<RulerEnd[]>([]);
   const [rulerWay, setRulerWay] = useState<WayOnSkin | null>(null);
   const [quiz, setQuiz] = useState<QuizState | null>(null);
+  /** the lines go by gesture: one that went over an edge of the body has several */
+  const [drawing, setDrawing] = useState<{ reference: string | null; strokes: SkinAnchor[][][]; compared: boolean } | null>(null);
+  const [drawn, setDrawn] = useState<DrawingTold | null>(null);
   const [adjusting, setAdjusting] = useState<string | null>(null);
   const [tool, setTool] = useState<ToolId | null>(null);
   const [userTranslucent, setUserTranslucent] = useState<string[]>([]);
@@ -143,6 +156,10 @@ export function useViewerController({ compact, active }: { compact: boolean; act
   const restore = useRef<Restore | null>(null);
   const pendingSelect = useRef<string | null>(null);
   const pendingPin = useRef<string | null>(null);
+  /** the view about to open is the one of the marking to be drawn */
+  const drawingOpens = useRef(false);
+  /** the shape and the arm of before a line of the body was drawn, which is drawn at rest */
+  const beforeDrawing = useRef<{ breast: string | null; pose: string | null } | null>(null);
   // the user's choices in the steps of a surgery (structures shown or hidden, the skin) hold for every step of the
   // technique, until they are undone or another technique is opened
   type StepPrefs = { technique: string; overrides: Record<string, boolean>; skin: SkinMode };
@@ -219,6 +236,9 @@ export function useViewerController({ compact, active }: { compact: boolean; act
     setFinger(null);
     setRulerEnds([]);
     setDraft(null);
+    if (!drawingOpens.current) setDrawing(null);
+    drawingOpens.current = false;
+    beforeDrawing.current = null;
     const pending = restore.current?.key === viewKey ? restore.current : null;
     restore.current = null;
     setArmPose(pending && !view.surgery ? pending.pose : view.pose ?? null);
@@ -292,6 +312,7 @@ export function useViewerController({ compact, active }: { compact: boolean; act
     if (started || !next.ruler) setRulerEnds([]);
     if (!started) return;
     setQuiz(null);
+    stopDrawing();
     setAdjusting(null);
     setDraft(null);
     deselect();
@@ -299,13 +320,70 @@ export function useViewerController({ compact, active }: { compact: boolean; act
   };
   /** leaves the tool or the exercise that is waiting for taps; false when there is none */
   const leaveTools = () => {
-    if (!quiz && !study.palpate && !study.ruler) return false;
+    if (!quiz && !study.palpate && !study.ruler && !drawing) return false;
     stopQuiz();
+    stopDrawing();
     setStudy((current) => ({ ...current, palpate: false, ruler: false }));
     setFinger(null);
     setRulerEnds([]);
     return true;
   };
+
+  // ---- drawing on the skin ------------------------------------------------------------------------------
+  const drawable = useMemo(() => drawingReferences(free ? null : pack), [free, pack]);
+  const reference = drawable.find((item) => item.id === drawing?.reference) ?? null;
+  /** takes up the pen for a line of the body or a marking; null: to draw at will and read the length */
+  const startDrawing = (id: string | null) => {
+    const next = drawable.find((item) => item.id === id) ?? null;
+    leaveTools();
+    setAdjusting(null);
+    setDraft(null);
+    deselect();
+    setDrawing({ reference: next?.id ?? null, strokes: [], compared: false });
+    if (next?.marking) {
+      // drawn where it is planned: in its view, with the breast of that operation
+      if (next.marking.view !== viewIndex) {
+        drawingOpens.current = true;
+        setViewIndexState(next.marking.view);
+      } else {
+        setBreast(view.breast ?? null);
+        setArmPose(view.pose ?? null);
+        setFocus(null);
+      }
+      setFrameSignal((value) => value + 1);
+    }
+    if (next?.line) {
+      if (breast || armPose) beforeDrawing.current = { breast, pose: armPose };
+      setBreast(null);
+      setArmPose(null);
+      setFocus({ structure: TRUNK_SKIN, nonce: Date.now(), ...frameOfLine(next.line, compact) });
+    }
+    uncover();
+  };
+  const stopDrawing = () => {
+    if (!drawing) return;
+    if (reference?.line) setFocus(null);
+    if (beforeDrawing.current) {
+      setBreast(beforeDrawing.current.breast);
+      setArmPose(beforeDrawing.current.pose);
+    }
+    beforeDrawing.current = null;
+    setDrawing(null);
+  };
+  const addStrokes = useCallback((strokes: SkinAnchor[][]) => setDrawing((current) => current && !current.compared ? { ...current, strokes: [...current.strokes, strokes] } : current), []);
+  const undoStroke = () => setDrawing((current) => current && !current.compared ? { ...current, strokes: current.strokes.slice(0, -1) } : current);
+  const clearDrawing = () => setDrawing((current) => current && { ...current, strokes: [], compared: false });
+  const compareDrawn = () => setDrawing((current) => (current?.reference && current.strokes.length ? { ...current, compared: true } : current));
+  const nextDrawing = () => startDrawing(nextQuestion("draw", drawable.map((item) => item.id), readQuiz(), drawing?.reference ?? null));
+  const drawingRequest = useMemo((): DrawingRequest | null => drawing && { strokes: drawing.strokes.flat(), compared: drawing.compared, reference }, [drawing, reference]);
+  // one answer for each drawing that is compared
+  const judged = useRef<SkinAnchor[][][] | null>(null);
+  useEffect(() => {
+    const result = drawn?.result;
+    if (!drawing?.compared || !drawing.reference || !result || judged.current === drawing.strokes) return;
+    judged.current = drawing.strokes;
+    recordAnswer("draw", drawing.reference, { ok: result.ok, errorMm: result.meanMm });
+  }, [drawing, drawn]);
 
   // ---- quiz -----------------------------------------------------------------------------------------
   const hidden = useMemo(() => hiddenByLayer(dissection.layer), [dissection.layer]);
@@ -314,7 +392,7 @@ export function useViewerController({ compact, active }: { compact: boolean; act
   // the questions with options are those of the pack, or of the whole model in the free mode
   const quizPack = free ? null : pack;
   const optionIds = useMemo(() => questionIds(quizPack), [quizPack]);
-  const quizIds = useMemo((): Record<QuizKind, string[]> => ({ landmark: shownLandmarks.length ? shownLandmarks : skeletonLandmarks, palpate: palpableLandmarks, ...optionIds }), [shownLandmarks, optionIds]);
+  const quizIds = useMemo((): Record<QuizKind, string[]> => ({ landmark: shownLandmarks.length ? shownLandmarks : skeletonLandmarks, palpate: palpableLandmarks, draw: drawable.map((item) => item.id), ...optionIds }), [shownLandmarks, drawable, optionIds]);
   const beforeQuiz = useRef<{ viewKey: string; visibility: StructureVisibility; dissection: DissectionState; cut: CutState } | null>(null);
   /** the view of a question, as the pack draws it and from its own camera, whatever was changed in it */
   const showQuestionView = (question: Question | null) => {
@@ -342,6 +420,10 @@ export function useViewerController({ compact, active }: { compact: boolean; act
     }
   };
   const startQuiz = (kinds: QuizKind[]) => {
+    if (kinds[0] === "draw") {
+      nextDrawing();
+      return;
+    }
     leaveTools();
     setAdjusting(null);
     setDraft(null);
@@ -431,6 +513,8 @@ export function useViewerController({ compact, active }: { compact: boolean; act
       answerQuiz({ guess: info.point }, () => ({ ok: errorMm <= FOUND_MM.landmark, errorMm }));
       return;
     }
+    // (the pen takes the skin itself)
+    if (drawing) return;
     if (draft?.awaitingPoint) {
       if (info) setDraft({ ...draft, point: info.point, structure: structure ?? draft.structure, awaitingPoint: false });
       return;
@@ -679,7 +763,7 @@ export function useViewerController({ compact, active }: { compact: boolean; act
   const openTool = (id: ToolId | null) => {
     const next = tool === id ? null : id;
     // a note waits for its own tap; a cut shows the inside, which the finger only guesses
-    if (next === "note" || (next === "cut" && study.palpate)) leaveTools();
+    if (next === "note" || (next === "cut" && (study.palpate || drawing))) leaveTools();
     if (tool === "note" && next !== "note") setDraft(null);
     if (next === "note" && tool !== "note") {
       startNote();
@@ -700,7 +784,8 @@ export function useViewerController({ compact, active }: { compact: boolean; act
   // the tape lies on the skin that is on the screen, of the trunk or of the step
   const skinShown = !hidden.has(TRUNK_SKIN) && [TRUNK_SKIN, ...(view.surgery ? stepSkinIdsOf(view.surgery.technique) : [])].some((id) => visibility[id]);
   const rulerAlongSkin = study.rulerOnSkin && skinShown;
-  const shownStudy: StudyState = quiz ? { ...study, landmarks: false } : study.palpate ? { ...study, landmarks: false, attachments: "selected", fibres: "off", proximity: null } : { ...study, rulerOnSkin: rulerAlongSkin };
+  const closedSkin = palpating || drawing !== null;
+  const shownStudy: StudyState = quiz ? { ...study, landmarks: false } : drawing ? { ...study, landmarks: false, attachments: "selected", fibres: "off", proximity: null, markings: false, zones: [] } : study.palpate ? { ...study, landmarks: false, attachments: "selected", fibres: "off", proximity: null } : { ...study, rulerOnSkin: rulerAlongSkin };
 
   /** what a question with options shows on the model: what it asks for, or what its answer was about */
   const asked = useMemo((): AskedStructure | null => {
@@ -730,15 +815,15 @@ export function useViewerController({ compact, active }: { compact: boolean; act
         frameSignal={frameSignal}
         modelPath={modelPath}
         lowPower={lowPower}
-        cut={palpating ? defaultCut : cut}
-        dissection={palpating ? defaultDissection : dissection}
+        cut={closedSkin ? defaultCut : cut}
+        dissection={closedSkin ? defaultDissection : dissection}
         selected={selected}
         focus={focus}
         onSelect={handlePick}
         onOpenDetails={openDetails}
         onSection={handleSection}
         layout={layout}
-        labelMode={options?.labels === false || palpating || quiz ? "hidden" : labelMode}
+        labelMode={options?.labels === false || closedSkin || quiz ? "hidden" : labelMode}
         activePin={activePin}
         onPin={setActivePin}
         insets={insets}
@@ -754,6 +839,9 @@ export function useViewerController({ compact, active }: { compact: boolean; act
         quiz={quizTarget}
         asked={asked}
         onExam={handleExam}
+        drawing={drawingRequest}
+        onStrokes={addStrokes}
+        onDrawing={setDrawn}
         onPickLandmark={pickLandmark}
         onPickAttachment={pickAttachment}
         pose={armPose}
@@ -763,7 +851,7 @@ export function useViewerController({ compact, active }: { compact: boolean; act
         skinMode={view.surgery && quiz?.kind !== "identify" ? stepPrefs?.skin ?? "auto" : "auto"}
         onSkinMode={view.surgery ? chooseSkinMode : undefined}
         userTranslucent={userTranslucent}
-        notePins={options?.notes === false || quiz ? [] : notePins}
+        notePins={options?.notes === false || quiz || drawing ? [] : notePins}
         onOpenNote={(key) => {
           const note = viewNotes.find((item) => `note:${item.id}` === key);
           if (note) startNote({ note });
@@ -821,6 +909,12 @@ export function useViewerController({ compact, active }: { compact: boolean; act
     rulerEnds,
     rulerWay,
     rulerAlongSkin,
+    /** the layout of the phone and the tablet */
+    compact,
+    drawing,
+    drawn,
+    drawable,
+    reference,
     quiz,
     quizIds,
     asked,
@@ -856,6 +950,11 @@ export function useViewerController({ compact, active }: { compact: boolean; act
     chooseBreast,
     clearFinger: () => setFinger(null),
     clearRuler: () => setRulerEnds([]),
+    startDrawing,
+    undoStroke,
+    clearDrawing,
+    compareDrawn,
+    nextDrawing,
     startQuiz,
     nextQuiz,
     stopQuiz,

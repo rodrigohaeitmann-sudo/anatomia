@@ -9,12 +9,12 @@ import { mm } from "./shared";
 
 /**
  * Pins know what covers their point. A few invisible triangles are drawn at the point, a little towards the viewer, and
- * a second time NEAR_MM + FAR_MM towards the viewer; the graphics card answers (occlusion query) whether any of their
+ * a second time PROBE_NEAR_MM + FAR_MM towards the viewer; the graphics card answers (occlusion query) whether any of their
  * pixels passed the depth test. So the answer is that of the image: with the arm raised, the breast in any state, the
  * layers hidden, cut or see-through (what is see-through does not cover). It arrives a frame or two later, without
  * stalling the drawing, and costs a few triangles per pin.
  */
-const NEAR_MM = 4;
+export const PROBE_NEAR_MM = 4;
 const PROBE_MM = 2;
 /** a point deeper than this behind the nearest surface is on the other side of the body */
 const FAR_MM = 70;
@@ -23,9 +23,9 @@ export const PROBE_ORDER = 1;
 /** a layer of their own: the contact shadow on the floor, drawn by another camera, does not see them */
 export const PROBE_LAYER = 1;
 
-type Probe = { mesh: THREE.Mesh; query: WebGLQuery | null; open: boolean; pending: boolean; passed: boolean };
+export type Probe = { mesh: THREE.Mesh; query: WebGLQuery | null; open: boolean; pending: boolean; passed: boolean; answered?: boolean };
 
-function makeProbe(gl: WebGL2RenderingContext, geometry: THREE.BufferGeometry, material: THREE.Material, camera: () => THREE.Camera, onIssued: () => void): Probe {
+export function makeProbe(gl: WebGL2RenderingContext, geometry: THREE.BufferGeometry, material: THREE.Material, camera: () => THREE.Camera, onIssued: () => void): Probe {
   const mesh = new THREE.Mesh(geometry, material);
   const probe: Probe = { mesh, query: gl.createQuery(), open: false, pending: false, passed: true };
   mesh.renderOrder = PROBE_ORDER;
@@ -133,8 +133,8 @@ export function PinProjector({ anchors, rotation, store }: { anchors: Map<string
       towards.subVectors(by.position, world);
       const distance = towards.length();
       towards.divideScalar(distance || 1);
-      probe.near.mesh.position.copy(world).addScaledVector(towards, Math.min(NEAR_MM * mm, distance * 0.5));
-      probe.far.mesh.position.copy(world).addScaledVector(towards, Math.min((NEAR_MM + FAR_MM) * mm, distance * 0.5));
+      probe.near.mesh.position.copy(world).addScaledVector(towards, Math.min(PROBE_NEAR_MM * mm, distance * 0.5));
+      probe.far.mesh.position.copy(world).addScaledVector(towards, Math.min((PROBE_NEAR_MM + FAR_MM) * mm, distance * 0.5));
     });
     const pins: ProjectedPin[] = [];
     anchors.forEach((point, key) => {

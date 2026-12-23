@@ -18,7 +18,7 @@ import { layerOrder, nearestFaceOnly } from "@/lib/layerOrder";
 import { SKIN_REFINEMENT, carryToMidpoints, refineStretched, unrefinedCount } from "@/lib/subdivide";
 import { modelMeshes, tissueColors, tissueOpacity, type ModelMeshRecord, type Tissue } from "@/lib/modelConfig";
 import type { SliceTarget } from "@/lib/sectioning";
-import { ARM_SKIN, isArmLine, skinPartOf, skinPartShown, TRUNK_SKIN } from "@/lib/skinParts";
+import { ARM_SKIN, isArmLine, looksInward, skinPartOf, skinPartShown, TRUNK_SKIN } from "@/lib/skinParts";
 import type { PickInfo, ViewMode } from "@/lib/viewerTypes";
 import { buildSnapper, isMesh, meshRecordByName, mm, namedNode, recordFor, resolvePoint, type Snapper } from "./shared";
 
@@ -1168,7 +1168,7 @@ export function HybridModel(props: Props) {
         cutting: planes.cut !== null && list.includes(planes.cut),
         // the trunk skin opens where the skin of an operation takes its place
         window: record.name === breastSkinMesh,
-        inward: record.tissue === "skin" && (record.structure.startsWith("mamo-step-") || record.structure.startsWith("recon-")),
+        inward: looksInward(record),
         nac: nacPaintOf(record, () => new THREE.Matrix4().makeScale(1 / mm, 1 / mm, 1 / mm).multiply(restMatrix(object))),
       };
       const key = `${record.tissue}|${record.color ?? ""}|${record.opacity ?? ""}|${opts.active}|${viewMode}|${opts.selected}|${override}|${opts.emphasis}|${opts.translucent}|${opts.ghost}|${opts.solid}|${painted}|${list.includes(planes.cut as THREE.Plane)}${list.includes(planes.skin as THREE.Plane)}${list.includes(planes.step as THREE.Plane)}|${opts.window}|${opts.inward}|${opts.nac?.key ?? ""}`;

@@ -16,14 +16,19 @@ import type { ViewerController } from "../useViewerController";
 
 const typing = (target: EventTarget | null) => target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
 
-/** Keyboard of the viewer: ← → views, L labels, A note, P palpation, G ruler, R centre, F focus, Esc closes; in a question, 1 to 9 choose and Enter goes on. */
+/** Keyboard of the viewer: ← → views, L labels, A note, P palpation, G ruler, D pen (Ctrl+Z takes a line back), R centre, F focus, Esc closes; in a question, 1 to 9 choose and Enter goes on. */
 function useViewerKeys(ctl: ViewerController, setFocus: (update: (on: boolean) => boolean) => void) {
   const latest = useRef(ctl);
   latest.current = ctl;
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (typing(event.target) || event.metaKey || event.ctrlKey || event.altKey) return;
       const c = latest.current;
+      if (c.drawing && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
+        c.undoStroke();
+        event.preventDefault();
+        return;
+      }
+      if (typing(event.target) || event.metaKey || event.ctrlKey || event.altKey) return;
       if (c.quiz?.question) {
         if (/^[1-9]$/.test(event.key)) {
           c.chooseOption(Number(event.key) - 1);
@@ -65,6 +70,11 @@ function useViewerKeys(ctl: ViewerController, setFocus: (update: (on: boolean) =
         case "g":
         case "G":
           c.chooseStudy({ ...c.study, ruler: !c.study.ruler });
+          break;
+        case "d":
+        case "D":
+          if (c.drawing) c.leaveTools();
+          else c.startDrawing(null);
           break;
         case "r":
         case "R":
@@ -193,7 +203,7 @@ function ViewInfo({ ctl }: { ctl: ViewerController }) {
             <span className="truncate">{next ? next.title : "Autoavaliação do pack"}</span>
           </Btn>
         </div>
-        <div className="mt-2.5 text-center text-[12.5px] text-muted">← → vistas · L rótulos · A anotar · P palpar · G régua</div>
+        <div className="mt-2.5 text-center text-[12.5px] text-muted">← → vistas · L rótulos · A anotar · P palpar · G régua · D desenhar</div>
       </div>
     </>
   );

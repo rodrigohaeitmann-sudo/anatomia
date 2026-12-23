@@ -10,7 +10,8 @@ export type AnnotationEntry = {
   number: number;
   text: string;
   color: string;
-  kind: "label" | "edge" | "wall" | "note";
+  /** "mark": the name of a line, a point or a zone drawn on the skin; it has no number, and `group` tells the candidate places of one name */
+  kind: "label" | "edge" | "wall" | "note" | "mark";
   /** structure to select when the entry is tapped */
   structure?: string;
   /** heading the entry belongs to (zone title / space name) */

@@ -8,8 +8,11 @@
  */
 import { SurfaceMesh, type SurfaceSpot, type Vec3 } from "@/lib/surfaceMesh";
 
-/** A part of the skin: its vertices (mm) and triangles; `window` > 0 inside an opening of the part, which ends where it is 0. */
-export type SkinSheet = { positions: Float32Array; index: ArrayLike<number>; window?: ArrayLike<number> | null };
+/**
+ * A part of the skin: its vertices (mm) and triangles; `window` > 0 inside an opening of the part, which ends where it is
+ * 0; `inward`: its triangles look into the body, and are turned to look out as those of the other parts.
+ */
+export type SkinSheet = { positions: Float32Array; index: ArrayLike<number>; window?: ArrayLike<number> | null; inward?: boolean };
 
 export type JoinedSkin = {
   surface: SurfaceMesh;
@@ -21,8 +24,8 @@ export type JoinedSkin = {
   openMm: number;
 };
 
-/** vertices of two borders nearer than this are the same one (mm) */
-const SAME = 0.1;
+/** vertices of two borders nearer than this are the same one (mm): more would fold the smallest triangles of the steps on each other */
+const SAME = 0.01;
 /** borders that run along each other up to this far apart are sewn: the skin of a step overlaps that of the trunk by 1.5 mm */
 const NEAR = 2.6;
 /** cosine from which on two borders count as running against each other */
@@ -60,6 +63,78 @@ function openEdges(corners: ArrayLike<number>, vertices: number): number[] {
   const out: number[] = [];
   for (let v = 0; v < vertices; v++) for (let q = room[v]; q < room[v] + used[v]; q++) if (!shared[q]) out.push(half[q]);
   return out;
+}
+
+/**
+ * Makes the skin round the vertices of the borders one sheet everywhere: where welding laid more than two triangles on an
+ * edge, those that go on flattest stay together, and parts that touch in a vertex only get one each. Returns the copies.
+ */
+function parted(corners: number[], total: number, where: (v: number) => Vec3, onBorder: Iterable<number>): number[] {
+  const touched = new Uint8Array(total);
+  for (const v of onBorder) touched[v] = 1;
+  const next = (h: number) => (h % 3 === 2 ? h - 2 : h + 1);
+  const near: number[] = [];
+  const edges = new Map<number, number[]>();
+  for (let h = 0; h < corners.length; h++) {
+    const [a, b] = [corners[h], corners[next(h)]];
+    if (touched[a]) near.push(h);
+    if (!touched[a] && !touched[b]) continue;
+    const key = a < b ? a * total + b : b * total + a;
+    const list = edges.get(key);
+    if (list) list.push(h);
+    else edges.set(key, [h]);
+  }
+  // the corners (3 · triangle + corner) at a vertex hang together over the edges their triangles share
+  const parent = new Map<number, number>();
+  const rootOf = (c: number) => {
+    let root = c;
+    for (let up = parent.get(root); up !== undefined; up = parent.get(root)) root = up;
+    if (root !== c) parent.set(c, root);
+    return root;
+  };
+  const join = (a: number, b: number) => {
+    const [x, y] = [rootOf(a), rootOf(b)];
+    if (x !== y) parent.set(y, x);
+  };
+  const normalOf = (h: number): Vec3 => {
+    const f = h - (h % 3);
+    const [a, b, c] = [where(corners[f]), where(corners[f + 1]), where(corners[f + 2])];
+    const n = cross([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]);
+    const size = Math.hypot(...n) || 1;
+    return [n[0] / size, n[1] / size, n[2] / size];
+  };
+  const pair = (h: number, g: number) => {
+    const against = corners[h] === corners[next(g)];
+    join(h, against ? next(g) : g);
+    join(next(h), against ? g : next(g));
+  };
+  for (const list of edges.values()) {
+    if (list.length === 2) pair(list[0], list[1]);
+    if (list.length < 3) continue;
+    const normals = list.map(normalOf);
+    const options = list.flatMap((h, i) => list.slice(i + 1).map((g, k) => ({ i, j: i + 1 + k, fit: dot(normals[i], normals[i + 1 + k]) - (corners[h] === corners[g] ? 4 : 0) })));
+    const taken = new Set<number>();
+    for (const { i, j } of options.sort((x, y) => y.fit - x.fit)) {
+      if (taken.has(i) || taken.has(j)) continue;
+      taken.add(i).add(j);
+      pair(list[i], list[j]);
+    }
+  }
+  const copies: number[] = [];
+  const kept = new Map<number, number>();
+  const own = new Map<number, number>();
+  const now = near.map((c): [number, number] => {
+    const [v, root] = [corners[c], rootOf(c)];
+    if (!kept.has(v)) kept.set(v, root);
+    if (kept.get(v) === root) return [c, v];
+    if (!own.has(root)) {
+      own.set(root, total + copies.length);
+      copies.push(v);
+    }
+    return [c, own.get(root)!];
+  });
+  for (const [c, v] of now) corners[c] = v;
+  return copies;
 }
 
 /** Things kept by the cell of space they are in. */
@@ -102,7 +177,7 @@ export function joinSkin(sheets: SkinSheet[]): JoinedSkin {
   const corners: number[] = [];
   const sheet: number[] = [];
   const source: number[] = [];
-  sheets.forEach(({ positions: p, index, window: w }, s) => {
+  sheets.forEach(({ positions: p, index, window: w, inward }, s) => {
     const base = first[s];
     const count = p.length / 3;
     const cuts = new Map<number, number>();
@@ -120,8 +195,9 @@ export function joinSkin(sheets: SkinSheet[]): JoinedSkin {
     };
     for (let f = 0; f < index.length; f += 3) {
       const outline: number[] = [];
-      for (let k = 0; k < 3; k++) {
-        const [i, j] = [index[f + k], index[f + ((k + 1) % 3)]];
+      for (let side = 0; side < 3; side++) {
+        const [k, m] = inward ? [(3 - side) % 3, 2 - side] : [side, (side + 1) % 3];
+        const [i, j] = [index[f + k], index[f + m]];
         const [out, outNext] = [!w || w[i] <= 0, !w || w[j] <= 0];
         if (out) outline.push(base + i);
         if (out !== outNext) outline.push(cut(i, j));
@@ -270,7 +346,11 @@ export function joinSkin(sheets: SkinSheet[]): JoinedSkin {
   }
   const openMm = left.reduce((sum, h) => sum + (inserted.size ? apart(where(outCorners[h]), where(outCorners[next(h)])) : lengthOf(h)), 0);
   if (inserted.size) sewnMm += Math.max(borders.reduce((sum, h) => sum + lengthOf(h), 0) - openMm, 0) / 2;
-  return { surface: new SurfaceMesh(points, Uint32Array.from(outCorners)), sheet: Uint16Array.from(outSheet), source: Uint32Array.from(outSource), sewnMm, openMm };
+  const copies = parted(outCorners, total, where, new Set([...ways.keys(), ...into.values()]));
+  const all = new Float32Array(points.length + 3 * copies.length);
+  all.set(points);
+  copies.forEach((v, i) => all.set(where(v), points.length + 3 * i));
+  return { surface: new SurfaceMesh(all, Uint32Array.from(outCorners)), sheet: Uint16Array.from(outSheet), source: Uint32Array.from(outSource), sewnMm, openMm };
 }
 
 /** Weights of a point in a triangle (of the point of its plane nearest to it; negative outside). */
@@ -287,5 +367,6 @@ export function weightsIn(at: Vec3, a: Vec3, b: Vec3, c: Vec3): Vec3 {
   return [1 - v - w, v, w];
 }
 const dot = (a: number[], b: number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
 export type { SurfaceSpot };

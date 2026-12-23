@@ -6,9 +6,10 @@ import { layerLandmarks } from "@/lib/anatomyLayers";
 
 /**
  * landmark: touch it on the bones; palpate: put the finger over it, on closed skin; identify: name the structure in
- * colour; order: put steps or layers in their order; relation: what innervates, feeds, limits or lies beside what.
+ * colour; order: put steps or layers in their order; relation: what innervates, feeds, limits or lies beside what; draw:
+ * trace a line of the body or the marking of an operation on the skin (skinDrawing.ts).
  */
-export type QuizKind = "landmark" | "palpate" | "identify" | "order" | "relation";
+export type QuizKind = "landmark" | "palpate" | "identify" | "order" | "relation" | "draw";
 export type QuizResult = { ok: boolean; errorMm?: number };
 /** What is remembered of a question: times asked and answered right, and how the last answer was. */
 export type QuizRecord = { n: number; right: number; ok: boolean; errorMm?: number };

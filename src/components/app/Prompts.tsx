@@ -2,10 +2,12 @@
 
 import type { ReactNode } from "react";
 import { cx } from "@/components/ui/kit";
+import { offColors } from "@/components/viewer/SkinPen";
 import { landmarkById } from "@/lib/anatomyLayers";
 import { landmarkDetail } from "@/lib/landmarkCards";
 import type { Layer, Palpation } from "@/lib/palpation";
 import { FOUND_MM } from "@/lib/quiz";
+import { OFF_MM, type DrawingResult } from "@/lib/skinDrawing";
 import { lengthText } from "@/lib/units";
 import { QuestionCard } from "./QuestionCard";
 import type { QuizState, ViewerController } from "./useViewerController";
@@ -152,6 +154,97 @@ function RulerPrompt({ ctl, className, style }: { ctl: ViewerController; classNa
   );
 }
 
+// ---- drawing on the skin ---------------------------------------------------------------------------------------------
+const percent = (share: number) => `${Math.round(100 * share)}%`;
+
+/** How much of what was drawn lies on the line, near it and off it; for a marking of several lines, how each one went. */
+function DrawingReport({ result }: { result: DrawingResult }) {
+  const names = [`até ${OFF_MM[0]} mm`, `${OFF_MM[0]} a ${OFF_MM[1]} mm`, `mais de ${OFF_MM[1]} mm`];
+  return (
+    <div className="mt-1.5">
+      <div className="flex h-2 gap-[2px]" aria-hidden>
+        {result.shares.map((share, i) => share > 0 && <span key={i} title={`${names[i]}: ${percent(share)}`} className="h-full min-w-[3px] first:rounded-l-full last:rounded-r-full" style={{ flexGrow: share, flexBasis: 0, background: offColors[i] }} />)}
+      </div>
+      <ul className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-ink-2" aria-label="Distância do traço à referência">
+        {result.shares.map((share, i) => (
+          <li key={i} className="flex items-center gap-1.5">
+            <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: offColors[i] }} />
+            {names[i]} <span className="font-semibold text-ink">{percent(share)}</span>
+          </li>
+        ))}
+      </ul>
+      {result.lines.length > 1 && (
+        <ul className="mt-2 grid max-h-[92px] grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 overflow-y-auto border-t border-line-soft pt-1.5 text-xs text-ink-2 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto]" aria-label="Cada linha">
+          {result.lines.map((line) => (
+            <li key={line.id} className="contents">
+              <span className="min-w-0 truncate first-letter:uppercase">{line.label}</span>
+              <span className="text-right">{line.meanMm === null || line.covered < 0.15 ? "faltou" : `${lengthText(line.meanMm)}, ${percent(line.covered)}`}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function DrawPrompt({ ctl, className, style }: { ctl: ViewerController; className?: string; style?: React.CSSProperties }) {
+  const { drawing, drawn, reference, drawable, lowPower, compact } = ctl;
+  if (!drawing) return null;
+  const result = drawing.compared ? drawn?.result : null;
+  const some = drawing.strokes.length > 0;
+  const actions: Action[] = drawing.compared
+    ? [
+        { label: "De novo", onPress: ctl.clearDrawing },
+        ...(drawable.length > 1 ? [{ label: "Próxima", onPress: ctl.nextDrawing, primary: true }] : []),
+      ]
+    : [...(some ? [{ label: "Desfazer", onPress: ctl.undoStroke }] : []), ...(some && reference ? [{ label: "Comparar", onPress: ctl.compareDrawn, primary: true }] : [])];
+  // the result leaves the model as much room as it can: where there is width, its buttons stand beside the title
+  const beside = drawing.compared && !compact;
+  const title = result ? (
+    <>
+      <span className={result.ok ? "text-sage-deep" : "text-amber-deep"}>{lengthText(result.meanMm)} de desvio médio</span>
+      {`, ${percent(result.covered)} da linha`}
+    </>
+  ) : reference ? (
+    <>
+      Desenhe: <span className="text-rose-deep">{reference.label}</span>
+    </>
+  ) : some && drawn ? (
+    `${lengthText(drawn.lengthMm)} ao longo da pele`
+  ) : (
+    "Desenhe na pele"
+  );
+  const hand = lowPower ? "Um dedo desenha, dois giram o modelo." : "O botão esquerdo desenha, o direito gira o modelo.";
+  return (
+    <PromptCard
+      className={className}
+      style={style}
+      title={title}
+      detail={result ? `${reference?.label}: maior desvio, ${lengthText(result.mostMm)}. ${result.covered < 0.8 ? "Parte da linha ficou sem traço." : ""}` : `${reference ? `${reference.hint} ` : ""}${some && reference && drawn ? `Traço de ${lengthText(drawn.lengthMm)}. ` : ""}${some ? "" : hand}`}
+      actions={[...(beside ? actions : []), { label: "Sair", onPress: ctl.leaveTools }]}
+    >
+      {result && <DrawingReport result={result} />}
+      <div className={cx("mt-2 flex items-center gap-2", beside && "hidden")}>
+        {!drawing.compared && (
+          <select aria-label="O que desenhar" value={drawing.reference ?? ""} onChange={(event) => ctl.startDrawing(event.target.value || null)} className="min-w-0 flex-1 rounded-xl border border-line bg-surface px-2 py-2 text-xs text-ink">
+            <option value="">À vontade (só mede)</option>
+            {drawable.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+        )}
+        {actions.map((action) => (
+          <button key={action.label} type="button" onClick={action.onPress} className={cx("rounded-xl px-3 py-2 text-xs font-semibold", drawing.compared ? "flex-1" : "shrink-0", action.primary ? "bg-ink text-on-ink" : "bg-surface-alt text-ink")}>
+            {action.label}
+          </button>
+        ))}
+      </div>
+    </PromptCard>
+  );
+}
+
 // ---- self-assessment --------------------------------------------------------------------------------------------------
 /** "3 de 4 certas, erro médio 14 mm" */
 export function sessionText({ session }: QuizState) {
@@ -206,7 +299,7 @@ function QuizPrompt({ ctl, quiz, className, style }: { ctl: ViewerController; qu
 }
 
 /** Whether a tool or an exercise is on, to which the phone then gives the bottom of the screen. */
-export const isPrompting = (ctl: ViewerController) => Boolean(ctl.quiz || ctl.adjusting || ctl.study.palpate || ctl.study.ruler);
+export const isPrompting = (ctl: ViewerController) => Boolean(ctl.quiz || ctl.adjusting || ctl.drawing || ctl.study.palpate || ctl.study.ruler);
 
 /** Card over the model while a tool or an exercise is on. */
 export function ViewerPrompts({ ctl, className, style }: { ctl: ViewerController; className?: string; style?: React.CSSProperties }) {
@@ -226,6 +319,7 @@ export function ViewerPrompts({ ctl, className, style }: { ctl: ViewerController
       />
     );
   }
+  if (ctl.drawing) return <DrawPrompt ctl={ctl} className={className} style={style} />;
   if (ctl.study.palpate) return <PalpationPrompt ctl={ctl} className={className} style={style} />;
   if (ctl.study.ruler) return <RulerPrompt ctl={ctl} className={className} style={style} />;
   return null;

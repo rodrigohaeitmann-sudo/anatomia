@@ -49,7 +49,7 @@ export function Inspector({ busy, store }: { busy: boolean; store: PinStore }) {
     if (!new URLSearchParams(window.location.search).has("inspect")) return;
     const orbit = controls as unknown as { target: THREE.Vector3; update: () => void } | null;
     window.__viewer = {
-      ready: () => !busyRef.current && last.current > asked.current && performance.now() - last.current > STILL_MS,
+      ready: () => !busyRef.current && !store.seeking && last.current > asked.current && performance.now() - last.current > STILL_MS,
       orbit: (right, up, distance) => {
         if (!orbit) return;
         base.current ??= camera.position.clone().sub(orbit.target);

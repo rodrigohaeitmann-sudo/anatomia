@@ -8,7 +8,7 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import type { PackView, ViewOrientation } from "@/data/packs";
 import { surgicalSpaces } from "@/data/surgicalSpaces";
-import { modelLandmarks as L, modelMeshes, type Landmark, type ModelMeshRecord } from "@/lib/modelConfig";
+import { modelLandmarks as L, modelMeshes, modelStructures, type Landmark, type ModelMeshRecord } from "@/lib/modelConfig";
 import type { Palpation } from "@/lib/palpation";
 import { computeSection, sectionPlane, type SectionAxis, type SectionResult } from "@/lib/sectioning";
 import { defaultStudy, hiddenByLayer, skeleton, type CutState, type DissectionState, type PickInfo, type RulerEnd, type SkinAnchor, type StructureVisibility, type StudyState, type ViewMode } from "@/lib/viewerTypes";
@@ -23,19 +23,22 @@ import { skinUniforms } from "@/lib/skinShader";
 import { heldInBody, isReconstruction, stepArrows, stepFramesOf, stepReplacesOf, stepSkinIdsOf, stepStructuresOf, stepSurfaceIdsOf } from "@/lib/mammaplastySteps";
 import { hiddenInSteps } from "@/lib/surgeryVisibility";
 import { PinStore } from "@/lib/pinStore";
-import { AttachmentAreas, FibreLines, LandmarkDots, PerforatorZones, QuizFeedback, RegionHighlight, SkinMarkings, useLayerBuffers } from "./viewer/StudyLayers";
+import type { DrawingReference } from "@/lib/drawingReferences";
+import { AttachmentAreas, FibreLines, LandmarkDots, PerforatorZones, QuizFeedback, RegionHighlight, SkinMarkings, skinMarkNames, useLayerBuffers } from "./viewer/StudyLayers";
 import { askedColor, viewAnnotations, type AnnotationEntry, type LabelMode } from "@/lib/annotations";
-import { annotationAnchors, askedPoint, PackOverlay, SelectionMarker, SpaceOverlay, type AnnotationProps } from "./viewer/Guides";
+import { annotationAnchors, askedPoint, labelPlaces, PackOverlay, SelectionMarker, SpaceOverlay, type AnnotationProps } from "./viewer/Guides";
 import { CameraLights } from "./viewer/CameraLights";
 import { FloorShadow } from "./viewer/FloorShadow";
 import { Inspector } from "./viewer/Inspector";
 import { PinOverlay } from "./viewer/PinOverlay";
 import { ShownThrough } from "./viewer/ShownThrough";
 import { PinProjector } from "./viewer/PinProbes";
+import { PinSeeker } from "./viewer/PinSeeker";
 import { HybridModel, type ModelHandle, type PlaneSet } from "./viewer/HybridModel";
 import { SectionCaps } from "./viewer/SectionCaps";
 import { FingerMark, lensMm, PalpateFeedback, SkinLens, TapeMark } from "./viewer/SkinTools";
-import { useSkinTools } from "./viewer/useSkinTools";
+import { DrawnMark, SkinPen } from "./viewer/SkinPen";
+import { useSkinTools, type DrawingTold, type DrawnInput } from "./viewer/useSkinTools";
 import type { Presence, WayOnSkin } from "./viewer/bodyNow";
 import { isMesh, meshRecordByName, mm, resolvePoint, structureById, v3, wallColors } from "./viewer/shared";
 
@@ -52,6 +55,8 @@ export type QuizTarget = { kind: "landmark" | "palpate"; id: string; name: strin
  * with a question mark, or with its name once it was answered.
  */
 export type AskedStructure = { about: string[]; pin: string | null; name: string | null };
+/** "Desenhar na pele": the lines so far and, once it is to be compared, the reference they are measured against. */
+export type DrawingRequest = { strokes: SkinAnchor[][]; reference: DrawingReference | null; compared: boolean };
 /** personal note pinned to a point of the model (drawn as a rose pin with a pen) */
 export type NotePin = { key: string; point: Landmark; text: string };
 
@@ -96,6 +101,11 @@ type AnatomyViewerProps = {
   asked?: AskedStructure | null;
   /** the way along the skin from the finger to the landmark that was asked for */
   onExam?: (way: WayOnSkin | null) => void;
+  drawing?: DrawingRequest | null;
+  /** lines the pen has just drawn */
+  onStrokes?: (strokes: SkinAnchor[][]) => void;
+  /** length of what was drawn, and how it compares */
+  onDrawing?: (told: DrawingTold | null) => void;
   onPickLandmark?: (id: string, info?: PickInfo) => void;
   onPickAttachment?: (item: LayerAttachment) => void;
   /** upper-limb pose id (build_poses.py) or null for the anatomical position; changes are animated */
@@ -127,6 +137,8 @@ const emptyAnchors = new Map<string, Landmark>();
 const emptyNotes: NotePin[] = [];
 const ASKED_PIN = "asked";
 const noEnds: RulerEnd[] = [];
+/** pen lines, measures and limits: what a drawing on the skin is about, not to be seen before it is compared */
+const inked = new Set(modelStructures.filter((item) => item.meshNames.length > 0 && item.meshNames.every((name) => meshRecordByName.get(name)?.tissue === "marking")).map((item) => item.id));
 const noTint = new Map<string, string>();
 const none = new Set<string>();
 const skinOnly = new Set([TRUNK_SKIN]);
@@ -157,12 +169,16 @@ const orientations: Record<ViewOrientation, { yaw: number; offset: Landmark }> =
   posterolateral: { yaw: 3.03, offset: [4.1, 2.2, 5.2] },
 };
 
-function framing(orientation: ViewOrientation, anchor: Landmark, distanceScale = 1, from?: Landmark) {
+function framing(orientation: ViewOrientation, anchor: Landmark, distanceScale = 1, from?: Landmark, turn?: [right: number, up: number]) {
   const preset = orientations[orientation];
   const rotation = new THREE.Euler(0, preset.yaw, 0);
   const target = v3(anchor).applyEuler(rotation);
   const offset = v3(preset.offset);
   if (from) offset.copy(v3(from).applyEuler(rotation).setLength(offset.length()));
+  else if (turn) {
+    const { radius, theta, phi } = new THREE.Spherical().setFromVector3(offset);
+    offset.setFromSphericalCoords(radius, THREE.MathUtils.clamp(phi - THREE.MathUtils.degToRad(turn[1]), 0.02, Math.PI - 0.02), theta + THREE.MathUtils.degToRad(turn[0]));
+  }
   return { rotation, target, position: target.clone().add(offset.multiplyScalar(distanceScale)) };
 }
 
@@ -413,7 +429,7 @@ function modelExtent(root: THREE.Object3D) {
 
 export function AnatomyViewer(props: AnatomyViewerProps) {
   const { view, viewKey, caption, visibility, viewMode, frameSignal, modelPath, lowPower, cut, dissection, selected, focus, onSelect, onOpenDetails, onSection, layout = "desktop", labelMode = "names", activePin = null, onPin, insets } = props;
-  const { study = defaultStudy, selectedPart = null, selectedLandmark = null, attachmentFocus = null, review = {}, finger = null, onPalpation, rulerEnds = noEnds, onRuler, quiz = null, asked = null, onExam, onPickLandmark, onPickAttachment, pose = null, onPoseSettled, breast = null, onBreastSettled, skinMode = "auto", onSkinMode, userTranslucent, notePins = emptyNotes, onOpenNote } = props;
+  const { study = defaultStudy, selectedPart = null, selectedLandmark = null, attachmentFocus = null, review = {}, finger = null, onPalpation, rulerEnds = noEnds, onRuler, quiz = null, asked = null, onExam, drawing = null, onStrokes, onDrawing, onPickLandmark, onPickAttachment, pose = null, onPoseSettled, breast = null, onBreastSettled, skinMode = "auto", onSkinMode, userTranslucent, notePins = emptyNotes, onOpenNote } = props;
   const mobile = layout === "mobile";
   const [handle, setHandle] = useState<ModelHandle | null>(null);
   const [canvas, setCanvas] = useState(0);
@@ -435,8 +451,11 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
   const inSteps = Boolean(view.surgery);
   // while the skin is felt the model shows it opaque, whatever the user has on, and the skeleton in the window over the finger
   const palpating = study.palpate || quiz?.kind === "palpate";
+  // (the same while something is drawn on it)
+  const closed = palpating || Boolean(drawing);
+  const answerShown = drawing?.compared ? drawing.reference?.marking?.structure : undefined;
   const felt = useMemo(() => {
-    if (!palpating) return null;
+    if (!closed) return null;
     const ids = new Set(feltAlways);
     if (quiz || showsArms(view, pose)) ids.add(ARM_SKIN);
     if (view.surgery) {
@@ -445,23 +464,25 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
       const open = frame > 0 && frame < stepFramesOf(technique).length - 1;
       (open ? stepStructuresOf(technique) : stepSurfaceIdsOf(technique)).forEach((id) => visibility[id] && ids.add(id));
     }
+    if (!palpating) inked.forEach((id) => ids.delete(id));
+    if (answerShown) ids.add(answerShown);
     return ids;
-  }, [palpating, quiz, view, pose, visibility]);
+  }, [closed, palpating, answerShown, quiz, view, pose, visibility]);
   const askedStructures = useMemo(() => new Set(asked?.about.map((id) => meshRecordByName.get(id)?.structure ?? id)), [asked]);
   const visible = useCallback(
     (id: string) => askedStructures.has(id) || (felt ? felt.has(id) : (Boolean(visibility[id]) || forced.has(id)) && !hidden.has(id)) && !(inSteps && hiddenInSteps(id, stepFrame, cutFrame, view.surgery?.technique)),
     [askedStructures, visibility, hidden, forced, felt, inSteps, stepFrame, cutFrame, view.surgery?.technique],
   );
   const highlight = useMemo(() => {
-    if (palpating) return noTint;
+    if (closed) return noTint;
     // one colour for what is asked, and no other beside it
     if (asked) return new Map(asked.about.map((id) => [id, askedColor]));
     const map = new Map<string, string>(Object.entries({ ...space?.tint, ...view.tint }));
     space?.walls.forEach((wall, index) => wall.structures.forEach((id) => map.set(id, wallColors[index % wallColors.length])));
     return map;
-  }, [space, view.tint, palpating, asked]);
-  const emphasised = useMemo(() => (palpating || asked ? none : new Set([...(space?.contents ?? []), ...(view.focus ?? [])])), [space, view.focus, palpating, asked]);
-  const activeStructures = useMemo(() => (palpating ? none : new Set(view.focus ?? [])), [view.focus, palpating]);
+  }, [space, view.tint, closed, asked]);
+  const emphasised = useMemo(() => (closed || asked ? none : new Set([...(space?.contents ?? []), ...(view.focus ?? [])])), [space, view.focus, closed, asked]);
+  const activeStructures = useMemo(() => (closed ? none : new Set(view.focus ?? [])), [view.focus, closed]);
   const entries = useMemo(() => {
     if (asked?.pin) return new Map<string, AnnotationEntry>([[ASKED_PIN, { key: ASKED_PIN, number: 0, mark: asked.name ? "✓" : "?", text: asked.name ?? "A estrutura da pergunta", color: askedColor, kind: "label" }]]);
     const map = new Map<string, AnnotationEntry>(viewAnnotations(view, space).map((entry) => [entry.key, entry]));
@@ -470,17 +491,21 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
   }, [view, space, notePins, asked]);
   // names are drawn by the DOM pins (pills): the 3D layer only keeps its markers and zone titles
   const annotations: AnnotationProps = useMemo(() => ({ entries, mode: labelMode === "names" ? "pins" : labelMode }), [entries, labelMode]);
+  const ownAnchors = useMemo(() => annotationAnchors(view, space, handle?.snap ?? null), [view, space, handle]);
+  /** labels that something covered in the view, and where on the same structure they are seen */
+  const [found, setFound] = useState<{ of: Map<string, Landmark>; points: Map<string, Landmark> } | null>(null);
   const anchors = useMemo(() => {
     if (asked?.pin) {
       const point = askedPoint(view, asked.pin, handle?.snap ?? null);
       return point ? new Map([[ASKED_PIN, point]]) : emptyAnchors;
     }
-    const map = annotationAnchors(view, space, handle?.snap ?? null);
-    if (labelMode === "hidden") map.clear();
+    const map = labelMode === "hidden" ? new Map<string, Landmark>() : new Map([...ownAnchors, ...(found?.of === ownAnchors ? found.points : [])]);
     notePins.forEach((note) => map.set(note.key, note.point));
     return map;
-  }, [view, space, handle, notePins, labelMode, asked]);
+  }, [view, handle, ownAnchors, found, notePins, labelMode, asked]);
   const pinStore = useMemo(() => new PinStore(), []);
+  const places = useMemo(() => (handle && ownAnchors.size ? labelPlaces(view, space, handle.snap) : null), [handle, view, space, ownAnchors]);
+  const findPlaces = useCallback((points: Map<string, Landmark>) => setFound({ of: ownAnchors, points }), [ownAnchors]);
   const shellRef = useRef<HTMLDivElement>(null);
   const [shellSize, setShellSize] = useState({ width: 0, height: 0 });
   useEffect(() => {
@@ -496,7 +521,7 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
   const anchor = focusAnchor ?? (view.anchor ? resolvePoint(view.anchor) : undefined) ?? (space ? resolvePoint(space.centre) : undefined) ?? L.breastCenter;
   // a step-by-step sequence shows the whole breast and the specimen beside it: phones (narrow canvas) step back
   const distance = (view.distance ?? (space ? 0.8 : 1)) * (mobile && view.surgery ? 1.45 : 1);
-  const frame = useMemo(() => framing(orientation, anchor, focusAnchor ? focus?.distance ?? 0.55 : distance, focus?.from), [orientation, anchor, focusAnchor, distance, focus?.from, focus?.distance]);
+  const frame = useMemo(() => framing(orientation, anchor, focusAnchor ? focus?.distance ?? 0.55 : distance, focus?.from, focusAnchor ? undefined : view.turn), [orientation, anchor, focusAnchor, distance, focus?.from, focus?.distance, view.turn]);
   const look = useMemo(lookOf, []);
   skinUniforms.uSkinSaturation.value = look.skinSaturation;
   const rotationMatrix = useMemo(() => new THREE.Matrix4().makeRotationFromEuler(frame.rotation), [frame.rotation]);
@@ -838,25 +863,25 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
   // the skin of a surgical step: as the view draws it, or as the user asked (opaque or see-through)
   const skinIds = useMemo(() => (view.surgery ? ["skin", ...stepSkinIdsOf(view.surgery.technique)] : []), [view.surgery]);
   const translucent = useMemo(() => {
-    if (palpating) return none;
+    if (closed) return none;
     const set = new Set([...(attachmentFocus ? [attachmentFocus] : []), ...(view.translucent ?? []), ...(userTranslucent ?? [])]);
     if (skinMode === "opaque") skinIds.forEach((id) => set.delete(id));
     if (skinMode === "translucent") skinIds.forEach((id) => set.add(id));
     return set;
-  }, [attachmentFocus, view.translucent, skinMode, skinIds, userTranslucent, palpating]);
+  }, [attachmentFocus, view.translucent, skinMode, skinIds, userTranslucent, closed]);
   const solid = useMemo(() => {
-    if (palpating) return skinIds.length ? new Set(skinIds) : skinOnly;
+    if (closed) return skinIds.length ? new Set(skinIds) : skinOnly;
     const set = new Set(view.solid ?? []);
     if (skinMode === "opaque") skinIds.forEach((id) => set.add(id));
     if (skinMode === "translucent") skinIds.forEach((id) => set.delete(id));
     return set;
-  }, [view.solid, skinMode, skinIds, palpating]);
+  }, [view.solid, skinMode, skinIds, closed]);
   const skinOpaque = Boolean(view.surgery) && solid.has(stepSkinIdsOf(view.surgery?.technique ?? "")[0]);
   // in the steps of a reconstruction, the meshes of the trunk its sequence carries itself (moved by the operation)
   const replacedMeshes = useMemo(() => (view.surgery ? new Set(stepReplacesOf(view.surgery.technique).meshes) : null), [view.surgery]);
   // ---- tools that work on the skin: what is part of the body now, and what they find -------------------------------
   const armsShown = visible(ARM_SKIN);
-  const hiddenMeshes = useMemo(() => (palpating && !armsShown ? new Set([...(replacedMeshes ?? []), ...armBones]) : replacedMeshes), [palpating, armsShown, replacedMeshes]);
+  const hiddenMeshes = useMemo(() => (closed && !armsShown ? new Set([...(replacedMeshes ?? []), ...armBones]) : replacedMeshes), [closed, armsShown, replacedMeshes]);
   const present = useCallback(
     (record: ModelMeshRecord): Presence => {
       const part = skinPartOf(record);
@@ -871,9 +896,18 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
     [visibility, replacedMeshes, armsShown, settledPose, inSteps, stepFrame, cutFrame, view.surgery?.technique],
   );
   const exam = useMemo(() => (quiz?.kind === "palpate" && quiz.finger ? { finger: quiz.finger, landmark: quiz.id } : null), [quiz?.kind, quiz?.finger, quiz?.id]);
+  const drawnInput = useMemo((): DrawnInput | null => {
+    if (!drawing) return null;
+    const { strokes, reference, compared } = drawing;
+    const line = compared && reference?.line ? skinMarkings.find((item) => item.id === reference.line!.marking) : undefined;
+    // the lines of the body go with the breast, as the markings on the skin do
+    if (!compared || !reference || (line && settledBreast > 0 && !breastSides)) return { strokes, reference: null };
+    const points = line ? (settledBreast > 0 && breastSides ? displacePoints(breastSides, line.points, settledBreast) : line.points) : [];
+    return { strokes, reference: { lines: line ? [{ id: line.id, label: reference.label, points: points.map((p): Landmark => [p[0] / mm, p[1] / mm, p[2] / mm]) }] : [], meshes: reference.marking?.meshes } };
+  }, [drawing, settledBreast, breastSides]);
   const skinTools = useSkinTools({
     root: handle && !animating ? handle.root : null,
-    wanted: palpating || (study.ruler && study.rulerOnSkin) ? "skin" : study.ruler ? "points" : null,
+    wanted: closed || (study.ruler && study.rulerOnSkin) ? "skin" : study.ruler ? "points" : null,
     shape: [settledPose, settledBreast, surgery?.technique, surgery?.frame, replay, ...displaced].join("|"),
     present,
     pose: settledPose,
@@ -883,9 +917,11 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
     ends: study.ruler ? rulerEnds : noEnds,
     rulerOnSkin: study.rulerOnSkin,
     exam,
+    drawing: drawnInput,
     onPalpation,
     onRuler,
     onExam,
+    onDrawing,
   });
   // the window in the skin: over the finger, or over the landmark once the question is answered
   const lensAt = skinTools.found?.at ?? skinTools.answer?.way.to ?? null;
@@ -905,6 +941,10 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
     if (settledBreast <= 0 || !breastSides) return skinMarkings;
     return skinMarkings.map((item) => ({ ...item, points: displacePoints(breastSides, item.points, settledBreast) }));
   }, [study.markings, overSkin, settledBreast, breastSides]);
+  /** the names of those lines and zones join the pins, which make room for each other */
+  const marks = useMemo(() => (labelMode === "hidden" || asked ? [] : skinMarkNames(markings, zones)), [markings, zones, labelMode, asked]);
+  const allEntries = useMemo(() => (marks.length ? new Map([...entries, ...marks.map(({ entry }) => [entry.key, entry] as const)]) : entries), [entries, marks]);
+  const allAnchors = useMemo(() => (marks.length ? new Map([...anchors, ...marks.map(({ entry, point }) => [entry.key, point] as const)]) : anchors), [anchors, marks]);
   const buffers = useLayerBuffers(attachmentItems.length > 0 || fibreItems.length > 0 || Boolean(selectedRegion));
   const reviewStatus = useMemo(() => Object.fromEntries(Object.entries(review).map(([id, entry]) => [id, entry?.status])), [review]);
 
@@ -1012,17 +1052,19 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
           )}
           {fibreItems.length > 0 && !animating && <FibreLines items={fibreItems} buffers={buffers} pose={settledPose} />}
           {selectedRegion && !animating && <RegionHighlight key={settledPose ?? "rest"} root={handle?.root ?? null} structure={selectedRegion.structure} labelIndex={selectedRegion.labelIndex} buffers={buffers} />}
-          {markings.length > 0 && <SkinMarkings markings={markings} showLabels={labelMode !== "hidden"} store={pinStore} />}
-          {zones.length > 0 && <PerforatorZones zones={zones} store={pinStore} />}
+          {markings.length > 0 && <SkinMarkings markings={markings} />}
+          {zones.length > 0 && <PerforatorZones zones={zones} />}
           {skinTools.found && <FingerMark found={skinTools.found} />}
           {skinTools.tape && <TapeMark ends={skinTools.tape.ends} way={skinTools.tape.way} />}
           {skinTools.answer && quiz && <PalpateFeedback {...skinTools.answer} name={quiz.name} />}
+          {skinTools.body && skinTools.drawn && <DrawnMark body={skinTools.body} strokes={skinTools.drawn.strokes} result={skinTools.drawn.told.result} reference={skinTools.drawn.reference} />}
+          {drawing && !drawing.compared && skinTools.body && handle && onStrokes && <SkinPen body={skinTools.body} root={handle.root} onStrokes={onStrokes} />}
           {palpating && <SkinLens centre={lensAt} radius={lensMm(lensOver)} />}
           {quizPoint && quiz && <QuizFeedback target={quizPoint} guess={quiz.guess} name={quiz.name} />}
           <SectionCaps section={section} planeNormal={cutModel ? cutModel.plane.normal : null} selected={selected} />
-          {!animating && !palpating && !asked && <PackOverlay view={view} snap={handle?.snap ?? null} annotations={annotations} store={pinStore} />}
+          {!animating && !closed && !asked && <PackOverlay view={view} snap={handle?.snap ?? null} annotations={annotations} store={pinStore} />}
           <MotionArrows motion={motion} technique={view.surgery?.technique ?? null} />
-          {space && !animating && !palpating && !asked && <SpaceOverlay space={space} snap={handle?.snap ?? null} annotations={annotations} store={pinStore} />}
+          {space && !animating && !closed && !asked && <SpaceOverlay space={space} snap={handle?.snap ?? null} annotations={annotations} store={pinStore} />}
           {asked && handle && !animating && <ShownThrough root={handle.root} about={asked.about} color={askedColor} />}
           {selected && !animating && <SelectionMarker structure={selected} snap={handle?.snap ?? null} showName={!mobile && labelMode !== "hidden"} />}
         </group>
@@ -1033,12 +1075,13 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
         <Invalidator deps={[cutModel, skinModel, rotationMatrix]} />
         {insets && <ViewInsets top={insets.top} bottom={insets.bottom} />}
         <Inspector busy={!handle || animating} store={pinStore} />
-        <PinProjector anchors={animating ? emptyAnchors : anchors} rotation={frame.rotation} store={pinStore} />
+        <PinProjector anchors={animating ? emptyAnchors : allAnchors} rotation={frame.rotation} store={pinStore} />
+        {places && !animating && !closed && !asked && labelMode !== "hidden" && found?.of !== ownAnchors && <PinSeeker places={places} rotation={frame.rotation} store={pinStore} onFound={findPlaces} />}
       </Canvas>
-      {anchors.size > 0 && (
+      {allAnchors.size > 0 && (
         <PinOverlay
           store={pinStore}
-          entries={entries}
+          entries={allEntries}
           activePin={asked ? null : activePin}
           onPin={asked || !onPin ? () => undefined : onPin}
           onOpenDetails={onOpenDetails ?? ((structure) => onSelect(structure))}
@@ -1057,7 +1100,8 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
           style={{ top: (insets?.top ?? 0) + (mobile ? 10 : 16) }}
         >
           <span className="mr-0.5 font-semibold text-ink">{surgery.caption ?? stepFramesOf(surgery.technique)[surgery.frame]?.label}</span>
-          {onSkinMode && (
+          {/* (the tools on the skin show it closed) */}
+          {onSkinMode && !closed && (
             <button
               type="button"
               onClick={() => onSkinMode(skinOpaque ? "translucent" : "opaque")}

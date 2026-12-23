@@ -237,7 +237,8 @@ const latissimusViews: PackView[] = [
     focus: [lid("artery"), lid("nerve-cut"), lid("serratus-cut")],
     labels: withPoints([
       label(L, lid("artery"), "hilum-pediculo", `Artéria e veias toracodorsais: ${cm(lm.pedicleMm ?? 0)} cm`),
-      label(L, lid("serratus-cut"), "serratus-cut", "Ramo do serrátil ligado"),
+      // its stump stays on the chest wall, under the muscle that was turned over
+      { ...label(L, lid("serratus-cut"), "serratus-cut", "Ramo do serrátil ligado"), behind: true as const },
       label(L, lid("nerve-cut"), "nerve-cut", "Nervo toracodorsal seccionado"),
       label(L, lid("artery"), "origin", "Subescapular (origem)"),
     ]),

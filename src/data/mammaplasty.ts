@@ -175,6 +175,8 @@ const planNoteOf = (t: CaseTechnique) => `Marcação e peças são desenhadas na
 const zoomOf = (t: CaseTechnique) => Math.max(1, Math.cbrt(t.dims.moundMl / dims.moundMl));
 /** What stays beside the pattern, by side (mL). A superomedial pedicle in a breast that is not large leaves no medial pillar
  * of its own: the lower border of the pedicle is that pillar (Hall-Findlay). */
+/** hidden by the breast of a person who stands: its label is pale and its question is not asked */
+const FOLD_SCAR = "Cicatriz no sulco";
 const sides = ["medial", "lateral"] as const;
 const pillarsOf = (key: string, word: string) => {
   const ml = stepPillarVolumes(key);
@@ -400,7 +402,7 @@ const stepText: Record<TechniqueId, StepText> = {
     },
     seams: { T: "Ponto em T: B e C no meio do sulco", vertical: "A–B com A–C: sutura vertical", "fold-medial": "B–D com o sulco, metade medial", "fold-lateral": "C–E com o sulco, metade lateral", areola: "Aréola com a abertura: periareolar", deep: "Pilar medial com pilar lateral: pontos profundos" },
     lines: { "ramo medial": "A–B {mm}", "ramo lateral": "A–C {mm}", "horizontal medial": "B–D {mm}", "horizontal lateral": "C–E {mm}", sulco: "D–E {mm}" },
-    scars: ["Cicatriz periareolar", "Cicatriz vertical", "Cicatriz no sulco"],
+    scars: ["Cicatriz periareolar", "Cicatriz vertical", FOLD_SCAR],
     pillar: "Pilar",
     notes: {
       incision: ["A incisão do sulco vai de D a E; os ramos A–B e A–C desenham o cone", "Na prática, B e C são confirmados pinçando a pele antes de incisar"],
@@ -421,7 +423,7 @@ const stepText: Record<TechniqueId, StepText> = {
     },
     seams: { T: "Ponto em T: B e C no meio do sulco", vertical: "Ramo vertical medial com o lateral", "fold-medial": "B–D com o sulco, metade medial", "fold-lateral": "C–E com o sulco, metade lateral", areola: "Fechadura com a aréola: periareolar", deep: "Retalho medial com o lateral: pontos profundos" },
     lines: { fechadura: "Fechadura {mm}", "ramo medial": "Pilar medial {mm}", "ramo lateral": "Pilar lateral {mm}", "horizontal medial": "B–D {mm}", "horizontal lateral": "C–E {mm}", sulco: "D–E {mm}" },
-    scars: ["Cicatriz periareolar", "Cicatriz vertical", "Cicatriz no sulco"],
+    scars: ["Cicatriz periareolar", "Cicatriz vertical", FOLD_SCAR],
     pillar: "Retalho",
     notes: {
       incision: ["A base do pedículo fica no sulco, com a largura da marcação", "A soma dos ramos horizontais é maior que a incisão do sulco: a diferença é distribuída na sutura"],
@@ -482,7 +484,7 @@ const stepText: Record<TechniqueId, StepText> = {
     },
     seams: { T: "Ponto em T: B e C no meio do sulco", vertical: "Ramo vertical medial com o lateral", "fold-medial": "B–D com o sulco, metade medial", "fold-lateral": "C–E com o sulco, metade lateral", areola: "Fechadura com a aréola: periareolar", deep: "Retalho medial com o lateral: pontos profundos" },
     lines: { fechadura: "Fechadura {mm}", "ramo medial": "Pilar medial {mm}", "ramo lateral": "Pilar lateral {mm}", "horizontal medial": "B–D {mm}", "horizontal lateral": "C–E {mm}", sulco: "D–E {mm}" },
-    scars: ["Cicatriz periareolar", "Cicatriz vertical", "Cicatriz no sulco"],
+    scars: ["Cicatriz periareolar", "Cicatriz vertical", FOLD_SCAR],
     pillar: "Retalho",
     notes: {
       incision: ["A base do pedículo fica alta e medial: não depende do sulco", "A soma dos ramos horizontais é maior que a incisão do sulco: a diferença é distribuída na sutura"],
@@ -523,7 +525,7 @@ const stepText: Record<TechniqueId, StepText> = {
     },
     seams: { T: "Ponto em T: B e C no meio do sulco", vertical: "A–B com A–C: sutura vertical", "fold-medial": "B–D com o sulco, metade medial", "fold-lateral": "C–E com o sulco, metade lateral", areola: "Enxerto com a pele em volta do leito", deep: "Retalho medial com o lateral: pontos profundos" },
     lines: { "ramo medial": "A–B {mm}", "ramo lateral": "A–C {mm}", "horizontal medial": "B–D {mm}", "horizontal lateral": "C–E {mm}", sulco: "D–E {mm}" },
-    scars: ["Cicatriz em volta do enxerto", "Cicatriz vertical", "Cicatriz no sulco"],
+    scars: ["Cicatriz em volta do enxerto", "Cicatriz vertical", FOLD_SCAR],
     pillar: "Retalho",
     notes: {
       incision: ["O enxerto é de pele total: aréola e mamilo, sem a glândula por baixo", "Sem pedículo a preservar, a operação é mais curta: é um dos motivos de indicá-la em pacientes de maior risco"],
@@ -756,10 +758,10 @@ function stepViews(key: string): PackView[] {
     ...common,
     id: `${key}-passo-resultado`,
     title: `${views.length + 1}. Resultado esperado`,
-    description: `Mama operada em pé, com ${s.scars.length > 1 ? "as cicatrizes da técnica" : "a única cicatriz da técnica"}: ${scarWords}. A outra mama segue como antes, para comparar.`,
+    description: `Mama operada em pé, com ${s.scars.length > 1 ? "as cicatrizes da técnica" : "a única cicatriz da técnica"}: ${scarWords}. ${s.scars.includes(FOLD_SCAR) ? "A do sulco fica escondida sob a mama: gire o modelo para vê-la de baixo. " : ""}A outra mama segue como antes, para comparar.`,
     structures: ["skin", "contralateral-breast", skin, nac, scars, ...(graft ? [dermis] : [])],
     solid: ["skin", skin, ...(graft ? [dermis] : [])],
-    labels: [...s.scars.map((item, index) => label(scars, `scar-${index}`, item)), label(nac, "nac", `${graft ? "Enxerto" : "Aréola"}: ${cm(sizes.areolaResultMm)} cm`)],
+    labels: [...s.scars.map((item, index) => ({ ...label(scars, `scar-${index}`, item), ...(item === FOLD_SCAR ? { behind: true as const } : {}) })), label(nac, "nac", `${graft ? "Enxerto" : "Aréola"}: ${cm(sizes.areolaResultMm)} cm`)],
     // only skin, nipple and scars: shown at once (the closure, before this view, is where the tissue moves)
     surgery: surgery(last, { replayFrom: null, instant: true, caption: "Resultado esperado" }),
     relations: [

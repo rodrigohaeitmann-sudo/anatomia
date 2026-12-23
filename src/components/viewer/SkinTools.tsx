@@ -9,7 +9,7 @@ import { lens } from "@/lib/skinLens";
 import type { Vec3 } from "@/lib/surfaceMesh";
 import { lengthText } from "@/lib/units";
 import type { WayOnSkin } from "./bodyNow";
-import { mm } from "./shared";
+import { beforeSkin, mm } from "./shared";
 import { Tag } from "./StudyLayers";
 
 // What the tools that work on the skin draw over the model (docs/plano-revisao-modelos.md, 4.1 and 4.2). Points come in mm on
@@ -116,7 +116,7 @@ export function TapeMark({ ends, way }: { ends: Vec3[]; way: WayOnSkin | null })
           <Line points={points} color={TAPE} lineWidth={3} depthTest={false} transparent opacity={way.skinMm === null ? 1 : 0.28} renderOrder={21} />
           {way.skinMm !== null && (
             <>
-              <Line points={points} color={TAPE} lineWidth={4} renderOrder={6} />
+              <Line points={points} color={TAPE} lineWidth={4} renderOrder={6} {...beforeSkin} />
               <Line points={[units(way.from), units(way.to)]} color="#475569" lineWidth={1.4} dashed dashSize={3 * mm} gapSize={3 * mm} depthTest={false} transparent opacity={0.55} renderOrder={21} />
             </>
           )}

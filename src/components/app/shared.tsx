@@ -168,8 +168,8 @@ type MoreItem = { id: string; icon: IconName; label: string; sub: string; tool?:
 export function moreItems(ctl: ViewerController): MoreItem[] {
   return [
     { id: "palpate", icon: "touch", label: "Palpar", sub: "Toque a pele: osso, marco mais próximo, altura e camadas sob o dedo", on: ctl.study.palpate, toggle: () => ctl.chooseStudy({ ...ctl.study, palpate: !ctl.study.palpate }), closes: true },
-    { id: "study", icon: "study", label: "Estudo", sub: "Régua, marcos ósseos, fibras, marcação na pele e zonas de perfurantes", tool: "study" },
-    { id: "quiz", icon: "check", label: "Autoavaliação", sub: "Identificar, relacionar, pôr em ordem e palpar, com o seu progresso", tool: "quiz" },
+    { id: "study", icon: "study", label: "Estudo", sub: "Régua, desenho na pele, marcos ósseos, fibras, linhas de referência e zonas de perfurantes", tool: "study" },
+    { id: "quiz", icon: "check", label: "Autoavaliação", sub: "Identificar, relacionar, pôr em ordem, palpar e desenhar, com o seu progresso", tool: "quiz" },
     { id: "dissection", icon: "scalpel", label: "Dissecção", sub: "Profundidade, janelas de pele, rebater estruturas e espaços cirúrgicos", tool: "dissection" },
     { id: "structures", icon: "layers", label: "Estruturas", sub: "Ligar e desligar cada estrutura do modelo", tool: "structures" },
     { id: "skin", icon: "skin", label: "Pele", sub: "Mostrar a pele (nas vistas de lado, sem os braços)", on: Boolean(ctl.visibility.skin), toggle: () => ctl.toggleStructure("skin") },

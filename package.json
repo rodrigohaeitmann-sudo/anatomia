@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit",
     "fetch:hybrid": "python3 scripts/hybrid/fetch_sources.py && node scripts/hybrid/extract_zanatomy.mjs",
     "build:hybrid": "python3 scripts/hybrid/build_hybrid_model.py && npm run pack:hybrid",
-    "layers:hybrid": "node scripts/hybrid/extract_zanatomy_skeleton.mjs && node scripts/hybrid/decode_model.mjs && python3 scripts/hybrid/build_anatomy_layers.py",
+    "layers:hybrid": "node scripts/hybrid/extract_zanatomy_skeleton.mjs && node scripts/hybrid/decode_model.mjs && python3 scripts/hybrid/build_anatomy_layers.py && python3 scripts/hybrid/build_skin_lines.py",
     "poses:hybrid": "node scripts/hybrid/decode_model.mjs && node scripts/hybrid/decode_model.mjs --mobile && python3 scripts/hybrid/build_poses.py",
     "breast:hybrid": "node scripts/hybrid/decode_model.mjs && python3 scripts/hybrid/build_breast.py && npm run check:breast",
     "check:breast": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/hybrid/check_breast_map.mjs",
@@ -28,6 +28,7 @@
     "check:steps": "python3 scripts/hybrid/check_steps.py",
     "check:landmarks": "python3 scripts/hybrid/check_landmarks.py",
     "check:palpation": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/app/check_palpation.mjs",
+    "check:drawing": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/app/check_drawing.mjs",
     "check:quiz": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/app/check_quiz.mjs",
     "check:views": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/app/check_views.mjs",
     "check": "node scripts/check.mjs"

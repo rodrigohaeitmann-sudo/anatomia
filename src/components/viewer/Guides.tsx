@@ -131,6 +131,32 @@ export function annotationAnchors(view: PackView, space: SurgicalSpace | null, s
   return anchors;
 }
 
+/** a point of the skin is a place: its label does not leave it */
+const SKIN_ROAM_MM = 10;
+
+/** For each label, where else on its mesh it could point at (viewer/PinSeeker.tsx); the first is its own point. */
+export function labelPlaces(view: PackView, space: SurgicalSpace | null, snap: Snapper): Map<string, (count: number) => Landmark[]> {
+  const places = new Map<string, (count: number) => Landmark[]>();
+  view.labels?.forEach((label, index) => {
+    const near = nearOf(label);
+    if (!near || label.behind || label.offsetMm) return;
+    const within = label.roamMm ?? (label.structure === "skin" || label.structure === "arm-skin" ? SKIN_ROAM_MM : Infinity);
+    places.set(`label:${index}`, (count) => snap.around(label.structure, near, count, within));
+  });
+  const centre = space ? resolvePoint(space.centre) : undefined;
+  if (space && centre) {
+    const from = (p: Landmark) => v3(p).distanceTo(v3(centre));
+    space.walls.forEach((wall, index) => {
+      places.set(`wall:${index}`, (count) => {
+        const own = wallPoint(wall.structures, centre, snap);
+        const rest = count < 2 ? [] : wall.structures.flatMap((id) => snap.around(id, centre, Math.ceil(count / wall.structures.length)));
+        return own ? [own, ...rest.sort((a, b) => from(a) - from(b))] : [];
+      });
+    });
+  }
+  return places;
+}
+
 /** The point a question of the self-assessment is about: a label of the view ("label:2") or one of its points to ask ("ask:0"). */
 export function askedPoint(view: PackView, pin: string, snap: Snapper | null): Landmark | undefined {
   const [list, index] = pin.split(":");
@@ -143,11 +169,15 @@ function wallPoint(structures: string[], centre: Landmark, snap: Snapper | null)
   return points.sort((a, b) => v3(a).distanceTo(v3(centre)) - v3(b).distanceTo(v3(centre)))[0];
 }
 
-function resolveAnchored(point: AnchoredPoint, snap: Snapper | null): Landmark | undefined {
-  const nearBase = resolvePoint(point.near);
-  if (!nearBase) return undefined;
+function nearOf(point: AnchoredPoint): Landmark | undefined {
+  const base = resolvePoint(point.near);
   const shift = point.nearOffsetMm ?? [0, 0, 0];
-  const near: Landmark = [nearBase[0] + shift[0] * mm, nearBase[1] + shift[1] * mm, nearBase[2] + shift[2] * mm];
+  return base && [base[0] + shift[0] * mm, base[1] + shift[1] * mm, base[2] + shift[2] * mm];
+}
+
+function resolveAnchored(point: AnchoredPoint, snap: Snapper | null): Landmark | undefined {
+  const near = nearOf(point);
+  if (!near) return undefined;
   const base = (snap ? snap(point.structure, near) : undefined) ?? structureById.get(point.structure)?.labelAnchor;
   if (!base) return undefined;
   const offset = point.offsetMm ?? [0, 0, 0];

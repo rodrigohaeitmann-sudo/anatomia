@@ -15,6 +15,8 @@ export type ProjectedPin = { key: string; x: number; y: number; visible: boolean
  */
 export class PinStore {
   pins: ProjectedPin[] = [];
+  /** covered labels are looking for a place that is seen (viewer/PinSeeker.tsx) */
+  seeking = false;
   private states = new Map<string, PinState>();
   private probes = new Map<string, Landmark>();
   private listeners = new Set<() => void>();

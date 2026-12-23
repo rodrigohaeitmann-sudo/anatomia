@@ -272,11 +272,20 @@ export class SurfaceMesh {
   /** Which way is out at a spot: the mean of the triangles round it, by area, as far as `reach` from it. */
   normal(spot: SurfaceSpot, reach: number): Vec3 {
     const at = this.point(spot);
-    const own = this.areaNormal(spot.face);
+    const { facesOfEdge, edgesOfFace, start, around } = this.topologyOf();
+    let own = this.areaNormal(spot.face);
+    let first = spot.face;
+    // (a sliver, as where pieces of skin meet, may look anywhere: the largest triangle beside it tells the side)
+    for (let k = 0, size = 20 * Math.hypot(...own); k < 3; k++) {
+      const v = this.index[3 * spot.face + k];
+      for (let i = start[v]; i < start[v + 1]; i++) {
+        const n = this.areaNormal(around[i]);
+        if (Math.hypot(...n) > size) [own, first, size] = [n, around[i], Math.hypot(...n)];
+      }
+    }
     const out: Vec3 = [0, 0, 0];
-    const seen = new Set([spot.face]);
-    const queue = [spot.face];
-    const { facesOfEdge, edgesOfFace } = this.topologyOf();
+    const seen = new Set([first]);
+    const queue = [first];
     while (queue.length && seen.size < 4000) {
       const face = queue.pop()!;
       const n = this.areaNormal(face);
@@ -382,8 +391,10 @@ export class SurfaceMesh {
     const heap = new Heap();
     const reach = (face: number, here: Vec3, sum: number, node: number) => {
       for (let q = 0; q < 3 + 3 * STEPS; q++) {
-        const next = q < 3 ? index[3 * face + q] : vertices + edgesOfFace[3 * face + Math.floor((q - 3) / STEPS)] * STEPS + ((q - 3) % STEPS);
-        if (done[next]) continue;
+        const edge = q < 3 ? -1 : edgesOfFace[3 * face + Math.floor((q - 3) / STEPS)];
+        const next = q < 3 ? index[3 * face + q] : vertices + edge * STEPS + ((q - 3) % STEPS);
+        // (a third triangle on an edge ends there)
+        if (done[next] || (edge >= 0 && facesOfEdge[2 * edge] !== face && facesOfEdge[2 * edge + 1] !== face)) continue;
         place(next, at);
         const d = sum + apart(here, at);
         if (d >= far[next]) continue;
@@ -445,7 +456,8 @@ export class SurfaceMesh {
     let edge = edgesOfFace[3 * from + ((k + (side ? 1 : 2)) % 3)];
     let face = from;
     while (face !== to) {
-      const next = facesOfEdge[2 * edge] === face ? facesOfEdge[2 * edge + 1] : facesOfEdge[2 * edge];
+      const [one, two] = [facesOfEdge[2 * edge], facesOfEdge[2 * edge + 1]];
+      const next = one === face ? two : two === face ? one : -1;
       if (next < 0 || out.length > 200) return null;
       out.push(next);
       for (let q = 0; q < 3; q++) {

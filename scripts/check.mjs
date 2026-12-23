@@ -33,6 +33,7 @@ const SUITES = {
   marcos: { what: "marcos anatômicos dentro das faixas da literatura", model: true, commands: [[...python, hybrid("check_landmarks.py")]] },
   pele: { what: "pele: dobras, frestas e formas da mama", model: true, commands: [[...python, hybrid("check_skin.py")], [...node, hybrid("check_skin_app.mjs")]] },
   palpacao: { what: "palpação e régua na pele: superfícies conhecidas, marcos palpáveis, costelas em ordem", model: true, commands: [[...node, "scripts/app/check_palpation.mjs"]] },
+  desenho: { what: "desenho na pele: comparação em mm, marcações das cirurgias, pele operada sem emendas", model: true, commands: [[...node, "scripts/app/check_drawing.mjs"]] },
   passos: { what: "passos da mamoplastia: pele sem rasgos nem dobras", model: true, commands: [[...python, hybrid("check_steps.py")]] },
   poses: { what: "poses do braço: pele fechada, nada através dela, vasos e nervos", model: true, commands: [[...python, hybrid("check_pose_followers.py")], [...python, hybrid("check_pose_skin.py")]] },
   retalhos: { what: "retalhos: pedículo, ilha no defeito, espessuras", model: true, commands: [[...python, hybrid("check_flaps.py")]] },

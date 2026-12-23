@@ -1,6 +1,6 @@
 "use client";
 
-import { Bone, Crosshair, Download, Hand, Map as MapIcon, PenLine, Radar, Ruler, Spline, Waypoints } from "lucide-react";
+import { Bone, Crosshair, Download, Hand, Map as MapIcon, Pencil, PenLine, Radar, Ruler, Spline, Waypoints } from "lucide-react";
 import type { ViewerController } from "@/components/app/useViewerController";
 import { proximityRamp } from "@/components/viewer/HybridModel";
 import { landmarkColors } from "@/components/viewer/StudyLayers";
@@ -60,6 +60,7 @@ export function StudyPanel({ ctl }: { ctl: ViewerController }) {
             ))}
           </div>
         )}
+        <Toggle on={ctl.drawing !== null} onClick={() => (ctl.drawing ? ctl.leaveTools() : ctl.startDrawing(null))} icon={Pencil} title="Desenhar na pele" text="Trace à vontade e leia o comprimento, ou escolha uma linha ou a marcação da cirurgia e veja o desvio em mm." />
         <div className="rounded-2xl border border-line bg-surface p-2.5">
           <p className="flex items-center gap-2 text-sm font-semibold text-ink">
             <Radar size={16} /> Mapa de distância

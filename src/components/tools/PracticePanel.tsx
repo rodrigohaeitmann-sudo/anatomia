@@ -1,6 +1,6 @@
 "use client";
 
-import { Hand, ListOrdered, MapPin, ScanSearch, Waypoints, type LucideIcon } from "lucide-react";
+import { Hand, ListOrdered, MapPin, PenLine, ScanSearch, Waypoints, type LucideIcon } from "lucide-react";
 import { optionTitles } from "@/components/app/QuestionCard";
 import { sessionText } from "@/components/app/Prompts";
 import type { ViewerController } from "@/components/app/useViewerController";
@@ -16,6 +16,7 @@ const ofPack: Exercise[] = [
 ];
 const ofBody: Exercise[] = [
   { kind: "palpate", icon: Hand, title: "Palpe e confirme", text: "O app pede um marco e você toca a pele onde o sentiria. A janela mostra então o osso e quanto faltou." },
+  { kind: "draw", icon: PenLine, title: "Desenhe na pele", text: "Trace a linha ou a marcação pedida. O app mostra a referência, o desvio em mm e o que faltou." },
   { kind: "landmark", icon: MapPin, title: "Encontre o marco no osso", text: "Toque o marco direto no esqueleto; o erro é medido em mm." },
 ];
 
@@ -43,7 +44,9 @@ export function PracticePanel({ ctl }: { ctl: ViewerController }) {
   const row = ({ kind, icon: Icon, title, text }: Exercise) => {
     const total = quizIds[kind].length;
     if (!total) return null;
-    const running = quiz && !mixed && quiz.kind === kind ? quiz : null;
+    const drawing = kind === "draw" && ctl.drawing !== null;
+    const session = quiz && !mixed && quiz.kind === kind ? sessionText(quiz) : null;
+    const running = drawing || Boolean(quiz && !mixed && quiz.kind === kind);
     return (
       <div key={kind} className={`rounded-2xl border p-2.5 ${running ? "border-transparent bg-warm" : "border-line bg-surface"}`}>
         <div className="flex items-center gap-2.5">
@@ -51,11 +54,11 @@ export function PracticePanel({ ctl }: { ctl: ViewerController }) {
             <Icon size={18} />
           </span>
           <p className="min-w-0 flex-1 text-sm font-semibold leading-snug text-ink">{title}</p>
-          <button type="button" onClick={() => (running ? ctl.stopQuiz() : ctl.startQuiz([kind]))} aria-label={`${running ? "Encerrar" : "Começar"}: ${title}`} className={`shrink-0 rounded-xl px-3 py-2 text-xs font-semibold ${running ? "bg-surface text-ink" : "bg-ink text-on-ink"}`}>
+          <button type="button" onClick={() => (running ? ctl.leaveTools() : ctl.startQuiz([kind]))} aria-label={`${running ? "Encerrar" : "Começar"}: ${title}`} className={`shrink-0 rounded-xl px-3 py-2 text-xs font-semibold ${running ? "bg-surface text-ink" : "bg-ink text-on-ink"}`}>
             {running ? "Encerrar" : "Começar"}
           </button>
         </div>
-        <p className="mt-1.5 text-xs leading-snug text-muted">{running ? sessionText(running) ?? "Em andamento." : text}</p>
+        <p className="mt-1.5 text-xs leading-snug text-muted">{running ? session ?? "Em andamento." : text}</p>
         <Progress known={known(kind)} total={total} />
       </div>
     );

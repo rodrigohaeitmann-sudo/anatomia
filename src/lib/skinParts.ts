@@ -28,6 +28,9 @@ export function skinPartOf(record: ModelMeshRecord): SkinPart | null {
   return null;
 }
 
+/** The skin of the operations is stored with its triangles looking into the body, unlike the scanned one and the areolas. */
+export const looksInward = (record: ModelMeshRecord) => record.tissue === "skin" && (record.structure.startsWith("mamo-step-") || record.structure.startsWith("recon-"));
+
 export type SkinShown = {
   trunk: boolean;
   arms: boolean;

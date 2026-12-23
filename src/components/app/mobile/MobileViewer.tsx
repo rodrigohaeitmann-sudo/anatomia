@@ -50,6 +50,8 @@ export function MobileViewer({ ctl, nav }: { ctl: ViewerController; nav: AppNav 
   // a tool that waits for taps takes the place of the text at the bottom, over the open panel if there is one; a question
   // with options has no room there, and waits until the panel is closed
   const question = Boolean(ctl.quiz?.question);
+  /** cards that grow with what they tell: the model has what they leave */
+  const tall = question || Boolean(ctl.drawing);
   const prompting = isPrompting(ctl) && !card && !(question && ctl.tool);
   const overlay = !ctl.tool && !card && !prompting;
   const top = useElementSize(topRef);
@@ -60,7 +62,7 @@ export function MobileViewer({ ctl, nav }: { ctl: ViewerController; nav: AppNav 
   const dock = useElementSize(dockRef);
   const topInset = (topRef.current?.offsetTop ?? 8) + top.height + 6;
   // (the same with a short prompt and with a long answer, or the body would move from under the finger)
-  const bottomInset = card ? Math.max(0, cardSize.height - dock.height) : prompting ? (question ? promptSize.height + 18 : PROMPT_ROOM) : overlay ? bottom.height + 18 : 26;
+  const bottomInset = card ? Math.max(0, cardSize.height - dock.height) : prompting ? (tall ? promptSize.height + 18 : PROMPT_ROOM) : overlay ? bottom.height + 18 : 26;
   const meta = toolMeta(ctl);
   const progress = usePackProgress(ctl.pack.id);
   const leave = () => nav.back(ctl.free ? { name: "home" } : { name: "pack", packId: ctl.pack.id });

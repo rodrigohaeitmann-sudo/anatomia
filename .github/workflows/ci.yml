@@ -58,7 +58,7 @@ jobs:
           pip install -r scripts/hybrid/requirements.txt
 
       - name: Check the model
-        run: npm run check -- vistas perguntas mama habito marcos pele palpacao passos poses retalhos
+        run: npm run check -- vistas perguntas mama habito marcos pele palpacao desenho passos poses retalhos
 
       - name: Keep the reports
         if: always()

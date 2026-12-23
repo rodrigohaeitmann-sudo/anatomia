@@ -8,7 +8,7 @@ import { boneName } from "@/data/boneNames";
 import type { ModelMeshRecord } from "@/lib/modelConfig";
 import { palpate, type Palpation, type PalpateInput, type Solid } from "@/lib/palpation";
 import { joinSkin, weightsIn, type JoinedSkin } from "@/lib/skinSurface";
-import { skinPartOf } from "@/lib/skinParts";
+import { looksInward, skinPartOf } from "@/lib/skinParts";
 import type { SurfaceSpot, Vec3 } from "@/lib/surfaceMesh";
 import type { SkinAnchor } from "@/lib/viewerTypes";
 import { isMesh, mm, recordFor, structureNamed } from "./shared";
@@ -17,6 +17,10 @@ import { isMesh, mm, recordFor, structureNamed } from "./shared";
 const FINGER = 14;
 /** a point kept on one mesh is looked for this near on the skin (mm): the tip of the nipple stands 12 mm above it */
 const OFF_SKIN = 30;
+/** sheets of skin lie on one another (mm): the areola and what an operation takes away, on the skin of the breast */
+const SHEETS = 5;
+/** sides of the tubes of the step-by-step meshes (tube_mesh in scripts/hybrid/build_mammaplasty_steps.py) */
+const STEP_TUBE_SIDES = 6;
 
 export type WayOnSkin = {
   from: Vec3;
@@ -91,10 +95,10 @@ export class BodyNow {
       return (part !== null || record.structure.startsWith("mamo-step-") || record.structure.startsWith("recon-")) && this.present(record) === true;
     });
     this.joined = joinSkin(
-      this.sheets.map(({ mesh }) => {
+      this.sheets.map(({ mesh, record }) => {
         const { index, attributes } = mesh.geometry;
         const positions = this.positionsOf(mesh);
-        return { positions, index: index ? index.array : Uint32Array.from({ length: positions.length / 3 }, (_, i) => i), window: attributes.window ? (attributes.window.array as Float32Array) : null };
+        return { positions, index: index ? index.array : Uint32Array.from({ length: positions.length / 3 }, (_, i) => i), window: attributes.window ? (attributes.window.array as Float32Array) : null, inward: looksInward(record) };
       }),
     );
     return this.joined;
@@ -115,6 +119,18 @@ export class BodyNow {
   /** The skin over a point (mm): where it is nearest to it. */
   over(at: Vec3, within = OFF_SKIN) {
     return this.skin().surface.closest(at, within);
+  }
+
+  /**
+   * Where a line of sight (mm) meets the skin from outside. Through the face that closes the arm, or an open wound, it would
+   * go on to the inner side of the skin across the body: that is not a place one touches.
+   */
+  seen(origin: Vec3, way: Vec3): Vec3 | null {
+    const { surface } = this.skin();
+    const hit = surface.raycast(origin, way);
+    if (!hit) return null;
+    const out = surface.normal(hit, 2);
+    return out[0] * way[0] + out[1] * way[1] + out[2] * way[2] < 0 ? hit.point : null;
   }
 
   /** Keeps a spot of the skin by the triangle of the mesh it is on, so that it stays there when the model changes its shape. */
@@ -141,15 +157,40 @@ export class BodyNow {
     return { from: start.point, to: end.point, lineMm: apart(start.point, end.point), skinMm: way.length, points: this.raised(way.points) };
   }
 
-  /** A line on the skin drawn a little above it, so that the skin does not swallow it. */
+  /** A line on the skin drawn a little above it, over the outermost sheet, so that the skin does not swallow it. */
   raised(points: Vec3[], by = 0.9): Vec3[] {
     const { surface } = this.skin();
     return points.map((point) => {
-      const spot = surface.closest(point, 4);
+      const spot = surface.closest(point, SHEETS);
       if (!spot) return point;
       const out = surface.normal(spot, 2);
-      return [point[0] + by * out[0], point[1] + by * out[1], point[2] + by * out[2]];
+      const over = (up: number): Vec3 => [point[0] + up * out[0], point[1] + up * out[1], point[2] + up * out[2]];
+      const top = surface.raycast(over(SHEETS), [-out[0], -out[1], -out[2]]);
+      return over(by + (top && top.distance < SHEETS ? SHEETS - top.distance : 0));
     });
+  }
+
+  /** The centre lines (mm) of a mesh made of tubes: rings of points one after the other, and perhaps the two end points. */
+  tubeLines(name: string): Vec3[][] {
+    const mesh = this.byName.get(name);
+    if (!mesh) return [];
+    const p = this.positionsOf(mesh);
+    const sides = (mesh.userData.tube as { sides: number } | undefined)?.sides ?? STEP_TUBE_SIDES;
+    const rings = Math.floor(p.length / 3 / sides);
+    const centres = Array.from({ length: rings }, (_, ring): Vec3 => {
+      const at: Vec3 = [0, 0, 0];
+      for (let i = 3 * ring * sides; i < 3 * (ring + 1) * sides; i++) at[i % 3] += p[i] / sides;
+      return at;
+    });
+    // several tubes may follow one another in a mesh: the line breaks where the next ring is far
+    const gap = (i: number) => Math.hypot(centres[i][0] - centres[i - 1][0], centres[i][1] - centres[i - 1][1], centres[i][2] - centres[i - 1][2]);
+    const usual = Array.from({ length: Math.max(0, rings - 1) }, (_, i) => gap(i + 1)).sort((a, b) => a - b)[rings >> 1] ?? 0;
+    const lines: Vec3[][] = [];
+    centres.forEach((centre, i) => {
+      if (!i || gap(i) > 6 * usual + 2) lines.push([]);
+      lines[lines.length - 1].push(centre);
+    });
+    return lines.filter((line) => line.length > 2);
   }
 
   // ---- under the finger ---------------------------------------------------------------------------------------------
