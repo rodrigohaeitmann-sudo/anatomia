@@ -8,7 +8,7 @@ import { SHADOW_LENS, lampRadius } from "@/lib/softShadows";
 /**
  * Lights that travel with the camera, as in an examination room where the lamp follows the examiner: the back, the
  * flank and the axilla are read in the same light as the front. The directions are those of the viewer (right, up,
- * towards the eye). The key light comes from the upper right and casts the shadows; a cool fill opens the side away
+ * towards the eye). The key light comes from the upper right and casts the shadows; a pale fill opens the side away
  * from it; a rim from behind parts the outline from the background; a warm bounce lifts what faces down.
  */
 const KEY = new THREE.Vector3(0.6, 0.6, 0.53).normalize();
@@ -71,8 +71,8 @@ export function CameraLights({ intensity, shadows }: Props) {
       <directionalLight ref={key} intensity={intensity.key} castShadow={shadows} shadow-mapSize={[2048, 2048]} shadow-bias={-0.0002}>
         <orthographicCamera attach="shadow-camera" args={[-SHADOW.max, SHADOW.max, SHADOW.max, -SHADOW.max, SHADOW_LENS.near, SHADOW_LENS.far]} />
       </directionalLight>
-      <directionalLight ref={fill} intensity={intensity.fill} color="#cfe0f5" />
-      <directionalLight ref={rim} intensity={intensity.rim} color="#dbe8ff" />
+      <directionalLight ref={fill} intensity={intensity.fill} color="#eeebe8" />
+      <directionalLight ref={rim} intensity={intensity.rim} color="#fbf3ec" />
       <directionalLight ref={bounce} intensity={intensity.bounce} color="#ffd9c7" />
     </>
   );

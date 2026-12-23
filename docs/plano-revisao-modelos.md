@@ -263,7 +263,8 @@ Esforço: P (dias), M (1–2 semanas), G (3 semanas ou mais). Cada fase termina 
 | Tarefa | Estado | Observação |
 |---|---|---|
 | 1.1 Fechar braço, pescoço e quadril | feito | Pele dos dois braços com as mãos, até a base do pescoço e a raiz das coxas |
-| 1.2 e 1.3 Textura e material da pele; 1.6 aréola | em parte | Sombras suaves, bordas da pele operada sem frestas nem degraus. Faltam textura, material e aréola |
+| 1.2 Textura da pele; 1.3 material | feito | Relevo fino em tamanho real, tom por região, luz difundida sob a pele, sombras suaves, bordas da pele operada sem frestas nem degraus; 0,5 MB a mais |
+| 1.6 Aréola e mamilo | feito | Aréola circular pintada na pele em todos os estados; mamilo em malha própria, sem degrau na borda; `npm run check:nipple` |
 | 1.4 Luz e rótulos | feito | A luz acompanha a câmera, com sombra suave; o rótulo some quando a âncora fica atrás do corpo. Falta rever os rótulos nas 267 vistas |
 | 1.5 Transparência | feito | Por ordem fixa das camadas mais a face mais próxima, em vez de transparência independente da ordem |
 | 2.1 Corpo feminino sob a pele feminina | feito, via A | Base masculina deformada para o corpo da doadora |
@@ -302,12 +303,19 @@ As fixações passaram de 55 para 53 porque duas áreas da origem do peitoral ma
 - **Axila.** No exame o braço encosta no tórax e a pele da axila não existe. As duas faces foram modeladas e só aparecem com o braço levantado.
 - **Linha mediana (A3).** A causa era uma rotação de 2,65° no registro entre as fontes, não um desvio do esterno.
 - **Peitoral maior (A6).** Parte do desvio vinha de comparar o músculo com a metade oposta do esterno; o resto era a origem dentro do osso, corrigida.
+- **Textura da pele (1.2).** Em vez de desdobrar a pele num mapa UV com texturas de 4K, o relevo vem de um azulejo de 24 mm, em tamanho real, aplicado de três lados pela posição em repouso. Assim ele não tem emenda, acompanha o tecido em qualquer posição, serve a todas as peles (tronco, braços e peças das cirurgias) e pesa 0,47 MB em vez de até 4 MB.
+- **Material da pele (1.3).** A luz difundida sob a pele alarga a borda da sombra e avermelha onde a superfície se curva muito (dedos, mamilo, dobras). O tom muda por região com uma função só da posição em repouso, a mesma para todas as peças: por isso não há emenda de cor no dorso nem no abdome dos resultados. Ficaram de fora, de propósito, o segundo brilho (dava aspecto molhado) e o mapa de espessura (só aparece em orelhas e dedos contra a luz).
+- **Veias da pele.** As manchas azuladas que apareciam em G4 viraram veias superficiais desenhadas, que saem da aréola para a axila, o esterno e a clavícula. São ilustrativas.
+- **Aréola e mamilo (1.6).** O complexo da fonte tem 26 mm de largura, e ao ser levado pelo mapa da mama saía oval (65 × 39 mm em G4) e com um degrau na borda. Agora só o lugar do mamilo vem da fonte. A aréola é um círculo em volta dele, com os tubérculos de Montgomery em relevo: 40 mm em repouso, que é a média publicada, e de 50 a 90 mm nos graus de ptose, que são os valores do desenho cirúrgico (não achei série que os meça). O mamilo tem 13 × 7 mm e não estica com a pele.
 - **Mama ptótica.** A bolsa pendente tinha uma quina no polo inferior; agora é redonda, com o mesmo volume.
 - **Mamoplastia.**
   - Os ramos da marcação vertical passavam a 1,5 mm do sulco na ptose I; agora ficam a pelo menos 2 cm.
   - A pele dos passos foi refinada onde não acompanhava a superfície. A face inferior da mama aparecia serrilhada nas técnicas verticais.
   - No resultado, retalhos e pedículos atravessavam a pele em até 28% dos pontos, por até 53 mm. Agora são no máximo 0,7% dos pontos (o retalho lateral do T invertido em G3, onde a pele é franzida no sulco), por cerca de 3 mm.
   - A aréola nova saía oval em G3 e G4 (33 × 51 mm). Agora é um círculo de 42 mm em todas as técnicas.
+  - As linhas da marcação ficavam de 0,01 a 5 mm da pele, ora afundadas, ora soltas; agora ficam a 0,8 mm da pele em pé.
+  - Nos passos do fechamento de G3 e G4, o pedículo passava pela frente dos retalhos; agora entra sob eles um pouco antes de fecharem.
+  - A pele retirada e a peça ressecada ocupavam a mesma superfície e apareciam em manchas; a peça agora fica 0,9 mm sob a pele que sai com ela, e o pedículo, sob a derme.
   - A bolsa redonda se inclina para a linha média com a profundidade, e a marcação era desenhada pelos raios do tronco: o retalho medial do T invertido saía com 4 mL em G4. O desenho agora segue o eixo da própria mama (24 mL medial e 67 mL lateral no Wise em G4).
 - **Sombra e pele dos retalhos.** As peças de pele das cirurgias, e parte dos músculos e fáscias do Z-Anatomy, têm as faces viradas para dentro. O teste de sombra caía atrás da própria superfície e elas escureciam quando a câmera chegava perto. O teste agora vai sempre para o lado da luz. No corte, essas malhas são viradas para fora, para a face cortada aparecer cheia. A borda da sombra sobre a mama e o tórax também saía em dentes, com a forma dos triângulos da malha: agora o teste usa a direção lisa da superfície e não muda de repente onde a luz passa rente à pele.
 - **Abertura da pele do tronco.** Era feita tirando triângulos inteiros e deixava uma borda serrilhada sobre o retalho; agora é cortada na linha do retalho, com 1,5 mm de sobreposição. `npm run check` confere, nos três retalhos e nas 19 mamoplastias, que a abertura nunca passa da borda da peça de pele.
@@ -317,6 +325,8 @@ As fixações passaram de 55 para 53 porque duas áreas da origem do peitoral ma
 
 ### 11.4 Referências acrescentadas
 
+- Aréola de 4,0 cm e mamilo de 1,3 × 0,9 cm, em média, em 600 mamas (Sanuki, Fukuma e Uchida, 2009; só o resumo foi lido): https://link.springer.com/doi/10.1007/s00266-008-9194-y
+- Tubérculos de Montgomery, de 4 a 25 por lado: https://radiopaedia.org/articles/25745
 - Epigástrica inferior a 4–8 cm da linha mediana (100 tomografias): https://pmc.ncbi.nlm.nih.gov/articles/PMC1356210
 - Nervo axilar abaixo do acrômio: https://pmc.ncbi.nlm.nih.gov/articles/PMC2840821/ e https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4544516/
 - Nervo musculocutâneo e coracoide (Flatow et al., 1989): https://scholars.mssm.edu/en/publications/an-anatomic-study-of-the-musculocutaneous-nerve-and-its-relations-2/

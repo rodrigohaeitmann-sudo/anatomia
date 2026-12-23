@@ -47,7 +47,8 @@ same function also carries labels, markings and surgical pieces to any breast st
 
 Outputs:
   src/data/breastModel.json                 chart parameters, curves, states, measurements
-  public/models/hybrid/breast-chart.bin     base surface B and rest mound thickness of both sides (uint16)
+  public/models/hybrid/breast-chart.bin     base surface B and rest mound thickness of both sides (uint16), and the
+                                            height of the skin round the nipple in every state (int16, nipple_areola.py)
   scripts/hybrid/breast-test-vectors.json   rest points and their deformed positions (check_breast_map.mjs)
 
 Usage: node scripts/hybrid/decode_model.mjs && python3 scripts/hybrid/build_breast.py
@@ -65,6 +66,8 @@ from scipy import sparse
 from scipy.ndimage import binary_dilation, binary_fill_holes, gaussian_filter, gaussian_filter1d, map_coordinates
 from scipy.sparse.linalg import spsolve
 from scipy.spatial import cKDTree
+
+import nipple_areola as na
 
 ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = json.loads((ROOT / "src/data/hybridTorsoManifest.json").read_text())
@@ -170,7 +173,7 @@ STATES = [
         "tilt": 1.4,
         "growth": {"depth": 3.899, "width": 2.0, "length": 1.4, "hang": 0.6},
         "resultMl": 850,
-        "description": "Gigantomastia: hipertrofia grau IV de Berrocal Revueltas, a redução retira mais de 1.000 g por mama. Fúrcula–mamilo de 44 cm, faixa em que muitos autores consideram o enxerto livre do complexo areolopapilar. Tronco com obesidade mais acentuada; a bolsa se apoia no abdome.",
+        "description": "Gigantomastia: hipertrofia grau IV de Berrocal Revueltas, a redução retira mais de 1.000 g por mama. Fúrcula–mamilo de 46 cm, faixa em que muitos autores consideram o enxerto livre do complexo areolopapilar. Tronco com obesidade mais acentuada; a bolsa se apoia no abdome.",
     },
 ]
 # Depth factors of the contralateral breast, in place of the state's: tuned (--tune) so that both breasts have the same
@@ -199,9 +202,15 @@ def layer_landmark(ident: str) -> np.ndarray:
 
 
 SKIN = "hra_VH_F_skin"
+NAC_TISSUES = ("nipple", "areola")
 SIDE_MESHES = {
-    "op": names(lambda m: m["structure"] in ("breast", "breast-fat", "breast-ligaments", "nipple-areola")),
-    "contra": names(lambda m: m["structure"] == "contralateral-breast"),
+    "op": names(lambda m: m["structure"] in ("breast", "breast-fat", "breast-ligaments")),
+    "contra": names(lambda m: m["structure"] == "contralateral-breast" and m["tissue"] not in NAC_TISSUES),
+}
+# the nipple and the plate of the areola stand on the skin of every state (nipple_areola.py): the map does not stretch them
+NAC_MESHES = {
+    side: {tissue: names(lambda m: m["structure"] == structure and m["tissue"] == tissue)[0] for tissue in NAC_TISSUES}  # noqa: B023
+    for side, structure in (("op", "nipple-areola"), ("contra", "contralateral-breast"))
 }
 
 
@@ -237,9 +246,7 @@ class Chart:
         self.s = 1.0 if side == "op" else -1.0  # operative side: lateral = -x
         self.xc, self.zc = axis
         self.y0 = 0.0
-        nipple_meshes = [n for n in SIDE_MESHES[side] if "nipple" in n]
-        pts = self.to_chart(np.vstack([mesh(n)[0] for n in nipple_meshes]))
-        tip = pts[np.argmax(pts[:, 2])]
+        tip = self.to_chart(np.array(na.NIPPLE_TIP[side]))  # the nipple of the HRA model
         self.y0 = round(float(tip[1]), 2)
         self.nipple = np.array([tip[0], 0.0, tip[2]])
         self.nu = int(round((U_RANGE[1] - U_RANGE[0]) / CELL)) + 1
@@ -825,6 +832,23 @@ def measure(breast: Breast, notch_model: np.ndarray, midline_x: float) -> dict:
 # --------------------------------------------------------------------------------------------------
 # output
 # --------------------------------------------------------------------------------------------------
+def nac_of(breast: Breast) -> na.Complex:
+    """The nipple-areola complex on the skin of every state."""
+    ch = breast.ch
+    return na.complex_on(*mesh(SKIN), ch.side, (ch.xc, ch.zc), lambda points: [ch.to_model(q) for q in deform(breast, ch.to_chart(points))])
+
+
+def nac_vectors(side: str, nac: na.Complex, count: int = 40) -> dict:
+    """Points of the nipple and of the plate of the areola, at rest and in every state (model units)."""
+    gen = np.random.default_rng(11)
+    out = {}
+    for tissue, name in NAC_MESHES[side].items():
+        rest = mesh(name)[0]
+        rest = rest[gen.choice(len(rest), min(count, len(rest)), replace=False)]
+        out[tissue] = {"rest": np.round(rest * MM, 6).tolist(), "states": [np.round(nac.carry(rest, tissue, k) * MM, 6).tolist() for k in range(1, len(nac.frames))]}
+    return out
+
+
 def test_vectors(breast: Breast, count: int = 150) -> dict:
     """Rest points and their deformed positions (model units): the app's implementation must match."""
     ch = breast.ch
@@ -871,8 +895,12 @@ def main() -> None:
         }
         blobs += [data, thickness]
         offset += len(data) + len(thickness)
+        nac_data, heights, nac = na.shipped(nac_of(breast))
+        sides[side]["nac"] = {**nac_data, "byteOffset": offset, "meshes": NAC_MESHES[side]}
+        blobs.append(heights)
+        offset += len(heights)
         measurements[side] = measure(breast, notch_skin, midline)
-        vectors[side] = test_vectors(breast)
+        vectors[side] = {**test_vectors(breast), "nac": nac_vectors(side, nac)}
         m = measurements[side]
         print(f"[{side}] fold columns {breast.fold_range}, nipple chart {np.round(ch.nipple, 1)}")
         for key, entry in m.items():
@@ -918,11 +946,12 @@ def figures(breasts: dict[str, Breast], out: Path) -> None:
         normal = np.array([ch.s * np.cos(theta), 0, np.sin(theta)])
         origin = np.array([ch.xc, 0, ch.zc])
         fig, axes = plt.subplots(1, len(STATES) + 1, figsize=(7 * (len(STATES) + 1), 9))
-        loaded = [(n, *mesh(n)) for n in [SKIN] + SIDE_MESHES[side] if tissue[n] != "ligament"]
+        nac = nac_of(breast)
+        loaded = [(n, *mesh(n)) for n in [SKIN] + SIDE_MESHES[side] + list(NAC_MESHES[side].values()) if tissue[n] != "ligament"]
         for k, ax in enumerate(axes):
             for name, pos, idx in loaded:
                 q = ch.to_chart(pos)
-                moved = ch.to_model(deform(breast, q)[k - 1]) if k else pos
+                moved = nac.carry(pos, tissue[name], k) if tissue[name] in NAC_TISSUES else ch.to_model(deform(breast, q)[k - 1]) if k else pos
                 dist = (moved - origin) @ normal
                 tri = dist[idx]
                 crossing = (tri > 0).any(1) & ~(tri > 0).all(1)

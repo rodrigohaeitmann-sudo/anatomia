@@ -1,25 +1,25 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useGLTF } from "@react-three/drei";
 import { useThree, type ThreeEvent } from "@react-three/fiber";
 import * as THREE from "three";
 import { manipulations as manipulationDefs } from "@/data/surgicalSpaces";
 import { deltaUnit, influencesAt, loadPose, variantOf } from "@/lib/armPoses";
 import { buildSchematicMeshes, loadPlan, planPieceMeshes, schematicMeshNames, sheetVertices, tubeClearance, tubeFollow, tubeVertices, type SheetSpec, type TubeSpec } from "@/lib/breastAnatomy";
-import { breastDisplacements, breastMeasurements, breastMeshSides, breastSkinMesh, breastStates, loadBreastSides, type BreastSideId } from "@/lib/breastStates";
-import { applyCaps, applySurfaceLook, restAttributes, skinUniforms, type SurfaceLook } from "@/lib/skinShader";
+import { breastChartRadius, breastCharts, breastDisplacements, breastLevel, breastMeshSides, breastSideIds, breastSkinMesh, breastStates, loadBreastSides, nacDisplacements, nacFrame, nacMeshes, nacMeshName, type BreastSideId } from "@/lib/breastStates";
+import { applyCaps, applySurfaceLook, loadSkinTextures, makeNacUniforms, placeNac, restAttributes, skinUniforms, type NacUniforms, type SurfaceLook } from "@/lib/skinShader";
 import { signedDistance, WINDOW_REACH, windowDepthMaterial, withWindow } from "@/lib/skinWindow";
-import { loadSteps, stepFramesOf, stepHolesOf, type StepHole } from "@/lib/mammaplastySteps";
+import { isReconstruction, loadSteps, stepCaseOf, stepFramesOf, stepHolesOf, stepMeshTechnique, type StepHole } from "@/lib/mammaplastySteps";
 import { assetUrl } from "@/lib/assets";
 import { faceOutwards, openBorder } from "@/lib/meshTopology";
 import { layerOrder, nearestFaceOnly } from "@/lib/layerOrder";
 import { SKIN_REFINEMENT, carryToMidpoints, refineStretched, unrefinedCount } from "@/lib/subdivide";
-import { modelMeshes, tissueColors, tissueOpacity, type Tissue } from "@/lib/modelConfig";
+import { modelMeshes, tissueColors, tissueOpacity, type ModelMeshRecord, type Tissue } from "@/lib/modelConfig";
 import type { SliceTarget } from "@/lib/sectioning";
 import { ARM_SKIN, isArmLine, skinPartOf, skinPartShown, TRUNK_SKIN } from "@/lib/skinParts";
 import type { PickInfo, ViewMode } from "@/lib/viewerTypes";
-import { buildSnapper, isMesh, mm, namedNode, recordFor, resolvePoint, type Snapper } from "./shared";
+import { buildSnapper, isMesh, meshRecordByName, mm, namedNode, recordFor, resolvePoint, type Snapper } from "./shared";
 
 export type ModelHandle = {
   snap: Snapper;
@@ -379,7 +379,7 @@ function ghostly(material: THREE.Material) {
   material.customProgramCacheKey = () => "ghost-skin";
 }
 
-function makeMaterial(tissue: Tissue, opts: { active: boolean; viewMode: ViewMode; selected: boolean; override?: string; emphasis: boolean; planes: THREE.Plane[]; lowPower: boolean; translucent: boolean; ghost?: boolean; solid: boolean; vertexColors: boolean; base?: string; baseOpacity?: number; cutting?: boolean; window?: boolean }) {
+function makeMaterial(tissue: Tissue, opts: { active: boolean; viewMode: ViewMode; selected: boolean; override?: string; emphasis: boolean; planes: THREE.Plane[]; lowPower: boolean; translucent: boolean; ghost?: boolean; solid: boolean; vertexColors: boolean; base?: string; baseOpacity?: number; cutting?: boolean; window?: boolean; nac?: NacPaint | null }) {
   const color = new THREE.Color(opts.vertexColors ? "#ffffff" : opts.override ?? opts.base ?? tissueColors[tissue]);
   let opacity = opts.solid ? 1 : opts.baseOpacity ?? tissueOpacity[tissue] ?? 1;
   if (opts.translucent) opacity = Math.min(opacity, opts.ghost ? GHOST_OPACITY : 0.3);
@@ -388,6 +388,10 @@ function makeMaterial(tissue: Tissue, opts: { active: boolean; viewMode: ViewMod
     opacity = Math.min(opacity, tissue === "skin" ? 0.12 : 0.22);
     color.lerp(new THREE.Color("#94a3b8"), 0.45);
   }
+  // the areola and the nipple are skin: the same light, their colour over it (skinShader.ts)
+  const ofSkin = tissue === "skin" || tissue === "areola" || tissue === "nipple";
+  const painted = Boolean(opts.nac) && !opts.vertexColors && !faded;
+  if (painted && tissue !== "skin" && !opts.override) color.set(tissueColors.skin);
   const vascular = tissue === "artery" || tissue === "vein";
   const glow = opts.selected ? 0.45 : opts.emphasis || (opts.viewMode === "surgical" && opts.active) ? (vascular || tissue === "nerve" ? 0.35 : 0.14) : opts.override ? 0.12 : 0;
   const common = {
@@ -399,7 +403,7 @@ function makeMaterial(tissue: Tissue, opts: { active: boolean; viewMode: ViewMod
     clipShadows: true,
     vertexColors: opts.vertexColors,
     emissive: glow && !opts.vertexColors ? (opts.selected ? new THREE.Color("#fde68a") : color.clone()).multiplyScalar(glow) : opts.selected ? new THREE.Color("#fde68a").multiplyScalar(0.25) : new THREE.Color("#000000"),
-    roughness: vascular ? 0.32 : tissue === "bone" ? 0.72 : tissue === "skin" ? 0.55 : 0.58,
+    roughness: vascular ? 0.32 : tissue === "bone" ? 0.72 : ofSkin ? 0.55 : 0.58,
     metalness: 0,
   };
   if (opts.ghost && opts.translucent) {
@@ -410,7 +414,7 @@ function makeMaterial(tissue: Tissue, opts: { active: boolean; viewMode: ViewMod
   }
   // procedural surface (skinShader.ts): skin, nipple-areola complex and the tissues of the breast; none for painted
   // (distance map) or faded meshes, whose flat colour carries the information
-  const look: SurfaceLook | null = opts.vertexColors || faded ? null : tissue === "skin" ? (opts.lowPower ? "skin-lite" : "skin") : opts.lowPower ? null : tissue === "areola" || tissue === "nipple" ? "areola" : tissue === "fat" ? "fat" : tissue === "gland" ? "gland" : null;
+  const look: SurfaceLook | null = opts.vertexColors || faded ? null : tissue === "nipple" ? "nipple" : ofSkin ? "skin" : opts.lowPower ? null : tissue === "fat" ? "fat" : tissue === "gland" ? "gland" : null;
   const material = opts.lowPower
     ? new THREE.MeshStandardMaterial(common)
     : new THREE.MeshPhysicalMaterial({
@@ -418,12 +422,20 @@ function makeMaterial(tissue: Tissue, opts: { active: boolean; viewMode: ViewMod
         clearcoat: vascular || tissue === "duct" ? 0.7 : tissue === "muscle" ? 0.15 : 0,
         clearcoatRoughness: 0.35,
         // skin: a soft sheen and the specular reflectance of skin (F0 about 0.028)
-        sheen: tissue === "skin" ? 0.2 : tissue === "muscle" || tissue === "nerve" ? 0.45 : 0,
-        sheenColor: new THREE.Color(tissue === "skin" ? "#ffd9c7" : "#ffffff"),
+        sheen: ofSkin ? 0.2 : tissue === "muscle" || tissue === "nerve" ? 0.45 : 0,
+        sheenColor: new THREE.Color(ofSkin ? "#ffd9c7" : "#ffffff"),
         sheenRoughness: 0.6,
-        specularIntensity: tissue === "skin" || tissue === "areola" || tissue === "nipple" ? 0.7 : 1,
+        specularIntensity: ofSkin ? 0.7 : 1,
       });
-  if (look) applySurfaceLook(material, look, mm, tissue === "skin" ? breastCentres : undefined);
+  if (look) {
+    applySurfaceLook(material, look, {
+      worldPerMm: mm,
+      lite: opts.lowPower,
+      veins: opts.window ? { charts: breastCharts, radius: breastChartRadius } : undefined,
+      // a highlighted areola has the colour of the highlight
+      nac: painted && opts.nac ? { ...opts.nac, tint: opts.override && tissue !== "skin" ? NO_TINT : AREOLA_TINT } : undefined,
+    });
+  }
   // the section tool fills the cut of closed meshes (the skin, fasciae and septa are open sheets)
   if (opts.cutting && CAP_TISSUES.has(tissue) && !opts.vertexColors) applyCaps(material);
   if (opts.window) withWindow(material);
@@ -431,12 +443,47 @@ function makeMaterial(tissue: Tissue, opts: { active: boolean; viewMode: ViewMod
 }
 
 /** closed meshes, whose cut is shown filled */
-const CAP_TISSUES = new Set(["muscle", "bone", "cartilage", "fat", "gland", "duct", "artery", "vein", "nerve", "lymph-node"]);
+const CAP_TISSUES = new Set(["muscle", "bone", "cartilage", "fat", "gland", "duct", "artery", "vein", "nerve", "lymph-node", "areola", "nipple"]);
 
-/** Rest nipples of both breasts (model units): the dilated veins of gigantomastia lie round them. */
-const breastCentres: [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(...breastMeasurements.op.rest.nipple), new THREE.Vector3(...breastMeasurements.contra.rest.nipple)];
+/** Where the areolas a material paints are; `toMm` (mesh to model mm): drawn from the present position of the skin. */
+type NacPaint = { key: string; uniforms: NacUniforms; toMm?: THREE.Matrix4 };
+const colorRatio = (a: string, b: string) => {
+  const [over, under] = [new THREE.Color(a), new THREE.Color(b)];
+  return new THREE.Color(over.r / under.r, over.g / under.g, over.b / under.b);
+};
+/** the colour of the areola over that of the skin it is painted on */
+const AREOLA_TINT = colorRatio(tissueColors.areola, tissueColors.skin);
+const NO_TINT = new THREE.Color(1, 1, 1);
+const placeNacAt = (uniforms: NacUniforms, level: number) => placeNac(uniforms, [nacFrame("op", level), nacFrame("contra", level)]);
+/** the areolas of the skin of the trunk, moved with the breast level (setBreastLevel) */
+const nacNow = placeNacAt(makeNacUniforms(), 0);
+/** those of the meshes painted from their rest position: the complex of the model (0) and the pieces of the operations, at the level of their case */
+const nacFixed = new Map<string, NacPaint>();
+const nacFixedAt = (level: number, whole = false) => {
+  const key = `nac${level}${whole ? "-whole" : ""}`;
+  let paint = nacFixed.get(key);
+  if (!paint) {
+    nacFixed.set(key, (paint = { key, uniforms: placeNacAt(makeNacUniforms(), level) }));
+    // the plate under the skin is areola to its border: the colour fades out past it
+    if (whole) paint.uniforms.uNacR.value.multiplyScalar(1.3);
+  }
+  return paint;
+};
+/** The areolas painted on a mesh, or null: the skin of the trunk, the complex itself, and in the operations the areola they move and the skin of the specimen. */
+function nacPaintOf(record: ModelMeshRecord, toMm: () => THREE.Matrix4): NacPaint | null {
+  if (record.name === breastSkinMesh) return { key: "nac-now", uniforms: nacNow, toMm: toMm() };
+  if (nacMeshes.has(record.name)) return nacFixedAt(0, record.tissue === "areola");
+  const technique = stepMeshTechnique.get(record.name);
+  const operation = Boolean(technique) && !isReconstruction(technique!);
+  // the pieces of skin of a mammaplasty start where the old areola is, but for the one that covers the new one
+  const pigmented = record.tissue === "areola" || record.tissue === "nipple" || (record.tissue === "skin" && (operation ? !record.name.endsWith("_cover") : record.structure.startsWith("recon-specimen-skin")));
+  return pigmented ? nacFixedAt(operation ? breastLevel(stepCaseOf(technique!)) : 0) : null;
+}
+
 /** tissues that carry the attributes of the procedural looks */
-const LOOK_TISSUES = new Set(["skin", "areola", "nipple", "fat", "gland"]);
+const LOOK_TISSUES = new Set<string>(["skin", "areola", "nipple", "fat", "gland"]);
+/** those lit as skin, whose shade depends on how sharply they bend */
+const BENDING_TISSUES = new Set<string>(["skin", "areola", "nipple"]);
 
 /** A copy of a material for a fade, with the shader changes of the original (Material.clone leaves them out). */
 function fadeClone<M extends THREE.Material>(material: M): M {
@@ -465,7 +512,7 @@ export function HybridModel(props: Props) {
       // rest position in mm (and the cut rim of the trunk skin) for the procedural looks; the clone has no parent yet,
       // so its world matrices are mesh-to-model
       const record = recordFor(object);
-      if (record && LOOK_TISSUES.has(record.tissue)) restAttributes(object.geometry, object.matrixWorld, mm, record.name === breastSkinMesh ? (y) => !isArmLine(y) : null);
+      if (record && LOOK_TISSUES.has(record.tissue)) restAttributes(object.geometry, object.matrixWorld, mm, record.name === breastSkinMesh ? (y) => !isArmLine(y) : null, BENDING_TISSUES.has(record.tissue));
       // the trunk skin is whole again until a step-by-step view opens it
       const hole = skinHoles.get(object.geometry);
       if (hole && object.geometry.index !== hole.full) {
@@ -491,6 +538,11 @@ export function HybridModel(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scene]);
   const invalidate = useThree((state) => state.invalidate);
+  const renderer = useThree((state) => state.gl);
+  useEffect(() => {
+    // without them (offline on a first visit) the skin only lacks its fine relief and the veins of the largest breasts
+    loadSkinTextures(Math.min(renderer.capabilities.getMaxAnisotropy(), 8)).then(() => invalidate(), () => undefined);
+  }, [renderer, invalidate]);
   const original = useRef(new Map<THREE.Object3D, THREE.Matrix4>());
   const pivots = useRef<Map<string, THREE.Vector3> | null>(null);
   const centroids = useRef(new Map<string, THREE.Vector3>());
@@ -509,13 +561,16 @@ export function HybridModel(props: Props) {
   }, [scene]);
 
   /** Mesh-local to model space with the node matrices captured at load, i.e. ignoring rigid manipulations. */
-  const restMatrix = (mesh: THREE.Object3D) => {
-    const chain: THREE.Object3D[] = [];
-    for (let node: THREE.Object3D | null = mesh; node && node !== scene; node = node.parent) chain.push(node);
-    const matrix = new THREE.Matrix4();
-    for (let i = chain.length - 1; i >= 0; i--) matrix.multiply(original.current.get(chain[i]) ?? chain[i].matrix);
-    return matrix;
-  };
+  const restMatrix = useCallback(
+    (mesh: THREE.Object3D) => {
+      const chain: THREE.Object3D[] = [];
+      for (let node: THREE.Object3D | null = mesh; node && node !== scene; node = node.parent) chain.push(node);
+      const matrix = new THREE.Matrix4();
+      for (let i = chain.length - 1; i >= 0; i--) matrix.multiply(original.current.get(chain[i]) ?? chain[i].matrix);
+      return matrix;
+    },
+    [scene],
+  );
 
   // ---- arm poses: morph targets computed offline (build_poses.py) ---------------------------------------
   const clearPose = () => {
@@ -620,11 +675,17 @@ export function HybridModel(props: Props) {
 
   // ---- breast states: morph targets computed on the device (breastMap.ts) -------------------------------
   const breast = useRef<{ meshes: THREE.Mesh[]; pending: Promise<void> | null; level: number }>({ meshes: [], pending: null, level: 0 });
+  // the dilated veins of gigantomastia come in between G3 and G4; the skin of the operated breast has none (it is not on
+  // the chart of the breast at rest), so in those views neither has the other
+  const operated = useRef(false);
+  const showVeins = () => {
+    const veins = operated.current ? 0 : Math.min(Math.max(breast.current.level - (breastStates.length - 1), 0), 1);
+    skinUniforms.uVeins.value = veins * veins * (3 - 2 * veins);
+  };
   const setBreastLevel = (level: number) => {
     breast.current.level = level;
-    // the dilated veins of gigantomastia come in between G3 and G4
-    const veins = Math.min(Math.max(level - (breastStates.length - 1), 0), 1);
-    skinUniforms.uVeins.value = veins * veins * (3 - 2 * veins);
+    showVeins();
+    placeNacAt(nacNow, level);
     const influences = levelInfluences(level, breastStates.length);
     for (const mesh of breast.current.meshes) writeInfluences(mesh, "state", influences);
     invalidate();
@@ -642,12 +703,13 @@ export function HybridModel(props: Props) {
         // vessels, nerves, nodes and fasciae follow the body habitus of the large states by their depth in the fat
         const habitusOnly: [string, BreastSideId[]][] = [];
         for (const [name, list] of meshesByName) {
-          if (breastMeshSides.has(name) || schematicMeshNames.includes(name)) continue;
+          if (breastMeshSides.has(name) || nacMeshes.has(name) || schematicMeshNames.includes(name)) continue;
           const record = recordFor(list[0]);
           if (record && HABITUS_TISSUES.has(record.tissue) && !ARM_STRUCTURES.has(record.structure)) habitusOnly.push([name, []]);
         }
         const closing = endClosures.map((name) => [name, ["op", "contra"]] as [string, BreastSideId[]]);
-        for (const [name, which] of [...breastMeshSides, ...schematic, ...habitusOnly, ...closing]) {
+        const complexes = [...nacMeshes].map(([name, item]) => [name, [item.side]] as [string, BreastSideId[]]);
+        for (const [name, which] of [...breastMeshSides, ...complexes, ...schematic, ...habitusOnly, ...closing]) {
           for (const mesh of meshesByName.get(name) ?? []) {
             if (!alive.current) return;
             const known = breastMorphs.get(mesh.geometry);
@@ -694,7 +756,11 @@ export function HybridModel(props: Props) {
             const habitusMode = name === breastSkinMesh ? "skin" : "depth";
             // open border of the skin: its edges are shared with the arms and the closing faces, so they are never halved
             const border = (name === breastSkinMesh || endClosures.includes(name)) && mesh.geometry.index ? openBorder(mesh.geometry.index.array, rest.length / 3) : null;
-            let deltas = endClosures.includes(name) && border ? closureDisplacements(rest, border, (points) => breastDisplacements(sides, which, points, "skin")) : breastDisplacements(sides, which, rest, habitusMode);
+            let deltas = nacMeshes.has(name)
+              ? nacDisplacements(name, rest)
+              : endClosures.includes(name) && border
+                ? closureDisplacements(rest, border, (points) => breastDisplacements(sides, which, points, "skin"))
+                : breastDisplacements(sides, which, rest, habitusMode);
             // the arms keep their shape in every state: so does the line where they join the trunk (it would move by half a millimetre)
             if (deltas && border && name === breastSkinMesh) for (let i = 0; i < border.length; i++) if (border[i] && isArmLine(rest[i * 3 + 1] / mm)) for (const frame of deltas) frame.fill(0, i * 3, i * 3 + 3);
             // the skin is refined where a state stretches its edges (breast map and habitus), with midpoints on the
@@ -828,8 +894,8 @@ export function HybridModel(props: Props) {
           geometry.setAttribute("normal", new THREE.BufferAttribute(vertexNormals(base, step.index, base.length / 3), 3));
           geometry.setIndex(new THREE.BufferAttribute(step.index, 1));
           // the procedural looks read the first frame (model space) as the rest position
-          if (geometry.attributes.restMm) geometry.deleteAttribute("restMm");
-          restAttributes(geometry, new THREE.Matrix4(), mm, null);
+          for (const name of ["restMm", "bend"]) if (geometry.attributes[name]) geometry.deleteAttribute(name);
+          restAttributes(geometry, new THREE.Matrix4(), mm, null, BENDING_TISSUES.has(recordFor(mesh)?.tissue ?? ""));
           const deltas = step.positions.slice(1).map((frame) => frame.map((value, i) => value - base[i]));
           stepMorphs.set(geometry, setMorphTargets(mesh, deltas)!);
         }
@@ -842,6 +908,8 @@ export function HybridModel(props: Props) {
   };
   const setSkinHole = async (on: boolean, technique?: string) => {
     let changed = false;
+    operated.current = on;
+    showVeins();
     const outlines = stepHolesOf(technique ?? surgery.current.key ?? "");
     const boxes = outlines.map((hole) => boxOf(hole.outline));
     for (const mesh of meshesByName.get(breastSkinMesh) ?? []) {
@@ -1034,6 +1102,13 @@ export function HybridModel(props: Props) {
     // Nor does anything else under it: a muscle or a bone that goes on into an arm would come out through the flat face
     // that closes the trunk where the arm is not shown
     const covered = skinClosed && !opened && !planes.cut;
+    // the areola painted on the skin of the trunk belongs to its complex: hidden, and lit when selected, with it
+    breastSideIds.forEach((side, i) => {
+      const record = meshRecordByName.get(nacMeshName(side, "areola"));
+      if (!record) return;
+      nacNow.uNacOn.value.setComponent(i, visible(record.structure) ? 1 : 0);
+      nacNow.uNacGlow.value.setComponent(i, (selectedMeshes ? selectedMeshes.has(record.name) : selected === record.structure) ? 1 : 0);
+    });
     // with a window in the skin of the trunk the arms are left out, as the window would cut them open
     const skinShown = { trunk: visible(TRUNK_SKIN), arms: visible(ARM_SKIN) && !planes.skin, closed: skinClosed, posed };
     scene.traverse((object) => {
@@ -1067,7 +1142,7 @@ export function HybridModel(props: Props) {
       if (planes.cut && (planes.cutScope === "all" || superficialForCut.has(record.structure))) list.push(planes.cut);
       if (planes.skin && record.structure === "skin") list.push(planes.skin);
       if (planes.step && stepWindowStructures.has(record.structure)) list.push(planes.step);
-      const override = highlight.get(record.structure);
+      const override = highlight.get(record.name) ?? highlight.get(record.structure);
       const painted = targets.size > 0 && proximityTissues.has(record.tissue) && !targets.has(record.structure) && Boolean(object.geometry.getAttribute("color"));
       const opts = {
         active: activeStructures.has(record.structure) || (ofSkin && activeStructures.has(TRUNK_SKIN)),
@@ -1087,8 +1162,9 @@ export function HybridModel(props: Props) {
         cutting: planes.cut !== null && list.includes(planes.cut),
         // the trunk skin opens where the skin of an operation takes its place
         window: record.name === breastSkinMesh,
+        nac: nacPaintOf(record, () => new THREE.Matrix4().makeScale(1 / mm, 1 / mm, 1 / mm).multiply(restMatrix(object))),
       };
-      const key = `${record.tissue}|${record.color ?? ""}|${record.opacity ?? ""}|${opts.active}|${viewMode}|${opts.selected}|${override}|${opts.emphasis}|${opts.translucent}|${opts.ghost}|${opts.solid}|${painted}|${list.includes(planes.cut as THREE.Plane)}${list.includes(planes.skin as THREE.Plane)}${list.includes(planes.step as THREE.Plane)}|${opts.window}`;
+      const key = `${record.tissue}|${record.color ?? ""}|${record.opacity ?? ""}|${opts.active}|${viewMode}|${opts.selected}|${override}|${opts.emphasis}|${opts.translucent}|${opts.ghost}|${opts.solid}|${painted}|${list.includes(planes.cut as THREE.Plane)}${list.includes(planes.skin as THREE.Plane)}${list.includes(planes.step as THREE.Plane)}|${opts.window}|${opts.nac?.key ?? ""}`;
       let material = cache.get(key);
       if (!material) {
         material = makeMaterial(record.tissue, opts);
@@ -1162,7 +1238,7 @@ export function HybridModel(props: Props) {
       cancelAnimationFrame(frame);
       cache.forEach((material) => material.dispose());
     };
-  }, [scene, visible, activeStructures, viewMode, planes, selected, selectedMeshes, translucent, solid, proximityKey, highlight, emphasised, lowPower, fadeMs, hiddenMeshes, posed, opened, invalidate]);
+  }, [scene, visible, activeStructures, viewMode, planes, selected, selectedMeshes, translucent, solid, proximityKey, highlight, emphasised, lowPower, fadeMs, hiddenMeshes, posed, opened, invalidate, restMatrix]);
 
   function handleClick(event: ThreeEvent<MouseEvent>) {
     if (event.delta > 6) return;
@@ -1197,7 +1273,10 @@ export function HybridModel(props: Props) {
       point.applyMatrix4(toModel);
       rest = [point.x, point.y, point.z];
     }
-    onPick(record.structure, { meshName: record.name, point: [local.x, local.y, local.z], restPoint: rest });
+    // the areola is painted on the skin of the trunk
+    const painted = record.name === breastSkinMesh ? breastSideIds.find((_, i) => nacNow.uNacOn.value.getComponent(i) > 0 && nacNow.uNacC.value[i].distanceTo(local.clone().divideScalar(mm)) < nacNow.uNacR.value.getComponent(i)) : undefined;
+    const owner = (painted && meshRecordByName.get(nacMeshName(painted, "areola"))) || record;
+    onPick(owner.structure, { meshName: owner.name, point: [local.x, local.y, local.z], restPoint: rest });
   }
 
   return <primitive object={scene} onClick={handleClick} />;

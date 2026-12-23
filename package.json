@@ -20,12 +20,14 @@
     "flaps:hybrid": "node scripts/hybrid/decode_model.mjs && python3 scripts/hybrid/build_flaps.py && npm run check:flaps",
     "pack:hybrid": "gltfpack -i assets/build/hybrid-torso.raw.glb -o public/models/hybrid/torso-female-hybrid.glb -cc -kn -km -ke -vp 16 -vn 10 && gltfpack -i assets/build/hybrid-torso-mobile.raw.glb -o public/models/hybrid/torso-female-hybrid-mobile.glb -cc -kn -km -ke -vp 14 -vn 10",
     "habitus:hybrid": "node scripts/hybrid/decode_model.mjs && python3 scripts/hybrid/build_habitus.py && npm run check:habitus",
+    "check:nipple": "python3 scripts/hybrid/check_nipple_areola.py",
     "check:habitus": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/hybrid/check_habitus_map.mjs && python3 scripts/hybrid/check_habitus.py",
     "check:skin": "python3 scripts/hybrid/check_skin.py && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/hybrid/check_skin_app.mjs",
     "check:poses": "python3 scripts/hybrid/check_pose_followers.py && python3 scripts/hybrid/check_pose_skin.py",
     "check:flaps": "python3 scripts/hybrid/check_flaps.py",
     "check:steps": "python3 scripts/hybrid/check_steps.py",
     "check:landmarks": "python3 scripts/hybrid/check_landmarks.py",
+    "check:views": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/app/check_views.mjs",
     "check": "node scripts/check.mjs"
   },
   "dependencies": {

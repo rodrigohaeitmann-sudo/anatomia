@@ -26,7 +26,8 @@ const hybrid = (file) => `scripts/hybrid/${file}`;
 /** suite -> what it checks and its commands (independent of each other). `model`: needs the decoded meshes. */
 const SUITES = {
   codigo: { what: "lint e tipos", model: false, commands: [["npx", "next", "lint"], ["npx", "tsc", "--noEmit"]] },
-  mama: { what: "mapa da mama: o app contra o Python", model: true, commands: [[...node, hybrid("check_breast_map.mjs")]] },
+  vistas: { what: "vistas: estruturas, rótulos, âncoras, poses e estados que existem", model: false, commands: [[...node, "scripts/app/check_views.mjs"]] },
+  mama: { what: "mapa da mama: o app contra o Python; mamilo e aréola sobre a pele", model: true, commands: [[...node, hybrid("check_breast_map.mjs")], [...python, hybrid("check_nipple_areola.py")]] },
   habito: { what: "hábito corporal: mapa do app e pele", model: true, commands: [[...node, hybrid("check_habitus_map.mjs")], [...python, hybrid("check_habitus.py")]] },
   marcos: { what: "marcos anatômicos dentro das faixas da literatura", model: true, commands: [[...python, hybrid("check_landmarks.py")]] },
   pele: { what: "pele: dobras, frestas e formas da mama", model: true, commands: [[...python, hybrid("check_skin.py")], [...node, hybrid("check_skin_app.mjs")]] },

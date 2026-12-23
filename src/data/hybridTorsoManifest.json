@@ -108,7 +108,7 @@
       }
     }
   },
-  "totalTriangles": 2276406,
+  "totalTriangles": 2208650,
   "landmarks": {
     "frame": "viewer (frame.py): y cranial, z anterior; operative side presented as right, at negative x",
     "nipple": [
@@ -307,14 +307,13 @@
       "group": "Mama",
       "visible": true,
       "labelAnchor": [
-        -0.4742,
-        -0.0806,
-        0.9309
+        -0.4693,
+        -0.0927,
+        0.9181
       ],
       "meshNames": [
         "hra_VH_F_areola_L",
-        "hra_VH_F_nipple_L",
-        "hra_VH_F_areolar_tubercles_L"
+        "hra_VH_F_nipple_L"
       ]
     },
     "contralateral-breast": {
@@ -322,9 +321,9 @@
       "group": "Mama",
       "visible": true,
       "labelAnchor": [
-        1.0249,
-        -0.0565,
-        0.7261
+        0.9877,
+        -0.0572,
+        0.7094
       ],
       "meshNames": [
         "hra_VH_F_suspensory_ligaments_R",
@@ -333,7 +332,6 @@
         "hra_VH_F_main_lactiferous_sinuses_R",
         "hra_VH_F_areola_R",
         "hra_VH_F_nipple_R",
-        "hra_VH_F_areolar_tubercles_R",
         "hra_VH_F_fat_R"
       ]
     },
@@ -5773,7 +5771,8 @@
       "sourceName": "VH_F_areola_L",
       "license": "CC BY 4.0",
       "side": "left",
-      "triangles": 23785
+      "derived": "Aréola modelada: a derme e o músculo areolar sob a pele. O diâmetro em repouso é a média publicada (Sanuki e colaboradores, 2009); nas mamas maiores, valor de desenho.",
+      "triangles": 2112
     },
     {
       "name": "hra_VH_F_nipple_L",
@@ -5783,17 +5782,8 @@
       "sourceName": "VH_F_nipple_L",
       "license": "CC BY 4.0",
       "side": "left",
-      "triangles": 9696
-    },
-    {
-      "name": "hra_VH_F_areolar_tubercles_L",
-      "structure": "nipple-areola",
-      "tissue": "areola",
-      "source": "HRA",
-      "sourceName": "VH_F_areolar_tubercles_L",
-      "license": "CC BY 4.0",
-      "side": "left",
-      "triangles": 4621
+      "derived": "Mamilo modelado: fica no lugar e no eixo do modelo do HRA, com medidas próximas das médias publicadas (Sanuki e colaboradores, 2009).",
+      "triangles": 2112
     },
     {
       "name": "hra_VH_F_fat_L",
@@ -5853,7 +5843,8 @@
       "sourceName": "VH_F_areola_R",
       "license": "CC BY 4.0",
       "side": "right",
-      "triangles": 23785
+      "derived": "Aréola modelada: a derme e o músculo areolar sob a pele. O diâmetro em repouso é a média publicada (Sanuki e colaboradores, 2009); nas mamas maiores, valor de desenho.",
+      "triangles": 2112
     },
     {
       "name": "hra_VH_F_nipple_R",
@@ -5863,17 +5854,8 @@
       "sourceName": "VH_F_nipple_R",
       "license": "CC BY 4.0",
       "side": "right",
-      "triangles": 9696
-    },
-    {
-      "name": "hra_VH_F_areolar_tubercles_R",
-      "structure": "contralateral-breast",
-      "tissue": "areola",
-      "source": "HRA",
-      "sourceName": "VH_F_areolar_tubercles_R",
-      "license": "CC BY 4.0",
-      "side": "right",
-      "triangles": 4621
+      "derived": "Mamilo modelado: fica no lugar e no eixo do modelo do HRA, com medidas próximas das médias publicadas (Sanuki e colaboradores, 2009).",
+      "triangles": 2112
     },
     {
       "name": "hra_VH_F_fat_R",

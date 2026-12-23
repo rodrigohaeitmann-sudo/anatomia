@@ -11,6 +11,7 @@ import type { AnatomyDetail } from "@/data/anatomyDetails";
 import { planCaseIds, planCaseSuffix, planFiles, type PlanCaseId } from "@/data/planCases";
 import type { Pack, PackFolder, PackGroup, PackLabel, PackView } from "@/data/packs";
 import { measurementsOf } from "@/lib/breastStates";
+import { onlyShown } from "@/lib/onlyShown";
 import { stepBranches, stepFramesOf, stepMeasurements, stepMeasures, stepPillarVolumes, stepPoints, stepStructuresOf, type StepMeasurements } from "@/lib/mammaplastySteps";
 
 type Measurements = {
@@ -290,7 +291,7 @@ function longPedicle(t: CaseTechnique): string[] {
   // Pitanguy's note already says it; for the others, say that it is the model and not a measure of perfusion
   const none = t.technique !== "pitanguy" && !t.measurements.kept.some((name) => tissueOf.get(name) === "artery");
   const model = none ? ["No modelo, nenhuma artéria da camada esquemática chega ao mamilo sem cruzar a ressecção ou as incisões: é o desenho geométrico deste caso, não uma medida da perfusão do pedículo"] : [];
-  const extra = t.case === "g4" ? ["Fúrcula–mamilo de 44 cm, mamilo–sulco de 19 cm e peça acima de 1 kg: faixa em que muitos autores indicam o enxerto livre do complexo areolopapilar"] : [];
+  const extra = t.case === "g4" ? [`Fúrcula–mamilo de ${cm(measurementsOf(t.state).notchToNippleMm)} cm, mamilo–sulco de ${cm(measurementsOf(t.state).nippleToFoldSkinMm)} cm e peça acima de 1 kg: faixa em que muitos autores indicam o enxerto livre do complexo areolopapilar`] : [];
   return note ? [note, ...model, ...extra] : [];
 }
 
@@ -397,7 +398,7 @@ const stepText: Record<TechniqueId, StepText> = {
       areola: { title: "Sutura da aréola", text: "O complexo areolopapilar, no alto do pedículo, é suturado na fechadura (rosa): a cicatriz periareolar.", seams: ["areola"], notes: ["A fechadura de 4,2 cm recebe a aréola reduzida pelo areolótomo"] },
     },
     seams: { T: "Ponto em T: B e C no meio do sulco", vertical: "Ramo vertical medial com o lateral", "fold-medial": "B–D com o sulco, metade medial", "fold-lateral": "C–E com o sulco, metade lateral", areola: "Fechadura com a aréola: periareolar", deep: "Retalho medial com o lateral: pontos profundos" },
-    lines: { fechadura: "Fechadura {mm}", "ramo medial": "Pilar vertical {mm}", "ramo lateral": "Pilar vertical {mm}", "horizontal medial": "B–D {mm}", "horizontal lateral": "C–E {mm}", sulco: "D–E {mm}" },
+    lines: { fechadura: "Fechadura {mm}", "ramo medial": "Pilar medial {mm}", "ramo lateral": "Pilar lateral {mm}", "horizontal medial": "B–D {mm}", "horizontal lateral": "C–E {mm}", sulco: "D–E {mm}" },
     scars: ["Cicatriz periareolar", "Cicatriz vertical", "Cicatriz no sulco"],
     pillar: "Retalho",
     notes: {
@@ -458,7 +459,7 @@ const stepText: Record<TechniqueId, StepText> = {
       areola: { title: "Sutura da aréola", text: "O complexo areolopapilar, na ponta do pedículo, é suturado na fechadura (rosa): a cicatriz periareolar.", seams: ["areola"], notes: ["A fechadura de 4,2 cm recebe a aréola reduzida pelo areolótomo"] },
     },
     seams: { T: "Ponto em T: B e C no meio do sulco", vertical: "Ramo vertical medial com o lateral", "fold-medial": "B–D com o sulco, metade medial", "fold-lateral": "C–E com o sulco, metade lateral", areola: "Fechadura com a aréola: periareolar", deep: "Retalho medial com o lateral: pontos profundos" },
-    lines: { fechadura: "Fechadura {mm}", "ramo medial": "Pilar vertical {mm}", "ramo lateral": "Pilar vertical {mm}", "horizontal medial": "B–D {mm}", "horizontal lateral": "C–E {mm}", sulco: "D–E {mm}" },
+    lines: { fechadura: "Fechadura {mm}", "ramo medial": "Pilar medial {mm}", "ramo lateral": "Pilar lateral {mm}", "horizontal medial": "B–D {mm}", "horizontal lateral": "C–E {mm}", sulco: "D–E {mm}" },
     scars: ["Cicatriz periareolar", "Cicatriz vertical", "Cicatriz no sulco"],
     pillar: "Retalho",
     notes: {
@@ -749,12 +750,7 @@ function stepViews(key: string): PackView[] {
     ],
   });
   // only what this technique has: structures and label anchors differ (no resected skin, no pedicle)
-  return views.map((view) => ({
-    ...view,
-    structures: view.structures.filter(mine),
-    ...(view.focus ? { focus: view.focus.filter(mine) } : {}),
-    labels: view.labels?.filter((item) => mine(item.structure) && item.near in stepPoints),
-  }));
+  return views.map((view) => onlyShown({ ...view, structures: view.structures.filter(mine), labels: view.labels?.filter((item) => mine(item.structure) && item.near in stepPoints) }));
 }
 
 // cards of the step pieces (tap on the model)

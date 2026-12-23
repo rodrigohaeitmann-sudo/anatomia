@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const publicDir = join(root, "public");
 const files = readdirSync(join(publicDir, "models"), { recursive: true, withFileTypes: true })
-  .filter((entry) => entry.isFile() && /\.(glb|bin)$/.test(entry.name))
+  .filter((entry) => entry.isFile() && /\.(glb|bin|webp)$/.test(entry.name))
   .map((entry) => join(entry.parentPath ?? entry.path, entry.name))
   .sort();
 const versions = Object.fromEntries(files.map((file) => [relative(publicDir, file).replaceAll("\\", "/"), createHash("sha1").update(readFileSync(file)).digest("hex").slice(0, 10)]));

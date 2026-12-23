@@ -6,7 +6,7 @@
 import data from "@/data/breastModel.json";
 import habitusData from "@/data/habitusModel.json";
 import { assetUrl } from "@/lib/assets";
-import { blendStates, BreastSide, type BreastModelParams, type BreastSideData, type BreastStateData } from "@/lib/breastMap";
+import { blendStates, BreastSide, nacFrameAt, NippleAreola, type BreastModelParams, type BreastSideData, type BreastStateData, type NacPart } from "@/lib/breastMap";
 import { Habitus, type HabitusData } from "@/lib/habitusMap";
 
 export type BreastSideId = "op" | "contra";
@@ -44,6 +44,9 @@ export const breastStates: BreastStateData[] = raw.states;
 export const breastStateById = new Map(breastStates.map((state) => [state.id, state]));
 export const breastMeasurements = raw.measurements;
 export const breastSkinMesh = raw.skin;
+/** The chart of each breast at rest (breastMap.ts), for what is drawn on it by the shader: axis and height of the nipple, side, its place (mm). */
+export const breastCharts = (["op", "contra"] as const).map((side) => ({ xc: raw.sides[side].xc, zc: raw.sides[side].zc, y0: raw.sides[side].y0, s: raw.sides[side].s, u: raw.sides[side].nippleChart[0] }));
+export const breastChartRadius = raw.rref;
 
 /** Position of a state on the morph axis: 0 = the model as scanned, k = k-th state. */
 export const breastLevel = (id: string | null | undefined) => (id ? breastStates.findIndex((state) => state.id === id) + 1 : 0);
@@ -59,7 +62,16 @@ export const breastMeshSides = new Map<string, BreastSideId[]>();
 });
 breastMeshSides.set(raw.skin, ["op", "contra"]);
 
+export const breastSideIds: BreastSideId[] = ["op", "contra"];
+/** The nipple and the plate of the areola of each side: they stand on the skin of every state, the map does not stretch them. */
+export const nacMeshes = new Map<string, { side: BreastSideId; part: NacPart }>();
+breastSideIds.forEach((side) => (Object.entries(raw.sides[side].nac.meshes) as [NacPart, string][]).forEach(([part, name]) => nacMeshes.set(name, { side, part })));
+export const nacMeshName = (side: BreastSideId, part: NacPart) => raw.sides[side].nac.meshes[part];
+/** Centre, axes (mm) and radius of the areola of a side at a breast level (0 = rest). */
+export const nacFrame = (side: BreastSideId, level: number) => nacFrameAt(raw.sides[side].nac, level);
+
 let pending: Promise<Record<BreastSideId, BreastSide>> | null = null;
+let complexes: Record<BreastSideId, NippleAreola> | null = null;
 /** Body habitus of the large states (docs/plano-pele-habito-vasos.md): loaded with the breast sides. */
 let habitus: Habitus | null = null;
 const habitusMeta = habitusData as unknown as HabitusData;
@@ -75,6 +87,7 @@ export function loadBreastSides(): Promise<Record<BreastSideId, BreastSide>> {
     pending = Promise.all([fetchBuffer(raw.bin), fetchBuffer(habitusMeta.bin)])
       .then(([buffer, habitusBuffer]) => {
         habitus = new Habitus(habitusMeta, habitusBuffer, breastStates.map((state) => state.id));
+        complexes = { op: new NippleAreola(raw.sides.op.nac, buffer), contra: new NippleAreola(raw.sides.contra.nac, buffer) };
         return { op: new BreastSide(raw.sides.op, raw, buffer), contra: new BreastSide(raw.sides.contra, raw, buffer) };
       })
       .catch((error) => {
@@ -105,6 +118,12 @@ export function breastDisplacements(sides: Record<BreastSideId, BreastSide>, whi
   for (const side of which) add(sides[side].displacements(positions));
   if (withHabitus !== "none" && habitus) add(habitus.displacements(positions, withHabitus === "skin"));
   return total;
+}
+
+/** Per-state displacements (model units) of rest-pose points of a mesh of nacMeshes (after loadBreastSides). */
+export function nacDisplacements(name: string, positions: ArrayLike<number>): Float32Array[] | null {
+  const mesh = nacMeshes.get(name);
+  return mesh && complexes ? complexes[mesh.side].displacements(positions, mesh.part, raw.unitsPerMm) : null;
 }
 
 /** Carries loose points (markings, anchors) to a breast level; points outside the breasts are returned as they are. */

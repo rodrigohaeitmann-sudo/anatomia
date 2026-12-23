@@ -2405,9 +2405,8 @@ SPECIMEN_MESHES = [
     ("hra_VH_F_main_lactiferous_ducts_L", "Ductos lactíferos (peça)", COLORS["duct"], "duct", 3000),
     ("hra_VH_F_main_lactiferous_sinuses_L", "Seios lactíferos (peça)", COLORS["duct"], "duct", 1200),
     ("hra_VH_F_suspensory_ligaments_L", "Ligamentos de Cooper (peça)", COLORS["ligament"], "ligament", 4000),
-    ("hra_VH_F_areola_L", "Aréola (peça)", COLORS["nac"], "areola", 2500),
-    ("hra_VH_F_nipple_L", "Mamilo (peça)", COLORS["nac"], "nipple", 1500),
-    ("hra_VH_F_areolar_tubercles_L", "Tubérculos areolares (peça)", COLORS["nac"], "areola", 800),
+    # the areola is painted on the skin of the ellipse, as on the breast (nipple_areola.py)
+    ("hra_VH_F_nipple_L", "Mamilo (peça)", COLORS["nac"], "nipple", 2000),
 ]
 
 

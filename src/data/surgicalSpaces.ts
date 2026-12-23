@@ -17,6 +17,8 @@ export type SurgicalSpace = {
   view: ViewOrientation;
   /** structures hidden to open the space (e.g. the skin and the superficial muscle) */
   hide?: string[];
+  /** colours of structures, or of single meshes, inside the space */
+  tint?: Record<string, string>;
   pearls: string[];
 };
 

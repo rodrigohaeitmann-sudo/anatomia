@@ -143,6 +143,13 @@ export const references: Record<string, Reference> = {
     url: "https://pubmed.ncbi.nlm.nih.gov/?term=Bayati+Seckel+Inframammary+crease+ligament",
     evidence: "resumo",
   },
+  "sanuki-2009": {
+    id: "sanuki-2009",
+    label: "Sanuki et al., Aesthetic Plast Surg 2009 (600 mamas)",
+    detail: "Medidas do complexo areolopapilar em 300 mulheres japonesas: diâmetro da aréola, diâmetro e altura do mamilo.",
+    url: "https://link.springer.com/doi/10.1007/s00266-008-9194-y",
+    evidence: "resumo",
+  },
   "z-anatomy": {
     id: "z-anatomy",
     label: "Z-Anatomy (CC BY-SA 4.0)",
@@ -190,6 +197,12 @@ export const literatureByStructure: Record<string, { comparisons?: Comparison[];
   },
   "septum-ligaments": {
     variations: [{ label: "Descrição original", text: "As bordas do septo horizontal continuam em ligamentos verticais medial e lateral, que levam vasos e nervos próprios.", refs: ["wuringer-1998"] }],
+  },
+  "nipple-areola": {
+    comparisons: [
+      { label: "Diâmetro da aréola", model: "40 mm em repouso", literature: "Média de 40 mm", refs: ["sanuki-2009"], note: "Nas mamas maiores a aréola vai de 50 a 90 mm: valores de desenho, sem série publicada encontrada para hipertrofia" },
+      { label: "Mamilo", model: "13 mm de largura, 7 mm de altura", literature: "Médias de 13 mm e 9 mm", refs: ["sanuki-2009"] },
+    ],
   },
   "inframammary-ligament": {
     variations: [

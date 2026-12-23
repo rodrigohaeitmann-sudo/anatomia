@@ -1,0 +1,158 @@
+#!/usr/bin/env node
+/**
+ * Checks the content of every view of the app against the model (docs/plano-revisao-modelos.md, 1.4 and phase 3):
+ *
+ *   npm run check:views
+ *
+ * A view is a list of names: structures, landmarks, steps, poses. A name with a typo or left behind by a change of the
+ * model gives no error in the app, only a label that never shows or points to something else. Here each of them has to
+ * exist, what a view emphasises, tints or labels has to be among the structures it shows, and no list says a thing twice.
+ * With the meshes of the model decoded (assets/build/model-meshes), labels are also placed: one that lands far from
+ * where it was meant to is reported.
+ */
+import { existsSync, readFileSync } from "node:fs";
+import { register } from "node:module";
+import { fileURLToPath } from "node:url";
+
+register("./ts-hook.mjs", import.meta.url);
+const { allPacks, packGroups, packFolders } = await import("@/data/packs");
+const { modelMeshes, modelStructures, modelLandmarks } = await import("@/lib/modelConfig");
+const { resolvePoint } = await import("@/components/viewer/shared");
+const { surgicalSpaces, manipulations } = await import("@/data/surgicalSpaces");
+const { armPoseById } = await import("@/lib/armPoses");
+const { breastStateById } = await import("@/lib/breastStates");
+const { stepFramesOf, stepPoints } = await import("@/lib/mammaplastySteps");
+const { hiddenInSteps } = await import("@/lib/surgeryVisibility");
+const { planPoints } = await import("@/data/mammaplasty");
+
+/** a label may land this far from the point it names, between its place in the text and the nearest vertex of its structure */
+const FAR_MM = 90;
+
+const structures = new Map(modelStructures.map((structure) => [structure.id, structure]));
+const meshNames = new Map(modelMeshes.map((mesh) => [mesh.name, mesh.structure]));
+const spaces = new Map(surgicalSpaces.map((space) => [space.id, space]));
+const moves = new Set(manipulations.map((item) => item.id));
+const axes = new Set(["transverse", "sagittal", "coronal"]);
+const orientations = new Set(["anterior", "anterolateral", "frontal", "inferior", "lateral", "profile", "axillary", "posterior", "posterolateral"]);
+
+const problems = [];
+let where = "";
+const say = (text) => problems.push(`${where}: ${text}`);
+const repeated = (items) => [...new Set(items.filter((item, i) => items.indexOf(item) !== i))];
+const once = (what, items) => repeated(items).forEach((item) => say(`${what} repetido: ${item}`));
+
+// ---- decoded meshes, when there are any -----------------------------------------------------------------------------
+const meshes = fileURLToPath(new URL("../../assets/build/model-meshes/", import.meta.url));
+const mm = modelLandmarks.unitsPerMm;
+const vertices = new Map();
+const pointsOf = (id) => {
+  if (!vertices.has(id)) {
+    const lists = modelMeshes
+      .filter((mesh) => mesh.structure === id && existsSync(`${meshes}${mesh.name}.pos.bin`))
+      .map((mesh) => {
+        const bytes = readFileSync(`${meshes}${mesh.name}.pos.bin`);
+        return new Float32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4);
+      });
+    vertices.set(id, lists);
+  }
+  return vertices.get(id);
+};
+/** distance (mm) from a point to the nearest vertex of a structure; null without its mesh */
+const distanceTo = (id, point) => {
+  let best = Infinity;
+  for (const list of pointsOf(id)) {
+    for (let i = 0; i < list.length; i += 3) best = Math.min(best, (list[i] - point[0]) ** 2 + (list[i + 1] - point[1]) ** 2 + (list[i + 2] - point[2]) ** 2);
+  }
+  return best < Infinity ? Math.sqrt(best) / mm : null;
+};
+const placed = new Map();
+
+// ---- packs ----------------------------------------------------------------------------------------------------------
+where = "biblioteca";
+once("grupo", packGroups.map((group) => group.id));
+once("conjunto", allPacks.map(({ pack }) => pack.id));
+for (const folder of packFolders) folder.groups.filter((id) => !packGroups.some((group) => group.id === id)).forEach((id) => say(`a pasta ${folder.id} cita o grupo ${id}, que não existe`));
+
+let views = 0;
+let labels = 0;
+for (const { pack } of allPacks) {
+  where = pack.id;
+  once("vista", pack.views.map((view) => view.id));
+  if (!pack.title || !pack.summary) say("sem título ou resumo");
+  for (const view of pack.views) {
+    views += 1;
+    where = `${pack.id}/${view.id}`;
+    const shown = new Set(view.structures);
+    const known = (what, id) => structures.has(id) || (say(`${what}: a estrutura ${id} não existe`), false);
+    const among = (what, ids) => {
+      once(what, ids);
+      for (const id of ids) if (known(what, id) && !shown.has(id)) say(`${what}: ${id} não está entre as estruturas da vista`);
+    };
+    if (!view.title || !view.description) say("sem título ou descrição");
+    if (!orientations.has(view.orientation)) say(`orientação ${view.orientation}`);
+    view.structures.forEach((id) => known("estruturas", id));
+    once("estrutura", view.structures);
+    among("destaque", view.focus ?? []);
+    among("opaca", view.solid ?? []);
+    among("translúcida", view.translucent ?? []);
+    // a colour is given to a structure or to one of its meshes
+    among("cor", [...new Set(Object.keys(view.tint ?? {}).map((id) => meshNames.get(id) ?? id))]);
+    (view.solid ?? []).filter((id) => view.translucent?.includes(id)).forEach((id) => say(`${id} é opaca e translúcida`));
+    once("relação", view.relations);
+    if (view.anchor && !resolvePoint(view.anchor)) say(`câmera: o ponto ${view.anchor} não existe`);
+    if (view.cut && !resolvePoint(view.cut.at)) say(`corte: o ponto ${view.cut.at} não existe`);
+    if (view.cut && !axes.has(view.cut.axis)) say(`corte: eixo ${view.cut.axis}`);
+    if (view.pose && !armPoseById.has(view.pose)) say(`a pose ${view.pose} não existe`);
+    if (view.breast && !breastStateById.has(view.breast)) say(`a forma da mama ${view.breast} não existe`);
+    if (view.space && !spaces.has(view.space)) say(`o espaço ${view.space} não existe`);
+    Object.entries(view.manipulations ?? {}).forEach(([id, amount]) => {
+      if (!moves.has(id)) say(`a manipulação ${id} não existe`);
+      if (!(amount >= 0 && amount <= 1)) say(`manipulação ${id}: ${amount} fora de 0 a 1`);
+    });
+
+    let hidden = () => false;
+    if (view.surgery) {
+      const { technique, frame, replayFrom } = view.surgery;
+      const frames = stepFramesOf(technique);
+      if (!frames.length) say(`a técnica ${technique} não existe`);
+      for (const at of [frame, replayFrom]) if (at != null && !(at >= 0 && at < frames.length)) say(`passo ${at} fora da sequência ${technique} (${frames.length} quadros)`);
+      const cut = frames.findIndex((item) => item.id === "resseccao");
+      hidden = (id) => hiddenInSteps(id, frame, cut, technique);
+      view.structures.filter(hidden).forEach((id) => say(`${id} nunca aparece neste passo, mas está na lista`));
+    }
+
+    const points = [
+      ...(view.labels ?? []).map((label) => ({ what: `rótulo "${label.text}"`, point: label })),
+      ...(view.zones ?? []).flatMap((zone) => zone.corners.map((corner, i) => ({ what: `zona "${zone.label}", ponto ${i + 1}`, point: corner }))),
+    ];
+    once("rótulo", (view.labels ?? []).map((label) => label.text));
+    for (const zone of view.zones ?? []) if (zone.edgeLabels && zone.edgeLabels.length !== zone.corners.length) say(`zona "${zone.label}": ${zone.edgeLabels.length} nomes para ${zone.corners.length} lados`);
+    for (const { what, point } of points) {
+      labels += 1;
+      const near = resolvePoint(point.near);
+      if (!near) say(`${what}: o ponto ${point.near} não existe`);
+      if (!known(what, point.structure)) continue;
+      if (what.startsWith("rótulo") && !shown.has(point.structure)) say(`${what}: aponta para ${point.structure}, que a vista não mostra`);
+      else if (hidden(point.structure)) say(`${what}: ${point.structure} fica escondida neste passo`);
+      // where it lands, at rest (points of a plan or of a step belong to that state of the breast: they are checked where they are built)
+      if (!near || point.near in stepPoints || point.near in planPoints || !existsSync(meshes)) continue;
+      const target = near.map((value, i) => value + (point.nearOffsetMm?.[i] ?? 0) * mm);
+      const key = `${point.structure}|${target.join()}`;
+      if (!placed.has(key)) placed.set(key, distanceTo(point.structure, target));
+      const far = placed.get(key);
+      if (far !== null && far > FAR_MM) say(`${what}: a ${Math.round(far)} mm de ${point.near}`);
+    }
+  }
+}
+
+// ---- spaces ---------------------------------------------------------------------------------------------------------
+for (const space of surgicalSpaces) {
+  where = `espaço ${space.id}`;
+  if (!resolvePoint(space.centre)) say(`o ponto ${space.centre} não existe`);
+  [...space.walls.flatMap((wall) => wall.structures), ...space.contents, ...(space.hide ?? [])].filter((id) => !structures.has(id)).forEach((id) => say(`a estrutura ${id} não existe`));
+  space.walls.flatMap((wall) => wall.structures).filter((id) => space.hide?.includes(id)).forEach((id) => say(`a parede ${id} está escondida`));
+}
+
+problems.forEach((line) => console.log(line));
+console.log(`${views} vistas, ${labels} rótulos e pontos de zona${existsSync(meshes) ? `, ${placed.size} postos sobre as malhas` : " (sem as malhas decodificadas: posições não conferidas)"}: ${problems.length ? `${problems.length} problemas` : "ok"}`);
+process.exit(problems.length ? 1 : 0);

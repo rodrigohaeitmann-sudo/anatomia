@@ -2,7 +2,8 @@
 
 Sources (all real, segmented anatomy):
   * HRA / NIH Visible Human Female: the skin (trunk and arms) and both mammary glands
-    (adipose body, lobes, lactiferous ducts and sinuses, suspensory ligaments, nipple, areola, areolar tubercles).
+    (adipose body, lobes, lactiferous ducts and sinuses, suspensory ligaments) and the place of the nipples; the
+    nipple-areola complex itself is modelled (nipple_areola.py).
   * BodyParts3D 4.3 (DBCLS): skeleton, muscles, and every named vessel and nerve of the axilla, chest wall, abdominal
     wall and arm.
   * BodyParts3D 3.0 (DBCLS): latissimus dorsi (absent from 4.x).
@@ -48,10 +49,11 @@ from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
 sys.path.insert(0, str(Path(__file__).parent))
+import nipple_areola  # noqa: E402
 from body_fit import BodyFit  # noqa: E402
 from body_local import clear_skin, correct  # noqa: E402
 from body_skin import border_edges, clip_mesh, neck_field, push_off, skin_pieces  # noqa: E402
-from frame import VIEW_SCALE, to_view  # noqa: E402
+from frame import VIEW_SCALE, from_view, to_view  # noqa: E402
 from meshio_utils import apply, dump_json, icp, load_glb_meshes, load_obj, load_stl, load_za, sample_surface, weld  # noqa: E402
 from surface import Surface  # noqa: E402
 
@@ -149,7 +151,7 @@ DECIMATE = {"intercostal-muscles": 0.3, "contralateral-breast-fat": 0.2, "Left l
 # the largest simplification error accepted (relative to the mesh diagonal, absolute cap in mm), as gltfpack -se did.
 OUT_GLB_MOBILE = ROOT / "assets" / "build" / "hybrid-torso-mobile.raw.glb"
 MOBILE_KEEP = {
-    "skin": 1.0, "closure": 1.0, "nipple": 0.3, "areola": 0.3, "lymph-node": 0.5, "nerve": 0.45, "fat": 0.4, "gland": 0.35, "duct": 0.35,
+    "skin": 1.0, "closure": 1.0, "nipple": 1.0, "areola": 1.0, "lymph-node": 0.5, "nerve": 0.45, "fat": 0.4, "gland": 0.35, "duct": 0.35,
     "ligament": 0.35, "fascia": 0.35, "artery": 0.3, "vein": 0.3, "cartilage": 0.3, "bone": 0.2, "muscle": 0.17,
 }
 MOBILE_MAX_ERROR = (0.015, 2.0)
@@ -221,6 +223,12 @@ HRA_PART_MAP = {
 }
 
 MESHES: list[dict] = []  # final records (vertices in BP3D mm frame until export)
+# The complex of HRA gives its place only (nipple_areola.py): vertices of its nipple, per side
+SOURCE_NIPPLE: dict[str, np.ndarray] = {}
+NAC_NOTE = {
+    "nipple": "Mamilo modelado: fica no lugar e no eixo do modelo do HRA, com medidas próximas das médias publicadas (Sanuki e colaboradores, 2009).",
+    "areola": "Aréola modelada: a derme e o músculo areolar sob a pele. O diâmetro em repouso é a média publicada (Sanuki e colaboradores, 2009); nas mamas maiores, valor de desenho.",
+}
 
 
 def tissue_for(name: str, category: str) -> str:
@@ -301,8 +309,8 @@ def reduce_skin(m: dict, keep: float) -> tuple[np.ndarray, np.ndarray, np.ndarra
     borders = np.vstack([v[np.unique(border_edges(f))], *(x["verts"][np.unique(border_edges(x["faces"]))] for x in MESHES if x["tissue"] == "closure")])
     fixed = cKDTree(borders).query(centre)[0] < SEAM_MM
     if m["structure"] == "skin":
-        for nipple in (x for x in MESHES if x["tissue"] == "nipple"):
-            fixed |= np.linalg.norm(centre - nipple["verts"].mean(0), axis=1) < BREAST_SKIN_MM
+        for nipple in SOURCE_NIPPLE.values():
+            fixed |= np.linalg.norm(centre - nipple.mean(0), axis=1) < BREAST_SKIN_MM
     free = trimesh.Trimesh(v, f[~fixed], process=False)
     free.remove_unreferenced_vertices()
     engine = pyfqmr.Simplify()
@@ -608,6 +616,15 @@ def fill_flat(v: np.ndarray, f: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 # --------------------------------------------------------------------------------------
 # 5. Skin and breasts of the donor
 # --------------------------------------------------------------------------------------
+def check_nipple(v: np.ndarray, side: str) -> None:
+    """The tip of the nipple of the source is where the breast charts have their origin."""
+    p = to_view(v) / VIEW_SCALE
+    tip = p[np.argmax(np.hypot(p[:, 0] - nipple_areola.CHART_AXIS[0], p[:, 2] - nipple_areola.CHART_AXIS[1]))]
+    off = float(np.linalg.norm(tip - nipple_areola.NIPPLE_TIP[side]))
+    if off > nipple_areola.TIP_TOLERANCE_MM:
+        raise SystemExit(f"nipple tip ({side}): {np.round(tip, 3)} is {off:.2f} mm off NIPPLE_TIP (nipple_areola.py)")
+
+
 def load_hra(transform: np.ndarray, skin: trimesh.Trimesh, report: dict) -> None:
     def around(names: tuple[str, ...], structures: set[str] = frozenset()) -> np.ndarray:
         found = [m["verts"] for m in MESHES if m.get("side") != "right" and (m["structure"] in structures or any(n in m["sourceName"] for n in names))]
@@ -630,8 +647,12 @@ def load_hra(transform: np.ndarray, skin: trimesh.Trimesh, report: dict) -> None
             mesh_id, structure, tissue, name = f"hra_{key}", "skin-closures", "closure", f"Closure of the cut skin ({key[8:].replace('-', ', ')})"
         add_mesh(mesh_id, piece["verts"], piece["faces"], structure, tissue, "HRA", name, {**side, "normals": piece["normals"]})
 
+    trunk = next(m for m in MESHES if m["structure"] == "skin")
+    trunk_view = to_view(trunk["verts"]) / VIEW_SCALE
     breast_report = {}
     for side, fname in (("left", "VH_F_mammary_gland_L.glb"), ("right", "VH_F_mammary_gland_R.glb")):
+        breast = "op" if side == "left" else "contra"
+        nac = nipple_areola.rest_meshes(trunk_view, trunk["faces"], breast)
         raw = load_glb_meshes(SRC / "hra" / fname)
         parts: dict[str, tuple[np.ndarray, np.ndarray]] = {}
         names = {}
@@ -652,11 +673,21 @@ def load_hra(transform: np.ndarray, skin: trimesh.Trimesh, report: dict) -> None
             mesh = weld(v, f)
             v, f = np.asarray(mesh.vertices), np.asarray(mesh.faces)
             structure, tissue = HRA_PART_MAP[key]
+            extra = {"side": side}
+            if tissue in ("nipple", "areola"):
+                if key == "nipple":
+                    check_nipple(v, breast)
+                    SOURCE_NIPPLE[side] = v
+                if key not in nac:  # the tubercles are relief of the painted areola
+                    continue
+                v, f = nac[key]
+                v, f = from_view(v * VIEW_SCALE), f[:, ::-1]  # the reflection turns the faces over
+                extra["derived"] = NAC_NOTE[key]
             if side == "right":
                 structure = "contralateral-breast"
                 if key == "fat":
                     v, f = decimate(v, f, DECIMATE["contralateral-breast-fat"])
-            add_mesh(f"hra_{names[key]}", v, f, structure, tissue, "HRA", names[key], {"side": side})
+            add_mesh(f"hra_{names[key]}", v, f, structure, tissue, "HRA", names[key], extra)
     report["breastConformation"] = breast_report
     for m in MESHES:
         if m["structure"] == "arm-skin":
@@ -677,7 +708,7 @@ def landmarks() -> dict:
         q = to_view(p)
         return {"min": [round(float(x), 4) for x in q.min(0)], "max": [round(float(x), 4) for x in q.max(0)]}
 
-    nipple = pts(lambda m: m["tissue"] == "nipple" and m.get("side") == "left")
+    nipple = SOURCE_NIPPLE["left"]
     fat = pts(lambda m: m["structure"] == "breast-fat")
     lat = pts(lambda m: m["structure"] == "latissimus-dorsi")
     scap = pts(lambda m: m["sourceName"] == "Left scapula")
@@ -750,7 +781,7 @@ def write_glb(path: Path, keep: dict[str, float] | None = None) -> list[dict]:
                 source_verts, source_faces, source_normals = reduce_skin(m, share)
         elif keep is not None:
             share = 1.0 if m.get("mirrored") else keep.get(m["tissue"], 1.0)  # the mirrored side is already reduced
-            if m.get("mirrored") or m["structure"] == "contralateral-breast":
+            if (m.get("mirrored") or m["structure"] == "contralateral-breast") and m["tissue"] not in ("nipple", "areola"):
                 share *= MOBILE_CONTEXT_KEEP
             source_verts, source_faces = decimate_bounded(source_verts, source_faces, share, MOBILE_LOOSE.get(m["structure"], MOBILE_MAX_ERROR))
         verts = to_view(source_verts).astype(np.float32)

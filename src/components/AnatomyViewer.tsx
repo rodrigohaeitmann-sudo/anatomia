@@ -401,7 +401,7 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
     [visibility, hidden, forced, inSteps, stepFrame, cutFrame, view.surgery?.technique],
   );
   const highlight = useMemo(() => {
-    const map = new Map<string, string>(Object.entries(view.tint ?? {}));
+    const map = new Map<string, string>(Object.entries({ ...space?.tint, ...view.tint }));
     space?.walls.forEach((wall, index) => wall.structures.forEach((id) => map.set(id, wallColors[index % wallColors.length])));
     return map;
   }, [space, view.tint]);

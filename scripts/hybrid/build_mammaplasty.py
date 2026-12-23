@@ -54,6 +54,7 @@ from shapely.ops import unary_union
 
 sys.path.insert(0, str(Path(__file__).parent))
 import build_breast as bb  # noqa: E402
+import nipple_areola as na  # noqa: E402
 from pilot_mammaplasty import Standing, bezier  # noqa: E402
 
 OUT_JSON = bb.ROOT / "src/data/mammaplasty{suffix}.json"
@@ -119,16 +120,16 @@ KEEL_BASE = -160.0  # the sides of Pitanguy's keel run from its apex to B and C 
 
 # The cases: the breast (state of build_breast.py) that is marked and operated. `resultMl`: the breast a reduction aims at
 # (None: the dimensions above, as accepted); `areolaNowMm`: the areola of the case on the standing skin, stretched by the
-# hypertrophy (the areolotome is AREOLA_D); `foldMarginMm`: how far from each end of the fold its incision stops;
-# `techniques`: the techniques shown on this breast, those its degree of ptosis calls for (ptosis I: periareolar and
+# hypertrophy: the one painted on that breast (nipple_areola.py; the areolotome is AREOLA_D); `foldMarginMm`: how far from
+# each end of the fold its incision stops; `techniques`: the techniques shown on this breast, those its degree of ptosis calls for (ptosis I: periareolar and
 # vertical; II: vertical and inverted T; III and beyond: inverted T, and the free nipple graft for gigantomastia);
 # `spacing`: mm between vertices of the pieces.
 CASES = {
-    "ptose-1": {"suffix": "-p1", "areolaNowMm": 50.0, "foldMarginMm": FOLD_MARGIN, "resultMl": None, "spacing": 5.0, "techniques": ["periareolar", "lejour"]},
-    "ptose-2": {"suffix": "", "areolaNowMm": 56.0, "foldMarginMm": FOLD_MARGIN, "resultMl": None, "spacing": 3.5, "techniques": ["pitanguy", "wise", "vertical", "lejour"]},
-    "ptose-3": {"suffix": "-p3", "areolaNowMm": 65.0, "foldMarginMm": FOLD_MARGIN, "resultMl": None, "spacing": 5.0, "techniques": ["pitanguy", "wise", "vertical", "orlando"]},
-    "g3": {"suffix": "-g3", "areolaNowMm": 75.0, "foldMarginMm": 5.0, "resultMl": float(next(s["resultMl"] for s in bb.STATES if s["id"] == "g3")), "spacing": 5.5, "techniques": ["pitanguy", "wise", "vertical", "orlando"]},
-    "g4": {"suffix": "-g4", "areolaNowMm": 90.0, "foldMarginMm": 5.0, "resultMl": float(next(s["resultMl"] for s in bb.STATES if s["id"] == "g4")), "spacing": 5.5, "techniques": ["pitanguy", "wise", "vertical", "orlando", "thorek"]},
+    "ptose-1": {"suffix": "-p1", "areolaNowMm": na.AREOLA_MM["ptose-1"], "foldMarginMm": FOLD_MARGIN, "resultMl": None, "spacing": 5.0, "techniques": ["periareolar", "lejour"]},
+    "ptose-2": {"suffix": "", "areolaNowMm": na.AREOLA_MM["ptose-2"], "foldMarginMm": FOLD_MARGIN, "resultMl": None, "spacing": 3.5, "techniques": ["pitanguy", "wise", "vertical", "lejour"]},
+    "ptose-3": {"suffix": "-p3", "areolaNowMm": na.AREOLA_MM["ptose-3"], "foldMarginMm": FOLD_MARGIN, "resultMl": None, "spacing": 5.0, "techniques": ["pitanguy", "wise", "vertical", "orlando"]},
+    "g3": {"suffix": "-g3", "areolaNowMm": na.AREOLA_MM["g3"], "foldMarginMm": 5.0, "resultMl": float(next(s["resultMl"] for s in bb.STATES if s["id"] == "g3")), "spacing": 5.5, "techniques": ["pitanguy", "wise", "vertical", "orlando"]},
+    "g4": {"suffix": "-g4", "areolaNowMm": na.AREOLA_MM["g4"], "foldMarginMm": 5.0, "resultMl": float(next(s["resultMl"] for s in bb.STATES if s["id"] == "g4")), "spacing": 5.5, "techniques": ["pitanguy", "wise", "vertical", "orlando", "thorek"]},
 }
 # A technique: skin pattern (`skin`: t = inverted T without keyhole, keyhole = Wise, dome = vertical, ring = periareolar),
 # pedicle and resection. The words go into labels: "Pedículo <pedicle>", "Ressecção <resection>".
@@ -173,7 +174,7 @@ def default_design(case: str) -> dict:
     return {"foldMarginMm": spec["foldMarginMm"], "resultMl": spec["resultMl"], "pieceSpacingMm": spec["spacing"], "pedicleDepthMm": {}, "flapMm": {}}
 
 
-MARK_LIFT = 0.5  # the pen line sits on the skin
+MARK_LIFT = 0.8  # the pen line lies on the skin of the standing breast (Standing.raised)
 UNDER_SKIN = 0.6  # mm: the pieces of tissue stay this far under it
 MARK_RADIUS = 0.75
 COLORS = {"marking": "#2536a8", "reference": "#111827", "pedicle": "#3fae6b", "resection": "#e08a2e"}
@@ -1184,7 +1185,7 @@ def write_case(case: str) -> None:
     a_risen = st.ref_height > st.fold_height + 0.5  # point A above the projection of the fold (ptosis grade I)
     r4 = lambda values: [round(float(x), 4) for x in np.asarray(values).ravel()]  # noqa: E731
     model_of = lambda xs, lift=0.0: st.model(st.skin(np.atleast_2d(xs), lift))  # noqa: E731
-    rest_of = lambda xs, lift=0.0: ch.to_model(st.skin(np.atleast_2d(xs), lift))  # noqa: E731
+    rest_of = lambda xs, lift=0.0: ch.to_model(st.raised(xs, lift) if lift else st.skin(np.atleast_2d(xs)))  # noqa: E731
     length = lambda xs: bb.polyline_length(model_of(xs))  # noqa: E731
 
     structures, meshes, tubes, points_out, measures = {}, [], {}, {}, {}
@@ -1333,7 +1334,7 @@ def figures(st: Standing, front: Front, plan: dict, out: Path) -> None:
     skin_pos, skin_idx = bb.mesh(bb.SKIN)
     skin_pos = ch.to_model(st.to_state(ch.to_chart(skin_pos)))
     skin_pos = other.ch.to_model(bb.deform(other, other.ch.to_chart(skin_pos), only=st.k)[st.k])
-    nac = [(ch.to_model(st.to_state(ch.to_chart(pos))), idx) for pos, idx in (bb.mesh(n) for n in bb.SIDE_MESHES[ch.side] if "nipple" in n or "areola" in n)]
+    nac = [(ch.to_model(st.to_state(ch.to_chart(pos))), idx) for pos, idx in (bb.mesh(n) for n in bb.NAC_MESHES[ch.side].values())]
     skin_color, nac_color = (0.92, 0.74, 0.64), (0.55, 0.30, 0.24)
     centre = tuple(ch.to_model(st.to_state(ch.nipple[None]))[0] + np.array([8.0, 30.0, -30.0]))
     views = [(0, 0), (40, 0), (88, 0), (25, -45)]

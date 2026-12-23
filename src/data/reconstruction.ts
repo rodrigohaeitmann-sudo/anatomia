@@ -7,6 +7,7 @@
 import type { AnatomyDetail } from "@/data/anatomyDetails";
 import type { Pack, PackGroup, PackLabel, PackView } from "@/data/packs";
 import { reconstructionMeasures, stepFramesOf, stepPoints } from "@/lib/mammaplastySteps";
+import { onlyShown } from "@/lib/onlyShown";
 
 const cm = (mm: number) => (mm / 10).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const ml = (value: number) => `${Math.round(value / 5) * 5} mL`;
@@ -155,7 +156,7 @@ const mastectomyPack: Pack = {
   id: "mastectomia-passo-a-passo",
   title: "Mastectomia total",
   summary: "Incisão elíptica com o complexo areolopapilar, retalhos cutâneos, exérese com a fáscia peitoral, leito e fechamento.",
-  views: mastectomyViews,
+  views: mastectomyViews.map(onlyShown),
 };
 
 // ---- grande dorsal ---------------------------------------------------------------------------------------
@@ -348,7 +349,7 @@ const latissimusPack: Pack = {
   id: "grande-dorsal-passo-a-passo",
   title: "Retalho do grande dorsal",
   summary: "Fuso transverso na linha do sutiã, liberação do músculo, pedículo toracodorsal, túnel axilar, implante e inserção da ilha girada no defeito da mastectomia.",
-  views: latissimusViews,
+  views: latissimusViews.map(onlyShown),
 };
 
 // ---- TRAM pediculado ----------------------------------------------------------------------------------------
@@ -543,7 +544,7 @@ const tramPack: Pack = {
   id: "tram-passo-a-passo",
   title: "TRAM pediculado",
   summary: "Ilha do abdome inferior e zonas de Hartrampf, reto do abdome com os vasos epigástricos superiores, rotação de 180° pelo túnel epigástrico e fechamento do abdome.",
-  views: tramViews,
+  views: tramViews.map(onlyShown),
 };
 
 export const reconstructionGroup: PackGroup = {

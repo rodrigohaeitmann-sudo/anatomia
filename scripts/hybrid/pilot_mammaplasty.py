@@ -160,6 +160,26 @@ class Standing:
         uv = self.rest_uv(xs)
         return np.c_[uv, self.skin_r(uv[:, 0], uv[:, 1]) + lift]
 
+    def raised(self, xs: np.ndarray, lift: float) -> np.ndarray:
+        """Rest chart points of what stands `lift` mm over the skin of the standing breast. The map squeezes the depth of the
+        tissue here and spreads it there: a height given at rest would sink into the skin of an emptied upper pole."""
+        q = self.skin(np.atleast_2d(xs))
+        over = lambda d: np.c_[q[:, :2] + d[:, :2], self.skin_r(q[:, 0] + d[:, 0], q[:, 1] + d[:, 1]) + d[:, 2]]  # noqa: E731
+        step, d, goal = 0.5, np.zeros_like(q), None
+        best, off = d + [0.0, 0.0, lift], np.full(len(q), np.inf)
+        for _ in range(6):
+            at = self.model(over(d))
+            slopes = np.stack([(self.model(over(d + step * axis)) - at) / step for axis in np.eye(3)], -1)
+            if goal is None:
+                n = np.cross(slopes[:, :, 0], slopes[:, :, 1])
+                n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+                goal = at + lift * n * np.where(np.einsum("ij,ij->i", n, slopes[:, :, 2]) < 0, -1.0, 1.0)[:, None]
+            miss = np.linalg.norm(goal - at, axis=1)
+            closer = miss < np.minimum(off, 0.6 * lift)  # else (in the depth of the fold) the height given at rest stays
+            best[closer], off[closer] = d[closer], miss[closer]
+            d = np.clip(d + np.einsum("nij,nj->ni", np.linalg.pinv(slopes, rcond=1e-3), goal - at), -8.0, 8.0)
+        return over(best)
+
     def model(self, chart_points: np.ndarray) -> np.ndarray:
         return self.b.ch.to_model(self.to_state(chart_points))
 
@@ -514,7 +534,7 @@ def figures(st: Standing, points, outline, lines, reg, pieces, out: Path) -> Non
     skin_pos = ch.to_model(st.to_state(ch.to_chart(skin_pos)))
     if st.k >= 0:
         skin_pos = other.ch.to_model(bb.deform(other, other.ch.to_chart(skin_pos), only=st.k)[st.k])
-    nac = [(ch.to_model(st.to_state(ch.to_chart(pos))), idx) for pos, idx in (bb.mesh(n) for n in bb.SIDE_MESHES[ch.side] if "nipple" in n or "areola" in n)]
+    nac = [(ch.to_model(st.to_state(ch.to_chart(pos))), idx) for pos, idx in (bb.mesh(n) for n in bb.NAC_MESHES[ch.side].values())]
     wall_names = bb.names(lambda m: m["structure"] in ("chest-wall", "costal-cartilages") and m["tissue"] in ("bone", "cartilage") and "vertebra" not in m["sourceName"].lower())
     muscle_names = bb.names(lambda m: m["structure"] == "pectoralis-major")
     skin_color, nac_color = (0.92, 0.74, 0.64), (0.55, 0.30, 0.24)

@@ -385,9 +385,17 @@ export const anatomyDetails: Record<string, AnatomyDetail> = {
     surgical: ["Seu estiramento contribui para a ptose", "Retração por tumor produz a depressão cutânea (sinal da covinha)"],
   },
   "nipple-areola": {
-    summary: "Complexo areolopapilar: mamilo, aréola e tubérculos de Montgomery.",
+    summary: "Complexo areolopapilar: mamilo, aréola e tubérculos de Montgomery. Na pele, a aréola é um círculo pintado em volta do mamilo; por baixo fica a placa de derme e músculo liso, visível nas vistas sem pele e nos cortes.",
     innervation: "Principalmente o ramo cutâneo lateral do 4º nervo intercostal.",
-    landmarks: ["Geralmente no 4º espaço intercostal, na linha hemiclavicular (varia com a ptose)"],
+    landmarks: [
+      "Geralmente no 4º espaço intercostal, na linha hemiclavicular (varia com a ptose)",
+      "Neste modelo, em repouso: 5º espaço, a 11 cm da linha mediana. É a posição da mama real da doadora",
+      "Com a forma da mama, o complexo muda de lugar e a aréola alarga; o mamilo quase não muda de tamanho",
+    ],
+    surgical: [
+      "Os tubérculos de Montgomery são glândulas areolares: o relevo e o pigmento deles ajudam a reconhecer a borda real da aréola antes de marcar",
+      "A borda da aréola é marcada com a pele esticada pelo areolótomo: solta, a aréola retrai",
+    ],
   },
   // Estruturas esquemáticas (scripts/hybrid/build_breast_anatomy.py): traçadas pela literatura sobre marcos das malhas reais.
   "internal-thoracic-perforators": {

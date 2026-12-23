@@ -499,8 +499,8 @@ export const packGroups: PackGroup[] = [
             anchor: "axillaryArteryCenter",
             distance: 0.8,
             labels: [
-              { structure: "axillary-lymph-nodes", near: "breastLateral", text: "Grupo anterior (peitoral)" },
-              { structure: "axillary-lymph-nodes", near: "axillaryArteryCenter", text: "Central / apical" },
+              { structure: "axillary-lymph-nodes", near: "axillaryArteryCenter", nearOffsetMm: [9, -46, 28], text: "Grupo anterior (peitoral)" },
+              { structure: "axillary-lymph-nodes", near: "axillaryArteryCenter", nearOffsetMm: [-20, -50, -32], text: "Central / apical" },
               { structure: "axillary-lymph-nodes", near: "internal-thoracic-vessels", text: "Paraesternais" },
               { structure: "pectoralis-minor", near: "axillaryArteryCenter", text: "Peitoral menor" },
             ],
@@ -764,7 +764,7 @@ export const packGroups: PackGroup[] = [
             distance: 0.6,
             labels: [
               { structure: "subscapular-vessels", near: "thoracodorsalArteryOrigin", text: "Subescapular" },
-              { structure: "subscapular-vessels", near: "scapulaInferiorAngle", text: "Circunflexa da escápula" },
+              { structure: "subscapular-vessels", near: "thoracodorsalArteryOrigin", nearOffsetMm: [-10, 6, -30], text: "Circunflexa da escápula" },
               { structure: "thoracodorsal-vessels", near: "thoracodorsalArteryDistal", text: "Toracodorsais (hilo)" },
               { structure: "thoracodorsal-nerve", near: "thoracodorsalNerveDistal", text: "N. toracodorsal" },
             ],

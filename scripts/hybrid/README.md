@@ -191,6 +191,10 @@ Gera `src/data/breastModel.json` (carta dos dois lados, curvas do sulco, parâme
 
 `--figures DIR` grava os perfis de cada estado no meridiano da mama, para revisão.
 
+**Mamilo e aréola** (`nipple_areola.py`). Da fonte fica só a ponta de cada mamilo, que é também a origem da carta. A aréola é um círculo em volta dela, medido em linha reta e pintado na pele pelo app; o mamilo é uma malha rígida que nasce da pele sem degrau; sob a aréola há uma placa (derme e músculo liso), visível quando a pele está oculta ou cortada. `build_breast.py` grava em `breastModel.json` (`nac`), por estado, o centro, os eixos, o raio, a escala do mamilo e a altura da pele em volta, e `breastMap.ts` leva as duas malhas com eles. Nas operações, o mamilo fica de pé sobre o disco da nova aréola (`on_disc`).
+
+**Relevo da pele** (`build_skin_detail.py`, ~10 s). Gera `skin-detail.webp`, um azulejo de 24 mm com os sulcos, os óstios e o grão da pele em tamanho real, gravados como inclinação e não como normal (assim a média se mantém em cada nível do mipmap e o relevo some com a distância sem cintilar), e `skin-veins.webp`, as veias superficiais das mamas gigantes na carta da mama. Só precisa rodar quando o desenho mudar.
+
 O mapa é suave e limitado (`docs/plano-pele-habito-vasos.md`, fase C): transições C² (`smootherstep`) nas velocidades e nas faixas medial (55 mm) e lateral (50 mm), escaladas pela largura do sulco de cada mama (`TAPER_REFERENCE_MM`); base, curvas e espessura interpoladas por Catmull–Rom; altura da pele sobre a base suavizada acima do sulco (`SKIN_LAYER`); crescimento em profundidade apagado onde o monte tem menos de 8 mm (`GROWTH.fadeMm`); a bolsa pendente é redonda (o meridiano de cada coluna é um arco, sem quina no polo inferior); nada se move fora da janela nem mais de 120 mm abaixo da dobradiça (`GATE`). A mama contralateral tem fatores de profundidade próprios (`SIDE_DEPTH`), para os dois lados terem o mesmo volume em cada estado.
 
 ## Hábito corporal
@@ -224,8 +228,10 @@ O CI roda as mesmas conferências sobre o modelo publicado em cada pull request 
 
 | Comando | O que confere |
 |---|---|
+| `npm run check:views` | As 267 vistas: estruturas, âncoras, poses, estados e passos existem; o que tem foco, cor ou rótulo está na tela; nada repetido; cada rótulo cai na sua estrutura a no máximo 90 mm do ponto pedido (`scripts/app/check_views.mjs`) |
 | `npm run check:landmarks` | 73 medidas do corpo contra as faixas da literatura: níveis vertebrais, linha média, mama sobre o tórax, abdome e pelve, nervos e vasos contra osso e músculo, músculos nas áreas de fixação, partes moles sobre os marcos palpáveis; pele fechada e nada através dela além dos mamilos (`check_landmarks.py`) |
 | `npm run check:breast` | O mapa da mama do app (`breastMap.ts`) contra o pipeline, nos vetores de teste (≤ 0,02 mm) |
+| `npm run check:nipple` | Mamilo e aréola: borda do mamilo logo abaixo da pele em repouso e nos cinco estados, placa toda sob a pele, tamanhos contra a literatura, mamilo rígido sobre a nova aréola em todos os quadros das 19 mamoplastias (`check_nipple_areola.py`) |
 | `npm run check:habitus` | O hábito do app contra o pipeline (`check_habitus_map.mjs`), os perímetros, a folga entre bolsa e abdome, faces que o hábito viraria e quanto ele move vasos, nervos e fáscias (`check_habitus.py`) |
 | `npm run check:skin` | Vincos do mapa, pele movida fora da mama, arestas e bordas do recorte (`check_skin.py`); refinamento e normais da pele como o app os faz, no desktop e no celular (`check_skin_app.mjs`) |
 | `npm run check:steps` | Passos da mamoplastia: arestas longas e dobras da pele, borda parada no tronco, retalhos e pedículo dentro da pele fechada, medidas do resultado (`check_steps.py`) |
