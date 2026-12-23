@@ -66,6 +66,8 @@ export const breastSideIds: BreastSideId[] = ["op", "contra"];
 /** The nipple and the plate of the areola of each side: they stand on the skin of every state, the map does not stretch them. */
 export const nacMeshes = new Map<string, { side: BreastSideId; part: NacPart }>();
 breastSideIds.forEach((side) => (Object.entries(raw.sides[side].nac.meshes) as [NacPart, string][]).forEach(([part, name]) => nacMeshes.set(name, { side, part })));
+/** The ducts and their sinuses, which end in the nipple. */
+export const ductMeshes = new Map<string, BreastSideId>(breastSideIds.flatMap((side) => raw.sides[side].nac.ducts.map((name) => [name, side] as const)));
 export const nacMeshName = (side: BreastSideId, part: NacPart) => raw.sides[side].nac.meshes[part];
 /** Centre, axes (mm) and radius of the areola of a side at a breast level (0 = rest). */
 export const nacFrame = (side: BreastSideId, level: number) => nacFrameAt(raw.sides[side].nac, level);
@@ -124,6 +126,12 @@ export function breastDisplacements(sides: Record<BreastSideId, BreastSide>, whi
 export function nacDisplacements(name: string, positions: ArrayLike<number>): Float32Array[] | null {
   const mesh = nacMeshes.get(name);
   return mesh && complexes ? complexes[mesh.side].displacements(positions, mesh.part, raw.unitsPerMm) : null;
+}
+
+/** Keeps the ducts of a mesh of ductMeshes with the nipple: changes its displacements by the map (after loadBreastSides). */
+export function gatherDucts(name: string, positions: ArrayLike<number>, deltas: Float32Array[]) {
+  const side = ductMeshes.get(name);
+  if (side && complexes) complexes[side].gather(positions, deltas, raw.unitsPerMm);
 }
 
 /** Carries loose points (markings, anchors) to a breast level; points outside the breasts are returned as they are. */

@@ -7,7 +7,7 @@ import * as THREE from "three";
 import { manipulations as manipulationDefs } from "@/data/surgicalSpaces";
 import { deltaUnit, influencesAt, loadPose, variantOf } from "@/lib/armPoses";
 import { buildSchematicMeshes, loadPlan, planPieceMeshes, schematicMeshNames, sheetVertices, tubeClearance, tubeFollow, tubeVertices, type SheetSpec, type TubeSpec } from "@/lib/breastAnatomy";
-import { breastChartRadius, breastCharts, breastDisplacements, breastLevel, breastMeshSides, breastSideIds, breastSkinMesh, breastStates, loadBreastSides, nacDisplacements, nacFrame, nacMeshes, nacMeshName, type BreastSideId } from "@/lib/breastStates";
+import { breastChartRadius, breastCharts, breastDisplacements, breastLevel, breastMeshSides, breastSideIds, breastSkinMesh, breastStates, ductMeshes, gatherDucts, loadBreastSides, nacDisplacements, nacFrame, nacMeshes, nacMeshName, type BreastSideId } from "@/lib/breastStates";
 import { applyCaps, applySurfaceLook, loadSkinTextures, makeNacUniforms, placeNac, restAttributes, skinUniforms, type NacUniforms, type SurfaceLook } from "@/lib/skinShader";
 import { signedDistance, WINDOW_REACH, windowDepthMaterial, withWindow } from "@/lib/skinWindow";
 import { isReconstruction, loadSteps, stepCaseOf, stepFramesOf, stepHolesOf, stepMeshTechnique, type StepHole } from "@/lib/mammaplastySteps";
@@ -341,6 +341,8 @@ type Props = {
   posed?: boolean;
   /** an operation has opened the skin: what lies under it can be seen, however opaque the skin */
   opened?: boolean;
+  /** a tool works on the skin: a tap takes the skin, also where it is see-through */
+  pickSkin?: boolean;
   onReady: (handle: ModelHandle) => void;
   onPick: (structure: string | null, info?: PickInfo) => void;
 };
@@ -495,7 +497,7 @@ function fadeClone<M extends THREE.Material>(material: M): M {
 }
 
 export function HybridModel(props: Props) {
-  const { modelPath, visible, activeStructures, viewMode, planes, selected, highlight, emphasised, manipulation, retracted, lowPower, selectedMeshes = null, translucent, solid, proximity = null, fadeMs = 0, hiddenMeshes = null, posed = false, opened = false, onReady, onPick } = props;
+  const { modelPath, visible, activeStructures, viewMode, planes, selected, highlight, emphasised, manipulation, retracted, lowPower, selectedMeshes = null, translucent, solid, proximity = null, fadeMs = 0, hiddenMeshes = null, posed = false, opened = false, pickSkin = false, onReady, onPick } = props;
   const gltf = useGLTF(assetUrl(modelPath), false, true);
   const scene = useMemo(() => {
     const clone = gltf.scene.clone(true);
@@ -761,6 +763,7 @@ export function HybridModel(props: Props) {
               : endClosures.includes(name) && border
                 ? closureDisplacements(rest, border, (points) => breastDisplacements(sides, which, points, "skin"))
                 : breastDisplacements(sides, which, rest, habitusMode);
+            if (deltas && ductMeshes.has(name)) gatherDucts(name, rest, deltas);
             // the arms keep their shape in every state: so does the line where they join the trunk (it would move by half a millimetre)
             if (deltas && border && name === breastSkinMesh) for (let i = 0; i < border.length; i++) if (border[i] && isArmLine(rest[i * 3 + 1] / mm)) for (const frame of deltas) frame.fill(0, i * 3, i * 3 + 3);
             // the skin is refined where a state stretches its edges (breast map and habitus), with midpoints on the
@@ -1249,11 +1252,15 @@ export function HybridModel(props: Props) {
         if (!node.visible) return false;
         node = node.parent;
       }
-      const material = (hit.object as THREE.Mesh).material as THREE.Material;
-      return (material.clippingPlanes ?? []).every((plane) => plane.distanceToPoint(hit.point) >= 0);
+      const { material, geometry } = hit.object as THREE.Mesh;
+      // nothing is drawn inside the opening of the skin (skinWindow.ts)
+      const cut = geometry.attributes.window;
+      if (cut && hit.face && hit.barycoord && ([hit.face.a, hit.face.b, hit.face.c] as const).reduce((sum, vertex, k) => sum + cut.getX(vertex) * hit.barycoord!.getComponent(k), 0) > 0) return false;
+      return ((material as THREE.Material).clippingPlanes ?? []).every((plane) => plane.distanceToPoint(hit.point) >= 0);
     });
     const solid = candidates.find((hit) => ((hit.object as THREE.Mesh).material as THREE.Material).opacity >= 0.5);
-    const hit = solid ?? candidates[0];
+    const skin = pickSkin ? candidates.find((hit) => BENDING_TISSUES.has(recordFor(hit.object)?.tissue ?? "")) : undefined;
+    const hit = skin ?? solid ?? candidates[0];
     const record = hit ? recordFor(hit.object) : undefined;
     if (!hit || !record) {
       onPick(null);
@@ -1276,7 +1283,8 @@ export function HybridModel(props: Props) {
     // the areola is painted on the skin of the trunk
     const painted = record.name === breastSkinMesh ? breastSideIds.find((_, i) => nacNow.uNacOn.value.getComponent(i) > 0 && nacNow.uNacC.value[i].distanceTo(local.clone().divideScalar(mm)) < nacNow.uNacR.value.getComponent(i)) : undefined;
     const owner = (painted && meshRecordByName.get(nacMeshName(painted, "areola"))) || record;
-    onPick(owner.structure, { meshName: owner.name, point: [local.x, local.y, local.z], restPoint: rest });
+    const anchor = hit.face && hit.barycoord ? { mesh: record.name, corners: [hit.face.a, hit.face.b, hit.face.c] as [number, number, number], weights: hit.barycoord.toArray() as [number, number, number] } : undefined;
+    onPick(owner.structure, { meshName: owner.name, point: [local.x, local.y, local.z], restPoint: rest, anchor });
   }
 
   return <primitive object={scene} onClick={handleClick} />;

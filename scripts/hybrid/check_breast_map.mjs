@@ -32,6 +32,11 @@ for (const [name, data] of Object.entries(model.sides)) {
   compare(name, rest, states, deltas);
   // the nipple and the plate of the areola, which stand on the skin instead of following the map
   const complex = new NippleAreola(data.nac, bin);
+  // the ducts, which end in the nipple: near it they go with it
+  const ducts = vectors[name].ducts;
+  const carried = side.displacements(ducts.rest.flat());
+  complex.gather(ducts.rest.flat(), carried, model.unitsPerMm);
+  compare(`${name} ductos`, ducts.rest, ducts.states, carried);
   for (const [part, points] of Object.entries(vectors[name].nac)) compare(`${name} ${part}`, points.rest, points.states, complex.displacements(points.rest.flat(), part, model.unitsPerMm));
 }
 if (worst > toleranceMm) {

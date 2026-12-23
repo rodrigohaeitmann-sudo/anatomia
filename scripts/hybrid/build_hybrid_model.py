@@ -652,7 +652,8 @@ def load_hra(transform: np.ndarray, skin: trimesh.Trimesh, report: dict) -> None
     breast_report = {}
     for side, fname in (("left", "VH_F_mammary_gland_L.glb"), ("right", "VH_F_mammary_gland_R.glb")):
         breast = "op" if side == "left" else "contra"
-        nac = nipple_areola.rest_meshes(trunk_view, trunk["faces"], breast)
+        complex_ = nipple_areola.complex_on(trunk_view, trunk["faces"], breast).frames[0]
+        nac = nipple_areola.rest_meshes(complex_)
         raw = load_glb_meshes(SRC / "hra" / fname)
         parts: dict[str, tuple[np.ndarray, np.ndarray]] = {}
         names = {}
@@ -683,6 +684,8 @@ def load_hra(transform: np.ndarray, skin: trimesh.Trimesh, report: dict) -> None
                 v, f = nac[key]
                 v, f = from_view(v * VIEW_SCALE), f[:, ::-1]  # the reflection turns the faces over
                 extra["derived"] = NAC_NOTE[key]
+            if tissue == "duct":
+                v = from_view(nipple_areola.under_plate(to_view(v) / VIEW_SCALE, complex_) * VIEW_SCALE)
             if side == "right":
                 structure = "contralateral-breast"
                 if key == "fat":

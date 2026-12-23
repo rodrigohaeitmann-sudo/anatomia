@@ -67,9 +67,16 @@ export type StudyState = {
   /** distance map: colour surfaces by distance (mm) to these structures */
   proximity: string[] | null;
   ruler: boolean;
+  /** the ruler goes along the skin, as a tape does, and not straight through the body */
+  rulerOnSkin: boolean;
+  /** a tap on the skin tells what lies under the finger */
+  palpate: boolean;
 };
 
-export const defaultStudy: StudyState = { landmarks: false, attachments: "selected", fibres: "off", markings: false, zones: [], proximity: null, ruler: false };
+export const defaultStudy: StudyState = { landmarks: false, attachments: "selected", fibres: "off", markings: false, zones: [], proximity: null, ruler: false, rulerOnSkin: true, palpate: false };
 
-/** point: tapped surface point as shown (posed); restPoint: the same point in the anatomical position */
-export type PickInfo = { meshName: string; point: [number, number, number]; restPoint?: [number, number, number] };
+/** A point kept on a mesh by one of its triangles: it stays on the same spot of the tissue when the model changes its shape. */
+export type SkinAnchor = { mesh: string; corners: [number, number, number]; weights: [number, number, number] };
+
+/** point: tapped surface point as shown (posed); restPoint: the same point in the anatomical position; anchor: the point on its mesh */
+export type PickInfo = { meshName: string; point: [number, number, number]; restPoint?: [number, number, number]; anchor?: SkinAnchor };

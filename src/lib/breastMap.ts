@@ -54,7 +54,8 @@ export type BreastSideData = {
  * Nipple-areola complex of a side at rest (first) and in every state (scripts/hybrid/nipple_areola.py), in mm: its centre
  * on the skin, the axes of its frame (lateral, up, outward: nine numbers), the radius of the areola, the scale of the
  * nipple and, in the bin from byteOffset (int16, `step` mm), the height of the skin over the plane of the frame on a polar
- * grid that goes `reach` radii out.
+ * grid that goes `reach` radii out. `ducts`: the meshes that end in the nipple; within the first of the distances `gathered`
+ * (mm from the centre, at rest) they go with it, from the second on with the breast.
  */
 export type NacData = {
   centre: number[][];
@@ -67,6 +68,8 @@ export type NacData = {
   step: number;
   byteOffset: number;
   meshes: { nipple: string; areola: string };
+  ducts: string[];
+  gathered: [number, number];
 };
 export type NacPart = keyof NacData["meshes"];
 /** The frame of the complex at some breast level (mm). */
@@ -522,7 +525,7 @@ export function nacFrameAt(data: NacData, level: number): NacFrame {
 /** mm: the normal of the skin under the areola is taken from points this far away; rounds that find the point over the plate (nipple_areola.py) */
 const NORMAL_STEP = 0.5;
 const PLATE_ROUNDS = 8;
-const { hypot, atan2, sqrt, max, sin, cos } = Math;
+const { hypot, atan2, sqrt, max, min, sin, cos } = Math;
 
 /**
  * Carries the nipple and the plate of the areola with the skin they stand on (mirror of `carry` in nipple_areola.py): the
@@ -603,6 +606,25 @@ export class NippleAreola {
     const length = hypot(out[0], out[1], out[2]);
     for (let i = 0; i < 3; i++) out[i] /= length;
     return out;
+  }
+
+  /** The displacements (model units, one array per state) that the map of the breast gives to rest-pose points of the ducts,
+   *  changed in place: near the nipple they go with it. */
+  gather(positions: ArrayLike<number>, deltas: Float32Array[], unitsPerMm: number) {
+    const [[cx, cy, cz], [near, far]] = [this.data.centre[0], this.data.gathered];
+    const found: number[] = [];
+    const share: number[] = [];
+    for (let i = 0; i < positions.length / 3; i++) {
+      const away = hypot(positions[i * 3] / unitsPerMm - cx, positions[i * 3 + 1] / unitsPerMm - cy, positions[i * 3 + 2] / unitsPerMm - cz);
+      const t = min(max((away - near) / (far - near), 0), 1);
+      if (t >= 1) continue;
+      found.push(i);
+      share.push(1 - t * t * (3 - 2 * t));
+    }
+    const own = this.displacements(found.flatMap((i) => [positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]]), "nipple", unitsPerMm);
+    deltas.forEach((frame, k) => found.forEach((i, n) => {
+      for (let c = 0; c < 3; c++) frame[i * 3 + c] += share[n] * (own[k][n * 3 + c] - frame[i * 3 + c]);
+    }));
   }
 
   /** Displacements (model units) of rest-pose points of a part in every state. */

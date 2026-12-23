@@ -212,6 +212,8 @@ NAC_MESHES = {
     side: {tissue: names(lambda m: m["structure"] == structure and m["tissue"] == tissue)[0] for tissue in NAC_TISSUES}  # noqa: B023
     for side, structure in (("op", "nipple-areola"), ("contra", "contralateral-breast"))
 }
+# the ducts end in the nipple: near it they go with it
+DUCTS = {side: [n for n in found if "lactiferous" in n] for side, found in SIDE_MESHES.items()}
 
 
 def sample_surface(pos: np.ndarray, idx: np.ndarray, spacing: float) -> np.ndarray:
@@ -849,6 +851,20 @@ def nac_vectors(side: str, nac: na.Complex, count: int = 40) -> dict:
     return out
 
 
+def ducts_in(breast: Breast, nac: na.Complex, points: np.ndarray, k: int) -> np.ndarray:
+    """Points of the ducts of a side (mm, at rest) in state k (1 = the first): with the breast, near the nipple with it."""
+    ch = breast.ch
+    return nac.gather(points, ch.to_model(deform(breast, ch.to_chart(points), only=k - 1)[k - 1]), k)
+
+
+def duct_vectors(breast: Breast, nac: na.Complex, count: int = 60) -> dict:
+    """Points of the ducts about the nipple, at rest and in every state (model units)."""
+    rest = np.vstack([mesh(n)[0] for n in DUCTS[breast.ch.side]])
+    rest = rest[np.linalg.norm(nac.frames[0].local(rest), axis=1) < 1.2 * na.GATHERED[1]]
+    rest = rest[np.random.default_rng(13).choice(len(rest), count, replace=False)]
+    return {"rest": np.round(rest * MM, 6).tolist(), "states": [np.round(ducts_in(breast, nac, rest, k) * MM, 6).tolist() for k in range(1, len(nac.frames))]}
+
+
 def test_vectors(breast: Breast, count: int = 150) -> dict:
     """Rest points and their deformed positions (model units): the app's implementation must match."""
     ch = breast.ch
@@ -896,11 +912,11 @@ def main() -> None:
         blobs += [data, thickness]
         offset += len(data) + len(thickness)
         nac_data, heights, nac = na.shipped(nac_of(breast))
-        sides[side]["nac"] = {**nac_data, "byteOffset": offset, "meshes": NAC_MESHES[side]}
+        sides[side]["nac"] = {**nac_data, "byteOffset": offset, "meshes": NAC_MESHES[side], "ducts": DUCTS[side], "gathered": na.GATHERED}
         blobs.append(heights)
         offset += len(heights)
         measurements[side] = measure(breast, notch_skin, midline)
-        vectors[side] = {**test_vectors(breast), "nac": nac_vectors(side, nac)}
+        vectors[side] = {**test_vectors(breast), "nac": nac_vectors(side, nac), "ducts": duct_vectors(breast, nac)}
         m = measurements[side]
         print(f"[{side}] fold columns {breast.fold_range}, nipple chart {np.round(ch.nipple, 1)}")
         for key, entry in m.items():

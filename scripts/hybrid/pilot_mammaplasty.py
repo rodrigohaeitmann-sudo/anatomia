@@ -186,6 +186,35 @@ class Standing:
     def length(self, xs: np.ndarray) -> float:
         return bb.polyline_length(self.model(self.skin(xs)))
 
+    def crease(self, us: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Where the skin of the standing breast meets that of the trunk on the columns `us`: its rest height (a few mm under
+        the fold, which goes down with the underside of a hanging breast) and its height on the standing breast."""
+        below = np.interp(us, self.b.ch.us, self.b.fold)[:, None] + np.linspace(-10.0, 1.0, 111)[None]
+        u = np.repeat(us[:, None], below.shape[1], 1)
+        height = self.to_state(np.stack([u, below, self.skin_r(u, below)], -1).reshape(-1, 3))[:, 1].reshape(below.shape)
+        # the highest point between the skin of the trunk, which goes up to it, and that of the breast, which hangs from it;
+        # where nothing hangs, the fold
+        hangs = height[:, -1] < height.max(1) - 0.05
+        at = np.where(hangs, np.argmax(height, axis=1), 100)
+        rows = np.arange(len(us))
+        return below[rows, at], height[rows, at]
+
+    def skin_sheet(self, us: np.ndarray, count: int, above: float = 30.0) -> tuple[np.ndarray, np.ndarray]:
+        """The skin of the breast on every column of `us`, from the crease under it to `above` mm over its top: `count`
+        points on each, evenly spaced on the standing breast (the underside of a large one comes from a few mm of skin over
+        the fold at rest). Returns their rest chart and their place on the standing breast (model)."""
+        low, top = self.crease(us)[0], np.interp(us, self.b.ch.us, self.b.top) + above
+        t = np.repeat(np.linspace(0, 1, 500)[None], len(us), 0)
+        for last in (False, False, True):
+            v = low[:, None] + (top - low)[:, None] * t
+            u = np.repeat(us[:, None], t.shape[1], 1)
+            rest = np.stack([u, v, self.skin_r(u, v)], -1)
+            place = self.model(rest.reshape(-1, 3)).reshape(rest.shape)
+            if not last:
+                s = np.concatenate([np.zeros((len(us), 1)), np.cumsum(np.linalg.norm(np.diff(place, axis=1), axis=2), 1)], 1)
+                t = np.stack([np.interp(np.linspace(0, s[i, -1], count), s[i], t[i]) for i in range(len(us))])
+        return rest, place
+
     # ---- the standing skin as a parametric surface -------------------------------------------------
     def surf(self, i: float, j: float) -> np.ndarray:
         ni, nj = self.P.shape[:2]

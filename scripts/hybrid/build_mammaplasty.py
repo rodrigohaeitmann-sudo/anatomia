@@ -20,9 +20,10 @@ each case lists the techniques that suit its degree of ptosis.
    from the skin straight back towards the chest (the way the textbooks draw them): to the chest wall,
    to the skin of the underside where the breast hangs below the fold, or to a flap thickness. Under the
    medial and lateral skin flaps of the inverted T the wedges are taken below the flap thickness, and the
-   inferior pedicle keeps its root on the wall, under the plane of the horizontal septum. The pieces are
-   closed meshes built in the standing breast and pulled back to rest by inverting the breast map
-   (Newton); volume times density is the weight. A pedicle is drawn whole: beyond its de-epithelialised part,
+   inferior pedicle is the tissue round the horizontal septum, from its root on the wall and the fold to the
+   areola, with the skin of the underside. The breast is sampled on a grid inside its skin: the pieces are sets
+   of those samples (what comes out leaves the pedicle), counted there and drawn as one closed, smooth surface
+   (solid.py), pulled back to rest by inverting the breast map (Newton); volume times density is the weight. A pedicle is drawn whole: beyond its de-epithelialised part,
    its stalk runs to where its source arteries (PEDICLE_SOURCES) come through the chest wall.
 3. What each pedicle keeps. The schematic vessels and nerves of build_breast_anatomy.py are followed
    from their origin to the nipple: a branch that crosses a resection is cut by that technique.
@@ -47,14 +48,15 @@ from pathlib import Path
 import numpy as np
 import shapely
 import trimesh
-from scipy.ndimage import gaussian_filter, map_coordinates
-from scipy.spatial import Delaunay, cKDTree
+from scipy.ndimage import gaussian_filter, grey_erosion, map_coordinates
+from scipy.spatial import cKDTree
 from shapely.geometry import LineString, MultiPoint, Point, Polygon, box
 from shapely.ops import unary_union
 
 sys.path.insert(0, str(Path(__file__).parent))
 import build_breast as bb  # noqa: E402
 import nipple_areola as na  # noqa: E402
+import solid  # noqa: E402
 from pilot_mammaplasty import Standing, bezier  # noqa: E402
 
 OUT_JSON = bb.ROOT / "src/data/mammaplasty{suffix}.json"
@@ -81,7 +83,7 @@ LEFT_ON_FASCIA = 5.0  # tissue left on the pectoral fascia under a resection
 FLAP_THICKNESS = 15.0  # medial and lateral skin flaps of the inverted T; also how deep an incision of the pattern cuts
 ROOT_HEIGHT = 55.0  # the inferior pedicle stays on the wall this far above the fold (up to the fifth rib, origin of the septum)
 ROOT_TOP_WIDTH = 46.0  # width of that root at its upper end (INFERIOR_BASE at the fold)
-ROOT_KEEP = 25.0  # mm: a thinned inferior pedicle keeps this much under the plane of the septum where the breast hangs
+ROOT_SLOPE = 2.0  # mm the front face of that root goes back to the wall per mm up to its upper end
 # The opening for the new areola, the keyhole of Wise's pattern and the dome of the vertical one, is DOME_ARC long: 14 cm,
 # the lower end of the 14-16 cm usual for an areola of 4-5 cm (the areolotome's 42 mm is 13.2 cm round). Its top is the
 # upper border of the new areola, AREOLA_D / 2 above point A.
@@ -107,6 +109,9 @@ PEDICLE_SOURCES = {
     "central": ["lit_ita_perforator_2", "lit_ita_perforator_3", "lit_ita_perforator_4", "lit_lateral_mammary_1", "lit_intercostal_perforator_4", "lit_intercostal_perforator_5"],
 }
 STALK_COVER = 5.0
+BASE_CLOSED = 18.0  # mm: gaps up to twice as wide between the corridors of a stalk, and between them and the pedicle, are in it
+STALK_THINNEST = 9.0  # ... and no part of it is narrower than twice this
+SPUR, SPUR_LENGTH = 18.0, 6.0  # mm: what is thinner than this is no part of it further than this from the rest of it
 STALK_JOINT = 28.0  # mm: the stalk widens up to this (or half the de-epithelialised part) each side where it joins it
 
 MIN_RISE = 20.0  # mm of skin: point A (the new nipple) is never less than this above the nipple (ptosis grade I)
@@ -122,14 +127,13 @@ KEEL_BASE = -160.0  # the sides of Pitanguy's keel run from its apex to B and C 
 # (None: the dimensions above, as accepted); `areolaNowMm`: the areola of the case on the standing skin, stretched by the
 # hypertrophy: the one painted on that breast (nipple_areola.py; the areolotome is AREOLA_D); `foldMarginMm`: how far from
 # each end of the fold its incision stops; `techniques`: the techniques shown on this breast, those its degree of ptosis calls for (ptosis I: periareolar and
-# vertical; II: vertical and inverted T; III and beyond: inverted T, and the free nipple graft for gigantomastia);
-# `spacing`: mm between vertices of the pieces.
+# vertical; II: vertical and inverted T; III and beyond: inverted T, and the free nipple graft for gigantomastia).
 CASES = {
-    "ptose-1": {"suffix": "-p1", "areolaNowMm": na.AREOLA_MM["ptose-1"], "foldMarginMm": FOLD_MARGIN, "resultMl": None, "spacing": 5.0, "techniques": ["periareolar", "lejour"]},
-    "ptose-2": {"suffix": "", "areolaNowMm": na.AREOLA_MM["ptose-2"], "foldMarginMm": FOLD_MARGIN, "resultMl": None, "spacing": 3.5, "techniques": ["pitanguy", "wise", "vertical", "lejour"]},
-    "ptose-3": {"suffix": "-p3", "areolaNowMm": na.AREOLA_MM["ptose-3"], "foldMarginMm": FOLD_MARGIN, "resultMl": None, "spacing": 5.0, "techniques": ["pitanguy", "wise", "vertical", "orlando"]},
-    "g3": {"suffix": "-g3", "areolaNowMm": na.AREOLA_MM["g3"], "foldMarginMm": 5.0, "resultMl": float(next(s["resultMl"] for s in bb.STATES if s["id"] == "g3")), "spacing": 5.5, "techniques": ["pitanguy", "wise", "vertical", "orlando"]},
-    "g4": {"suffix": "-g4", "areolaNowMm": na.AREOLA_MM["g4"], "foldMarginMm": 5.0, "resultMl": float(next(s["resultMl"] for s in bb.STATES if s["id"] == "g4")), "spacing": 5.5, "techniques": ["pitanguy", "wise", "vertical", "orlando", "thorek"]},
+    "ptose-1": {"suffix": "-p1", "areolaNowMm": na.AREOLA_MM["ptose-1"], "foldMarginMm": FOLD_MARGIN, "resultMl": None, "techniques": ["periareolar", "lejour"]},
+    "ptose-2": {"suffix": "", "areolaNowMm": na.AREOLA_MM["ptose-2"], "foldMarginMm": FOLD_MARGIN, "resultMl": None, "techniques": ["pitanguy", "wise", "vertical", "lejour"]},
+    "ptose-3": {"suffix": "-p3", "areolaNowMm": na.AREOLA_MM["ptose-3"], "foldMarginMm": FOLD_MARGIN, "resultMl": None, "techniques": ["pitanguy", "wise", "vertical", "orlando"]},
+    "g3": {"suffix": "-g3", "areolaNowMm": na.AREOLA_MM["g3"], "foldMarginMm": 5.0, "resultMl": float(next(s["resultMl"] for s in bb.STATES if s["id"] == "g3")), "techniques": ["pitanguy", "wise", "vertical", "orlando"]},
+    "g4": {"suffix": "-g4", "areolaNowMm": na.AREOLA_MM["g4"], "foldMarginMm": 5.0, "resultMl": float(next(s["resultMl"] for s in bb.STATES if s["id"] == "g4")), "techniques": ["pitanguy", "wise", "vertical", "orlando", "thorek"]},
 }
 # A technique: skin pattern (`skin`: t = inverted T without keyhole, keyhole = Wise, dome = vertical, ring = periareolar),
 # pedicle and resection. The words go into labels: "Pedículo <pedicle>", "Ressecção <resection>".
@@ -143,10 +147,11 @@ TECHNIQUES = {
     "thorek": {"label": "Thorek (enxerto livre do complexo areolopapilar)", "short": "Thorek", "pattern": "T invertido, sem abertura para a aréola", "pedicle": "", "resection": "do polo inferior (amputação)", "marking": "Marcação em T invertido (enxerto livre)", "skin": "t"},
 }
 # the pedicle's share of the result in the case of ptosis II (what a thinned pedicle of the large cases aims at)
-PEDICLE_SHARE = {"wise": 0.47, "vertical": 0.32, "orlando": 0.32}
+PEDICLE_SHARE = {"vertical": 0.32, "orlando": 0.32}
 MIN_PEDICLE_DEPTH = 20.0  # mm of tissue a thinned pedicle keeps under its skin (de-epithelialised dermis included)
-SEPTUM_MARGIN = 12.0  # mm kept under the plane of the horizontal septum when the inferior pedicle is thinned (its vessels)
-MIN_FLAP = FLAP_THICKNESS  # mm: the thinnest skin flap left over the tissue that is taken round the pattern
+SEPTUM_MARGIN = 12.0  # mm of tissue the inferior pedicle keeps in front of the vessels of its septum (all it keeps when thinned)
+MIN_FLAP = 12.0  # mm: the thinnest skin flap left over the tissue that is taken round the pattern (large breasts)
+THICKEST_WEDGE_FLAP = 60.0  # mm: ... and the thickest over the wedges of the inverted T, where thinner ones would leave too small a breast
 UPPER_FLAP_EXTRA = 10.0  # mm: above point A the flap is this much thicker (the upper pole keeps its fullness)
 # The vessels and nerves each pedicle is built on (what it keeps in ptosis II): the tissue round their course is not
 # taken when the flaps are thinned, as the base of a pedicle is not undermined in surgery
@@ -161,7 +166,19 @@ PEDICLE_SUPPLY = {
 }
 SUPPLY_CORRIDOR = 12.0  # mm on each side of those courses, seen from the front
 SUPPLY_DEPTH = 8.0  # mm of tissue kept behind those courses when a pedicle is thinned
-VOLUME_TOLERANCE = 0.03  # of the result aimed at
+SUPPLY_SLOPE = 1.5  # mm that layer rises per mm beside them
+LAYERS = np.array([0.0, 4.0, 8.0, 12.0, 16.0, 20.0, 25.0, 30.0, 40.0, 50.0, 60.0, 75.0])  # mm under the skin (Front.below)
+VOLUME_TOLERANCE = 0.1  # of the result aimed at: nearer than that the flaps are left as the technique has them
+STRIP = 24.0  # mm: narrower strips of the breast are not taken when the flaps are thinned
+# The pieces as solids (Piece.solid)
+SAMPLE = 2.0  # mm between the samples of the breast
+OUTLINE_REACH = 14.0  # mm: past the columns that stop short of its outline, a piece goes on to the skin
+THINNEST = 5.0  # mm: thinner sheets are not in a resection (the blade does not cut them) ...
+THINNEST_LARGE = 12.0  # ... nor thinner tongues in that of a large breast
+THINNEST_PEDICLE = 9.0  # ... nor thinner spurs in a pedicle
+LEAST_ML = 4.0  # crumbs of a piece smaller than this are not drawn
+SLIT = 8.0  # mm: narrower slits between the parts of a piece are closed
+PIECE_LEVEL = 0.56  # the surface of a piece lies about 0.5 mm inside its samples: two pieces that touch do not flicker
 
 
 def case_key(technique: str, case: str) -> str:
@@ -169,9 +186,13 @@ def case_key(technique: str, case: str) -> str:
     return technique + CASES[case]["suffix"]
 
 
+def biggest(shape):
+    return max(shape.geoms, key=lambda g: g.area) if hasattr(shape, "geoms") else shape
+
+
 def default_design(case: str) -> dict:
     spec = CASES[case]
-    return {"foldMarginMm": spec["foldMarginMm"], "resultMl": spec["resultMl"], "pieceSpacingMm": spec["spacing"], "pedicleDepthMm": {}, "flapMm": {}}
+    return {"foldMarginMm": spec["foldMarginMm"], "resultMl": spec["resultMl"], "pedicleDepthMm": {}, "septumMarginMm": {}, "flapMm": {}, "wedgeFlapMm": {}}
 
 
 MARK_LIFT = 0.8  # the pen line lies on the skin of the standing breast (Standing.raised)
@@ -191,13 +212,8 @@ class Front:
         self.st = st
         b, ch = st.b, st.b.ch
         lo, hi = b.fold_range
-        # the skin of the breast (from the fold up), densely, carried to the standing breast
-        us = np.arange(lo - 8, hi + 8.01, 0.5)
-        fold, top = np.interp(us, ch.us, b.fold), np.interp(us, ch.us, b.top) + 30.0
-        t = np.linspace(0, 1, 1000)
-        v = fold[:, None] + (top - fold)[:, None] * t[None]
-        u = np.repeat(us[:, None], len(t), 1)
-        moved = st.seen(st.to_state(np.stack([u, v, st.skin_r(u, v)], -1).reshape(-1, 3)))
+        # the skin of the breast (from the fold up), densely, on the standing breast
+        moved = st.model_to_seen(st.skin_sheet(np.arange(lo - 8, hi + 8.01, 0.5), 1400)[1].reshape(-1, 3))
         # the grid reaches 20 mm below the lowest point of the standing breast (never above -160, as it always was)
         self.u0, self.v0, self.cell = lo - 40.0, min(-160.0, float(np.floor(moved[:, 1].min() / 2.0) * 2.0) - 20.0), 2.0
         nu, nv = int((hi + 40 - self.u0) / self.cell) + 1, int((170 - self.v0) / self.cell) + 1
@@ -214,11 +230,14 @@ class Front:
         back = gaussian_filter(bb.fill_nan(ch.radius_field(*bb.mesh(fat), outer=False)), 2.0)
         gu, gv = np.meshgrid(self.u0 + self.cell * np.arange(nu), self.v0 + self.cell * np.arange(nv), indexing="ij")
         wall = map_coordinates(back, [(gu - bb.U_RANGE[0]) / CELL, (gv - bb.V_RANGE[0]) / CELL], order=1, mode="nearest")
-        fold_here = np.interp(gu, ch.us, b.fold)
-        # below the fold the breast hangs free: the column ends on the skin of its underside
-        hanging = seen & (gv < fold_here - 1.0)
+        # below the crease the breast hangs free: the column ends on the skin of its underside
+        columns = np.arange(lo - 8, hi + 8.01, 1.0)
+        crease = gaussian_filter(st.crease(columns)[1], 1.5, mode="nearest")
+        self.crease_at = lambda u: np.interp(u, columns, crease)
+        hanging = seen & (gv < self.crease_at(gu) - 1.0)
         front_f = gaussian_filter(np.where(seen, front, 0.0), 1.2) / np.maximum(gaussian_filter(seen.astype(float), 1.2), 1e-6)
-        under_f = gaussian_filter(np.where(seen, under, 0.0), 1.2) / np.maximum(gaussian_filter(seen.astype(float), 1.2), 1e-6)
+        # (the underside only among the columns that end on it: above the fold the last skin of a column is that of the front)
+        under_f = gaussian_filter(np.where(hanging, under, 0.0), 1.2) / np.maximum(gaussian_filter(hanging.astype(float), 1.2), 1e-6)
         self.front = np.where(seen, front_f, np.nan)
         self.deep = np.where(hanging, under_f + 0.6, wall + 1.0)  # full thickness
         self.spare = np.where(hanging, under_f + 0.6, wall + LEFT_ON_FASCIA)  # a layer is left on the fascia
@@ -230,6 +249,8 @@ class Front:
         self.hanging = tidy(unary_union([cell for cell, (i, j) in zip(cells, np.argwhere(thick)) if hanging[i, j]])).intersection(self.domain)
         self.wall = wall
         self.front_filled = bb.fill_nan(self.front)
+        self._samples: Samples | None = None
+        self._layers: np.ndarray | None = None
 
     def sample(self, field: np.ndarray, uv: np.ndarray) -> np.ndarray:
         return map_coordinates(field, [(uv[:, 0] - self.u0) / self.cell, (uv[:, 1] - self.v0) / self.cell], order=1, mode="nearest")
@@ -243,8 +264,22 @@ class Front:
     def bottom_spare(self, uv):
         return self.sample(self.spare, uv)
 
+    def below(self, uv: np.ndarray, depth) -> np.ndarray:
+        """The surface that lies `depth` mm under the skin in front. Measured square to the skin, as a flap is, not along the
+        column: on the sides of the breast, which are seen almost edge-on, a column runs along the skin."""
+        if self._layers is None:
+            under = [self.front_filled - UNDER_SKIN]
+            for layer in LAYERS[1:]:
+                reach = np.arange(-int(layer // self.cell), int(layer // self.cell) + 1) * self.cell
+                rise = layer ** 2 - reach[:, None] ** 2 - reach[None] ** 2
+                under.append(grey_erosion(under[0], footprint=rise >= 0, structure=np.sqrt(np.maximum(rise, 0)), mode="nearest"))
+            self._layers = np.stack(under)
+        at = np.interp(np.broadcast_to(depth, len(uv)), LAYERS, np.arange(len(LAYERS)))
+        return map_coordinates(self._layers, [at, (uv[:, 0] - self.u0) / self.cell, (uv[:, 1] - self.v0) / self.cell], order=1, mode="nearest")
+
     def flap(self, thickness: float):
-        return lambda uv: np.maximum(self.top(uv) - thickness, self.bottom_full(uv))
+        """The back of a flap of skin and fat that thick."""
+        return lambda uv: np.maximum(self.below(uv, thickness), self.bottom_full(uv))
 
     def ramp(self, v_full: float, v_none: float):
         """Surface that goes from the front skin (at height v_full) back to the wall (at v_none): an oblique plane."""
@@ -266,11 +301,101 @@ class Front:
         """Points of the unrolled skin chart seen from the front: standing chart (u, v)."""
         return self.st.seen(self.st.to_state(self.st.skin(chart_xs)))[:, :2]
 
-    def contains(self, region: Polygon, top, bottom, standing_points: np.ndarray) -> np.ndarray:
-        """Which standing chart points (u, v, r) lie inside the piece `region` x [bottom, top]."""
+    def samples(self, inverse: "Inverse") -> "Samples":
+        """The standing breast on a grid of the model, sampled once (Piece.solid)."""
+        if self._samples is None:
+            self._samples = Samples(self, inverse)
+        return self._samples
+
+    def contains(self, part: tuple, standing_points: np.ndarray) -> np.ndarray:
+        """Which standing chart points (u, v, r) lie inside a part of a piece: `region` x [bottom, top] and, if it has one,
+        its side condition."""
+        region, top, bottom, *beside = part
         uv = standing_points[:, :2]
         inside = shapely.contains_xy(region, uv[:, 0], uv[:, 1])
-        return inside & (standing_points[:, 2] <= top(uv) + 0.6) & (standing_points[:, 2] >= bottom(uv))
+        inside &= (standing_points[:, 2] <= top(uv) + 0.6) & (standing_points[:, 2] >= bottom(uv))
+        return inside & beside[0](standing_points) if beside else inside
+
+
+class Samples:
+    """The standing breast on a grid of the model (mm): the points inside its skin, from the chest wall out, with their
+    standing chart. The pieces are filled on it: their volumes are counted there and their meshes drawn (Piece.solid)."""
+
+    def __init__(self, front: Front, inverse: "Inverse", step: float = SAMPLE) -> None:
+        st = front.st
+        _, place, normal, tree = inverse.known_skin()
+        us, vs = front.u0 + front.cell * np.arange(front.wall.shape[0]), front.v0 + front.cell * np.arange(front.wall.shape[1])
+        gu, gv = np.meshgrid(us, vs, indexing="ij")
+        behind = shapely.contains_xy(front.domain, gu, gv)
+        wall = st.seen_to_model(np.c_[gu[behind], gv[behind], front.wall[behind]])
+        lo, hi = np.minimum(place.min(0), wall.min(0)), np.maximum(place.max(0), wall.max(0))
+        self.front, self.step, self.lo = front, step, lo - step
+        self.shape = tuple(int(n) for n in np.ceil((hi - lo) / step).astype(int) + 3)
+        points = solid.points_of(self.lo, self.shape, step)
+        seen = st.model_to_seen(points)
+        # The columns are 2 mm wide and stop short of the outline of the breast (Front.domain): a point beside them
+        # belongs to the column nearest to it
+        inside = shapely.contains_xy(front.domain, seen[:, 0], seen[:, 1])
+        near = np.nonzero(inside | shapely.contains_xy(front.domain.buffer(OUTLINE_REACH), seen[:, 0], seen[:, 1]))[0]
+        uv, r, inside = seen[near, :2].copy(), seen[near, 2], inside[near]
+        beside = np.nonzero(~inside)[0]
+        spots, closest = shapely.points(uv[beside]), np.full(len(beside), np.inf)
+        for polygon in getattr(front.domain, "geoms", [front.domain]):
+            at = shapely.get_coordinates(shapely.line_interpolate_point(polygon.exterior, shapely.line_locate_point(polygon.exterior, spots)))
+            far = np.linalg.norm(at - seen[near[beside], :2], axis=1)
+            nearer = far < closest
+            uv[beside[nearer]], closest[nearer] = at[nearer], far[nearer]
+        top, full = front.top(uv), front.bottom_full(uv)
+        hangs = uv[:, 1] < front.crease_at(uv[:, 0]) - 1.0
+        kept = (r <= top + OUTLINE_REACH) & (r >= np.where(hangs, full - OUTLINE_REACH, full))
+        near, uv, r, top, full, hangs = (x[kept] for x in (near, uv, r, top, full, hangs))
+        # next to the skin, which side of it the point is on; deeper in its column it is inside
+        away, spot = tree.query(points[near], distance_upper_bound=2.0 * OUTLINE_REACH, workers=-1)
+        close = np.isfinite(away)
+        within = (r < top) & (r > full) & inside[kept]
+        within[close] = ((place[spot[close]] - points[near[close]]) * normal[spot[close]]).sum(1) > UNDER_SKIN
+        self.index, self.uv, self.r, self.top, self.full, self.hangs = near[within], uv[within], r[within], top[within], full[within], hangs[within]
+        # what the volume of the breast counts: the mound, in front of the surface the chest would have without it
+        # (build_breast.mound_volumes); the tissue behind that surface, on the fascia, is not in it
+        chart = st.unseen(seen[self.index])
+        self.mound = self.r >= st.b.base(chart[:, 0], chart[:, 1])
+
+    def filled(self, region: Polygon, top, bottom, beside=None) -> np.ndarray:
+        """Which samples belong to the part `region` x [bottom, top] of a piece (and meet its side condition). Where the
+        part ends on the skin, in front or on the underside of the hanging breast, the skin itself bounds it."""
+        out = np.zeros(len(self.uv), bool)
+        if region.is_empty:
+            return out
+        near = np.nonzero(shapely.contains_xy(region.buffer(0.3), self.uv[:, 0], self.uv[:, 1]))[0]
+        uv, r = self.uv[near], self.r[near]
+        t, b = top(uv), bottom(uv)
+        on_skin, on_underside = t >= self.top[near] - 0.05, self.hangs[near] & (b <= self.full[near] + 0.05)
+        kept = (r <= t + np.where(on_skin, OUTLINE_REACH, 0.0)) & (r >= b - np.where(on_underside, OUTLINE_REACH, 0.0))
+        out[near] = kept & beside(np.c_[uv, r]) if beside is not None else kept
+        return out
+
+    def fill(self, parts: list) -> np.ndarray:
+        """Which samples belong to a piece."""
+        out = np.zeros(len(self.uv), bool)
+        for part in parts:
+            out |= self.filled(*part)
+        return out
+
+    def volume(self, inside: np.ndarray) -> float:
+        """mL of some samples."""
+        return float(np.count_nonzero(inside)) * self.step ** 3 / 1000
+
+    def grid(self, inside: np.ndarray) -> np.ndarray:
+        """Some samples on the whole grid."""
+        grid = np.zeros(int(np.prod(self.shape)), bool)
+        grid[self.index[inside]] = True
+        return grid.reshape(self.shape)
+
+    def body(self, inside: np.ndarray, taken: np.ndarray | None, thinnest: float, whole: bool, largest: bool) -> np.ndarray:
+        """Which samples are in the body those ones make (solid.body), which leaves the samples `taken` by other pieces;
+        `largest`: only the largest of its bodies."""
+        without = None if taken is None else self.grid(taken)
+        return solid.body(self.grid(inside), self.step, thinnest, np.inf if largest else LEAST_ML, SLIT, without=without, whole=whole).ravel()[self.index]
 
 
 class Inverse:
@@ -291,33 +416,32 @@ class Inverse:
     def forward(self, q: np.ndarray) -> np.ndarray:
         return self.st.seen(bb.deform(self.b, q, only=self.k)[self.k])
 
-    def within(self, standing: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        """What a frontal design leaves in the air (the columns are 2 mm wide and smoothed: at the outline of the breast and
-        on the underside of the hanging pouch they end up to 5 mm outside it), taken to the nearest point just under the
-        skin. Returns the standing points, which ones moved, and the rest place of those: the skin it knows, where the
-        map undone from the air gives a place far from the breast."""
-        ch, st = self.b.ch, self.st
+    def known_skin(self) -> tuple:
+        """The standing skin of the breast, densely: rest chart, place and outward normal (model), tree of the places."""
+        st = self.st
         if self.skin is None:
             lo, hi = self.b.fold_range
-            us = np.arange(lo - 8, hi + 8.01, 1.0)
-            fold, top = np.interp(us, ch.us, self.b.fold), np.interp(us, ch.us, self.b.top) + 30.0
-            v = fold[:, None] + (top - fold)[:, None] * np.linspace(0, 1, 800)[None]
-            u = np.repeat(us[:, None], v.shape[1], 1)
-            rest = np.stack([u, v, st.skin_r(u, v)], -1)
-            place = st.seen_to_model(self.forward(rest.reshape(-1, 3))).reshape(rest.shape)
+            rest, place = st.skin_sheet(np.arange(lo - 8, hi + 8.01, 1.0), 900)
             normal = np.cross(np.gradient(place, axis=0), np.gradient(place, axis=1))
             normal /= np.maximum(np.linalg.norm(normal, axis=-1, keepdims=True), 1e-9)
+            # one side of the sheet is out all over it: that away from the tissue behind most of it (where the breast hangs
+            # the tissue just behind the skin at rest may end up beside it)
             deeper = st.seen_to_model(self.forward((rest - [0.0, 0.0, 1.0]).reshape(-1, 3))).reshape(rest.shape)
-            normal *= np.sign(((place - deeper) * normal).sum(-1, keepdims=True))
+            normal *= np.sign(np.median(((place - deeper) * normal).sum(-1)))
             self.skin = rest.reshape(-1, 3), place.reshape(-1, 3), normal.reshape(-1, 3), cKDTree(place.reshape(-1, 3))
-        rest, place, normal, tree = self.skin
-        p = st.seen_to_model(standing)
-        near = tree.query(p)[1]
-        out = ((p - place[near]) * normal[near]).sum(1) > -0.3
-        known = rest[near[out]] - [0.0, 0.0, UNDER_SKIN]
-        kept = standing.copy()
-        kept[out] = self.forward(known)
-        return kept, out, known
+        return self.skin
+
+    def under_skin(self, points: np.ndarray, depth: float = UNDER_SKIN, reach: float = 5.0) -> np.ndarray:
+        """Points of the model that are less than `depth` under the skin of the standing breast, or up to `reach` out of it,
+        taken `depth` under it."""
+        _, place, normal, tree = self.known_skin()
+        away, near = tree.query(points, distance_upper_bound=reach + depth)
+        out = points.copy()
+        close = np.nonzero(np.isfinite(away))[0]
+        n = normal[near[close]]
+        short = depth - ((place[near[close]] - points[close]) * n).sum(1)
+        out[close] -= np.maximum(short, 0.0)[:, None] * n
+        return out
 
     def newton(self, target: np.ndarray, q: np.ndarray, iterations: int) -> tuple[np.ndarray, np.ndarray]:
         h = 0.05
@@ -472,103 +596,98 @@ def hull(*point_sets) -> Polygon:
     return MultiPoint(np.vstack(point_sets)).convex_hull
 
 
-def prism(region: Polygon, top, bottom, spacing: float = 3.5, wall_layers: int = 4, fade=None):
-    """Closed mesh of the tissue behind a frontal region, between two depth surfaces. Vertices are standing
-    chart points (u, v, r): the two faces and, along the border, intermediate rings."""
-    minx, miny, maxx, maxy = region.bounds
-    gx, gy = np.meshgrid(np.arange(minx, maxx + spacing, spacing), np.arange(miny, maxy + spacing, spacing))
-    inner = region.buffer(-spacing * 0.6)
-    grid = np.c_[gx.ravel(), gy.ravel()]
-    grid = grid[shapely.contains_xy(inner, grid[:, 0], grid[:, 1])].reshape(-1, 2)
-    rings = [region.exterior, *region.interiors]
-    border = np.vstack([np.array([ring.interpolate(s).coords[0] for s in np.arange(0, ring.length, spacing * 0.7)]) for ring in rings])
-    pts = np.vstack([grid, border])
-    tri = Delaunay(pts).simplices
-    keep = region.buffer(0.05)
-    centres = pts[tri].mean(1)
-    tri = tri[shapely.contains_xy(keep, centres[:, 0], centres[:, 1])]
-    a, b, c = pts[tri[:, 0]], pts[tri[:, 1]], pts[tri[:, 2]]
-    area = (b - a)[:, 0] * (c - a)[:, 1] - (b - a)[:, 1] * (c - a)[:, 0]
-    # border points in a straight line give flat triangles, whose orientation is anybody's guess: leave them out
-    tri, area = tri[np.abs(area) > 0.05], area[np.abs(area) > 0.05]
-    tri[area < 0] = tri[area < 0][:, ::-1]
-    used = np.unique(tri)
-    remap = -np.ones(len(pts), int)
-    remap[used] = np.arange(len(used))
-    pts, tri = pts[used], remap[tri]
-    n = len(pts)
-    r_top = top(pts)
-    r_bottom = np.minimum(bottom(pts), r_top - 0.8)
-    if fade is not None:
-        r_bottom = r_top - np.maximum((r_top - r_bottom) * fade(pts), 0.3)
-    edges = np.vstack([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]])
-    _, inverse, counts = np.unique(np.sort(edges, 1), axis=0, return_inverse=True, return_counts=True)
-    boundary = edges[counts[inverse.ravel()] == 1]
-    rim = np.unique(boundary)
-    verts = [np.c_[pts, r_top], np.c_[pts, r_bottom]]
-    # ids[layer][vertex]: layer 0 = front face, wall_layers = back face
-    ids = np.zeros((wall_layers + 1, n), int)
-    ids[0], ids[wall_layers] = np.arange(n), np.arange(n) + n
-    offset = 2 * n
-    for layer in range(1, wall_layers):
-        f = layer / wall_layers
-        verts.append(np.c_[pts[rim], r_top[rim] + (r_bottom[rim] - r_top[rim]) * f])
-        ids[layer, rim] = offset + np.arange(len(rim))
-        offset += len(rim)
-    faces = [tri, tri[:, ::-1] + n]
-    for layer in range(wall_layers):
-        p, q = boundary[:, 0], boundary[:, 1]
-        faces += [np.c_[ids[layer, q], ids[layer, p], ids[layer + 1, p]], np.c_[ids[layer, q], ids[layer + 1, p], ids[layer + 1, q]]]
-    return np.vstack(verts), np.vstack(faces)
-
-
 class Piece:
-    """Tissue behind one or more frontal regions; each part has its own depth range. The rest positions (the map
-    inverted, the expensive part) are worked out when first asked for, so that a design can be searched on volumes.
+    """Tissue behind one or more frontal regions; each part has its own depth range (region, top, bottom and, if need be, a
+    side condition on the points of the standing chart). `less`: the pieces whose tissue is not taken twice (a resection
+    leaves the pedicle). Filled on the grid of the breast (Samples): its volume is counted there, quick enough for a
+    design to be searched on it, and its mesh is that of the parts as one solid. The rest positions (the map inverted,
+    the expensive part) are worked out when first asked for.
     A pedicle also has a stalk (Planner.stalk: from where its arteries come through the chest wall to its de-epithelialised
-    part), meshed after the core: `core_volume` and `core_vertices` are those of the core alone. `anchor`: the regions
-    of the pedicle held on the chest wall in the steps (its stalk, the root of an inferior pedicle)."""
+    part): `core_volume` is that of the pedicle without it and `core` tells its vertices. `anchor`: the regions of the
+    pedicle held on the chest wall in the steps (its stalk, the root of an inferior pedicle)."""
 
-    def __init__(self, front: Front, inverse: Inverse, parts: list[tuple[Polygon, object, object]], spacing: float = 3.5, stalk=(), anchor=None) -> None:
-        self.front = front
-        self.inverse = inverse
-        self.parts, self.stalk_parts = [], []
-        verts, faces, offset = [], [], 0
-        core_faces = 0
-        for group, items in ((self.parts, parts), (self.stalk_parts, stalk)):
-            for region, top, bottom in items:
-                region = region.intersection(front.domain).buffer(0)
-                for polygon in region.geoms if region.geom_type == "MultiPolygon" else [region]:
-                    if polygon.is_empty or polygon.area < 80:
-                        continue
-                    group.append((polygon, top, bottom))
-                    v, f = prism(polygon, top, bottom, spacing=spacing, fade=front.fade)
-                    verts.append(v)
-                    faces.append(f + offset)
-                    offset += len(v)
-            if group is self.parts:
-                self.core_vertices, core_faces = offset, sum(len(f) for f in faces)
-        # `known`: the rest place of the vertices that were outside the breast (`outside`)
-        self.standing, self.outside, self.known = inverse.within(np.vstack(verts))
-        self.faces = np.vstack(faces)
-        self.model = front.st.seen_to_model(self.standing)  # mm, standing
-        model = trimesh.Trimesh(self.model, self.faces, process=False)
-        _, uses = np.unique(np.sort(model.edges, axis=1), axis=0, return_counts=True)
-        self.closed = bool((uses % 2 == 0).all())
-        self.volume = abs(float(model.volume)) / 1000
-        core = trimesh.Trimesh(self.model[: self.core_vertices], self.faces[:core_faces], process=False)
-        self.core_volume = abs(float(core.volume)) / 1000
-        self.stalk = unary_union([polygon for polygon, _, _ in self.stalk_parts]).buffer(0) if self.stalk_parts else Polygon()
+    def __init__(self, front: Front, inverse: Inverse, parts: list, stalk=(), anchor=None, coarse: int = 2, less=(), thinnest: float = 5.0, whole: bool = False, largest: bool = False) -> None:
+        self.front, self.inverse, self.coarse, self.less = front, inverse, coarse, tuple(less)
+        self.thinnest, self.whole, self.largest = thinnest, whole, largest
+        inside_breast = lambda items: [(region.intersection(front.domain).buffer(0), *rest) for region, *rest in items]  # noqa: E731
+        self.parts, self.stalk_parts = inside_breast(parts), inside_breast(stalk)
+        self.stalk = unary_union([region for region, *_ in self.stalk_parts]).buffer(0) if self.stalk_parts else Polygon()
         self.anchor = unary_union([self.stalk, *([anchor] if anchor is not None else [])]).buffer(0)
-        self._rest = None
+        self._solid, self._rest, self._inside = None, None, None
         self.residual, self.lost = float("nan"), 0
+
+    @property
+    def samples(self) -> Samples:
+        return self.front.samples(self.inverse)
+
+    @property
+    def inside(self) -> np.ndarray:
+        """Which samples of the breast are in the piece: those of its parts as one body, without what is thinner than
+        `thinnest` mm (a pedicle, `whole`, is not cut in two for that; of a pillar, only the `largest` body)."""
+        if self._inside is None:
+            inside, taken = self.samples.fill(self.parts + self.stalk_parts), None
+            for other in self.less:
+                if other.inside.size == inside.size:
+                    taken = other.inside if taken is None else taken | other.inside
+            if taken is not None:
+                inside &= ~taken
+            self._inside = self.samples.body(inside, taken, self.thinnest, self.whole, self.largest)
+            if self.stalk_parts:
+                samples = self.samples
+                body = solid.pruned(samples.grid(self._inside), samples.grid(samples.fill(self.parts)), samples.step, SPUR, SPUR_LENGTH)
+                self._inside = body.ravel()[samples.index]
+        return self._inside
+
+    @property
+    def volume(self) -> float:
+        return self.samples.volume(self.inside)
+
+    @property
+    def core_volume(self) -> float:
+        return self.samples.volume(self.samples.fill(self.parts) & self.inside)
+
+    @property
+    def mound_volume(self) -> float:
+        """The part of it that the volume of the breast counts."""
+        return self.samples.volume(self.inside & self.samples.mound)
+
+    @property
+    def solid(self) -> tuple[np.ndarray, np.ndarray]:
+        """The piece as one closed mesh on the standing breast: vertices (standing chart, seen from the front) and faces."""
+        if self._solid is None:
+            samples = self.samples
+            vertices, faces = solid.mesh_of(samples.grid(self.inside), samples.lo, samples.step, self.coarse, level=PIECE_LEVEL, least_ml=LEAST_ML / 2)
+            self._solid = self.front.st.model_to_seen(self.inverse.under_skin(vertices)), faces
+        return self._solid
+
+    @property
+    def standing(self) -> np.ndarray:
+        return self.solid[0]
+
+    @property
+    def faces(self) -> np.ndarray:
+        return self.solid[1]
+
+    @property
+    def model(self) -> np.ndarray:
+        """The vertices on the standing breast (model, mm)."""
+        return self.front.st.seen_to_model(self.standing)
+
+    @property
+    def closed(self) -> bool:
+        return bool(trimesh.Trimesh(self.standing, self.faces, process=False).is_watertight)
+
+    @property
+    def core(self) -> np.ndarray:
+        """Which vertices belong to the pedicle itself and not to its stalk."""
+        if self.stalk.is_empty:
+            return np.ones(len(self.standing), bool)
+        return ~shapely.contains_xy(self.stalk.buffer(0.5), self.standing[:, 0], self.standing[:, 1])
 
     @property
     def rest(self) -> np.ndarray:
         if self._rest is None:
-            self._rest, residual = np.zeros_like(self.standing), np.zeros(len(self.standing))
-            self._rest[self.outside] = self.known
-            self._rest[~self.outside], residual[~self.outside] = self.inverse(self.standing[~self.outside])
+            self._rest, residual = self.inverse(self.standing)
             lost = residual > 0.2
             self.lost = int(lost.sum())
             self.residual = float(residual[~lost].max())
@@ -590,8 +709,10 @@ class Piece:
 
     def contains(self, standing_points: np.ndarray) -> np.ndarray:
         inside = np.zeros(len(standing_points), bool)
-        for region, top, bottom in self.parts + self.stalk_parts:
-            inside |= self.front.contains(region, top, bottom, standing_points)
+        for part in self.parts + self.stalk_parts:
+            inside |= self.front.contains(part, standing_points)
+        for other in self.less:
+            inside &= ~other.contains(standing_points)
         return inside
 
 
@@ -604,8 +725,8 @@ class EmptyPiece:
         self.standing = self.model = np.zeros((0, 3))
         self.rest = np.zeros((0, 3))
         self.faces = np.zeros((0, 3), int)
-        self.volume, self.closed, self.residual, self.lost = 0.0, True, 0.0, 0
-        self.core_volume, self.core_vertices = 0.0, 0
+        self.volume, self.mound_volume, self.closed, self.residual, self.lost = 0.0, 0.0, True, 0.0, 0
+        self.core_volume, self.core, self.inside = 0.0, np.zeros(0, bool), np.zeros(1, bool)
         self.stalk = self.anchor = Polygon()
 
     def contains(self, standing_points: np.ndarray) -> np.ndarray:
@@ -644,12 +765,22 @@ class Planner:
         self.new_areola = Polygon(front.project(st.ring(np.array([0.0, 0.0]), AREOLA_D / 2)))
         self.nipple_uv = front.project(self.nipple[None])[0]
         self.a_uv = front.project(np.array([[0.0, 0.0]]))[0]
-        # the pieces of the larger breasts are meshed a little coarser, so that every case weighs about the same
-        self.spacing = self.design.get("pieceSpacingMm", 3.5 if self.design["resultMl"] is None else 5.5)
+        self.coarse = 2  # samples between the vertices of a piece
 
     # ---- shared ---------------------------------------------------------------------------------------------
-    def piece(self, parts, stalk=(), anchor=None) -> Piece:
-        return Piece(self.front, self.inverse, parts, spacing=self.spacing, stalk=stalk, anchor=anchor)
+    def piece(self, parts, stalk=(), anchor=None, less=(), thinnest: float = THINNEST, whole: bool = False) -> Piece:
+        return Piece(self.front, self.inverse, parts, stalk=stalk, anchor=anchor, coarse=self.coarse, less=less, thinnest=thinnest, whole=whole)
+
+    def pedicle(self, parts, stalk=(), anchor=None) -> Piece:
+        return self.piece(parts, stalk, anchor, thinnest=THINNEST_PEDICLE, whole=True)
+
+    def resection(self, parts, pedicle) -> Piece:
+        """What comes out leaves the pedicle."""
+        return self.piece(parts, less=[pedicle], thinnest=THINNEST if self.design["resultMl"] is None else THINNEST_LARGE)
+
+    def wedge_flap(self, key: str, thickness: float = FLAP_THICKNESS):
+        """The skin flap over the wedges of the inverted T: FLAP_THICKNESS, or what leaves the breast aimed at (design_for)."""
+        return self.front.flap(self.design["wedgeFlapMm"].get(key, thickness))
 
     def stalk(self, key: str, footprint: Polygon, *taken, names=None) -> list:
         """The stalk of a pedicle: the tissue round its source arteries (PEDICLE_SOURCES) from where they come through the
@@ -670,8 +801,10 @@ class Planner:
         corridors = []
         for name in names:
             course = standing_course(self.st, Planner._anatomy[name])
-            # from where it comes out of the chest wall (the courses start at the source artery, behind the wall) ...
-            out = np.nonzero(course[:, 2] >= front.sample(front.wall, course[:, :2]) - 1.0)[0]
+            # from where it comes out of the chest wall (the courses start at the source artery, behind the wall), under
+            # more than a sheet of fat (beside the sternum) ...
+            deep = front.below(course[:, :2], STALK_COVER) - front.bottom_full(course[:, :2]) >= THINNEST_PEDICLE
+            out = np.nonzero((course[:, 2] >= front.sample(front.wall, course[:, :2]) - 1.0) & deep)[0]
             if not len(out):
                 continue
             start = int(out[0])
@@ -687,14 +820,17 @@ class Planner:
             corridors.append(unary_union([Point(xy).buffer(radius, 16) for xy, radius in zip(path, radii)]))
         if not corridors:
             return []
-        region = unary_union(corridors).buffer(6.0).buffer(-6.0)
+        # one broad base, not a finger for every vessel
+        region = unary_union([*corridors, footprint]).buffer(BASE_CLOSED).buffer(-BASE_CLOSED)
         if self.design["flapMm"].get(key) is not None:
             region = region.intersection(self.supply(key))
         region = region.difference(footprint.buffer(0.5)).difference(unary_union([shape for shape in taken if shape is not None and not shape.is_empty]).buffer(0.5))
-        region = region.intersection(front.domain).buffer(-1.0).buffer(1.0)
+        # ... nor one left between what comes out on both sides of it
+        region = region.intersection(front.domain).union(footprint.buffer(0.6)).buffer(-STALK_THINNEST).buffer(STALK_THINNEST)
+        region = biggest(region).difference(footprint.buffer(0.5)).buffer(-1.0).buffer(1.0)
         if region.is_empty:
             return []
-        return [(region, lambda uv: front.top(uv) - STALK_COVER, front.bottom_full)]
+        return [(region, lambda uv: front.below(uv, STALK_COVER), front.bottom_full)]
 
     def wedges(self, points: dict, centre: Polygon) -> Polygon:
         """Lower pole under the medial and lateral skin flaps of the inverted T, between the fold ends."""
@@ -702,22 +838,41 @@ class Planner:
         b_uv, c_uv, d_uv, e_uv = (front.project(points[key][None])[0] for key in "BCDE")
         medial = box(d_uv[0], front.v0, b_uv[0], 200.0)
         lateral = box(c_uv[0], front.v0, e_uv[0], 200.0)
-        return unary_union([medial, lateral]).intersection(front.hanging).difference(centre).buffer(0)
+        sides = unary_union([medial, lateral]).intersection(front.hanging).difference(centre)
+        # what is left between them and the limbs comes out with them where it is narrow; more in the large breasts, whose
+        # flaps are thinned right from the limbs
+        reach = 8.0 if self.design["resultMl"] is None else 18.0
+        return unary_union([sides, centre]).buffer(reach).buffer(-reach).intersection(front.hanging).difference(centre).buffer(-1.0).buffer(1.0)
+
+    def under_flap(self, flap: Polygon, keel: Polygon, *outside) -> Polygon:
+        """What comes out under a superior pedicle: the keel, tapering upwards, and the tissue left standing between it and
+        what comes out beside the pedicle (`outside`), where that is a narrow slab."""
+        reach = 8.0 if self.design["resultMl"] is None else 18.0
+        middle = flap.intersection(keel)
+        beside = [shape.difference(flap) for shape in outside]
+        return unary_union([middle, *beside]).buffer(reach).buffer(-reach).intersection(flap).union(middle).buffer(0)
 
     def thinned(self, key: str, pattern: Polygon, keep: Polygon, taken: Polygon) -> list:
         """The tissue under the skin flaps round the pattern, all over the breast seen from the front, except the pedicle
-        (`keep`) and what another part of the resection already takes (`taken`): what lies deeper than flapMm under the
-        skin (UPPER_FLAP_EXTRA more above point A) comes out, down to the layer left on the fascia."""
+        (`keep`) and what another part of the resection already takes (`taken`, FLAP_THICKNESS under the skin): what lies
+        deeper than flapMm under the skin (UPPER_FLAP_EXTRA more above point A; next to `taken`, no step) comes out, down to
+        the layer left on the fascia. What the vessels of the pedicle cut off from the pattern stays: the specimen is one."""
         flap = self.design["flapMm"].get(key)
         if flap is None:
             return []
         front = self.front
-        region = front.domain.difference(pattern).difference(keep.buffer(3.0)).difference(taken).difference(self.supply(key)).buffer(-1.0).buffer(1.0)
+        region = front.domain.difference(pattern).difference(keep.buffer(3.0)).difference(taken).difference(self.supply(key))
+        region = region.buffer(-STRIP / 2).buffer(STRIP / 2).intersection(region)
+        rest = unary_union([pattern, taken]).buffer(3.0)
+        region = unary_union([part for part in getattr(region, "geoms", [region]) if part.intersects(rest)])
         a_v = float(self.a_uv[1])
 
         def surface(uv):
             thick = flap + UPPER_FLAP_EXTRA * np.clip((uv[:, 1] - a_v) / 30.0 + 0.5, 0, 1)
-            return np.maximum(front.top(uv) - thick, front.bottom_spare(uv))
+            if not taken.is_empty:
+                t = np.clip(shapely.distance(taken, shapely.points(uv)) / 40.0, 0, 1)
+                thick = FLAP_THICKNESS + (thick - FLAP_THICKNESS) * t * t * (3 - 2 * t)
+            return np.maximum(front.below(uv, thick), front.bottom_spare(uv))
         return [(region, surface, front.bottom_spare)]
 
     def courses(self, key: str) -> list[np.ndarray]:
@@ -734,8 +889,8 @@ class Planner:
         return unary_union(lines).buffer(0) if lines else Polygon()
 
     def supply_floor(self, key: str):
-        """The deepest a thinned pedicle may be cut at each point seen from the front: SUPPLY_DEPTH behind the deepest of
-        its vessels within SUPPLY_CORRIDOR (no limit elsewhere)."""
+        """The deepest a thinned pedicle may be cut at each point seen from the front: SUPPLY_DEPTH behind its vessels, rising
+        from half of SUPPLY_CORRIDOR beside them to no limit past it, without a step."""
         samples = [resample_course(course, 1.5) for course in self.courses(key)]
         if not samples:
             return lambda uv: np.full(len(uv), np.inf)
@@ -743,25 +898,20 @@ class Planner:
         tree = cKDTree(points[:, :2])
 
         def floor(uv):
-            out = np.full(len(uv), np.inf)
-            for i, near in enumerate(tree.query_ball_point(np.asarray(uv)[:, :2], SUPPLY_CORRIDOR)):
-                if near:
-                    out[i] = points[near, 2].min() - SUPPLY_DEPTH
-            return out
+            away, near = tree.query(np.asarray(uv)[:, :2], k=24, distance_upper_bound=4 * SUPPLY_CORRIDOR)
+            depth = np.append(points[:, 2], np.inf)[near] - SUPPLY_DEPTH
+            return (depth + SUPPLY_SLOPE * np.maximum(np.where(np.isfinite(away), away, 0.0) - SUPPLY_CORRIDOR / 2, 0.0)).min(1)
         return floor
 
-    def pedicle_floor(self, key: str, keep=None):
+    def pedicle_floor(self, key: str):
         """Deep face of a pedicle: the wall (full thickness) or, when thinned, `depth` below its skin; it is never cut into
-        `keep` (a surface: the plane of the horizontal septum under the inferior pedicle) nor into the layer behind the
-        vessels the pedicle is built on."""
+        the layer behind the vessels the pedicle is built on."""
         depth = self.design["pedicleDepthMm"].get(key)
         front = self.front
         if depth is None:
             return front.bottom_full, None
         vessels = self.supply_floor(key)
-        if keep is None:
-            return (lambda uv: np.maximum(np.minimum(front.top(uv) - depth, vessels(uv)), front.bottom_full(uv))), depth
-        return (lambda uv: np.maximum(np.minimum(np.minimum(front.top(uv) - depth, keep(uv)), vessels(uv)), front.bottom_full(uv))), depth
+        return (lambda uv: np.maximum(np.minimum(front.top(uv) - depth, vessels(uv)), front.bottom_full(uv))), depth
 
     # ---- Pitanguy: inverted T, superior pedicle, keel resection ---------------------------------------------
     def pitanguy(self) -> dict:
@@ -781,73 +931,130 @@ class Planner:
         extra = self.thinned("pitanguy", pattern, superior, wedges)
         return {
             "points": points, "lines": lines, "pattern": pattern, "footprint": superior, "baseOnOutline": True,
-            "pedicle": self.piece([(superior, front.top, front.flap(SUPERIOR_THICKNESS))]), "stalk": (superior, [pattern, wedges]),
+            "pedicle": self.pedicle([(superior, front.top, front.flap(SUPERIOR_THICKNESS))]), "stalk": (superior, [pattern, wedges]),
             "resection": self.piece([
                 (pattern.difference(superior), front.top, front.bottom_spare),
-                (superior.intersection(keel), front.flap(SUPERIOR_THICKNESS), front.bottom_spare),
-                (wedges, front.flap(FLAP_THICKNESS), front.bottom_spare),
+                (self.under_flap(superior, keel, pattern, wedges), front.flap(SUPERIOR_THICKNESS), front.bottom_spare),
+                (wedges, self.wedge_flap("pitanguy"), front.bottom_spare),
                 *extra,
             ]),
         }
 
     # ---- Wise pattern with inferior pedicle -------------------------------------------------------------------
+    def septum(self, key: str):
+        """The plane of the horizontal septum as the vessels of an inferior pedicle draw it: the radius of the furthest of
+        them at each height, from the chest wall to the nipple, where it comes out through the skin."""
+        nipple_v, crease = float(self.nipple_uv[1]), float(self.front.crease_at(self.nipple_uv[0]))
+        points = np.vstack([resample_course(course, 1.0) for course in self.courses(key)])
+        heights = np.arange(nipple_v, crease + ROOT_HEIGHT + 20.0, 1.0)
+        out = np.array([points[np.abs(points[:, 1] - v) < 2.0, 2].max(initial=0.0) for v in heights])
+        known = out > 0
+        out = np.interp(heights, heights[known], out[known])
+        # away from the wall it only goes forwards as it comes down
+        out = gaussian_filter(np.maximum.accumulate(out[::-1])[::-1], 3.0, mode="nearest")
+        return lambda v: np.where(v < nipple_v + 1.0, np.inf, np.interp(v, heights, out))
+
+    def inferior_half(self):
+        """Half the width (mm across) of the inferior pedicle at a place (v, r) of the standing chart: INFERIOR_BASE / 2 at
+        the fold, the areola with its rim at the nipple, ROOT_TOP_WIDTH / 2 at the top of its root on the wall."""
+        nu, nv = self.nipple_uv
+        crease = float(self.front.crease_at(nu))
+        near = float(self.front.bottom_full(np.array([[nu, crease - 3.0]]))[0])
+        far = float(self.front.top(np.array([[nu, nv]]))[0])
+        base, rim, top = INFERIOR_BASE / 2, AREOLA_D / 2 + RIM, ROOT_TOP_WIDTH / 2
+
+        def half(v: np.ndarray, r: np.ndarray) -> np.ndarray:
+            along = np.clip((r - near) / (far - near), 0, 1)
+            up = np.clip((v - crease) / ROOT_HEIGHT, 0, 1)
+            return base + np.where(v < crease, (rim - base) * along, (top - base) * up)
+        return half
+
+    def skin_band(self, half) -> np.ndarray:
+        """The skin of an inferior pedicle from the areola down the underside to the fold: outline in the rest chart."""
+        st, front = self.st, self.front
+        nu = float(self.nipple_uv[0])
+        meridian = st.skin_sheet(np.array([st.um]), 400)[0][0]
+        meridian = meridian[meridian[:, 1] <= 0.0]
+        us = st.um + np.arange(-70.0, 70.1, 1.0)
+        low = np.interp(us, st.b.ch.us, st.b.fold)
+        borders = []
+        for v in meridian[:, 1]:
+            # one row of the skin, its height over the fold in the same proportion on every column
+            rows = low + (v - np.interp(st.um, st.b.ch.us, st.b.fold))
+            seen = st.seen(st.to_state(np.c_[us, rows, st.skin_r(us, rows)]))
+            across = (seen[:, 0] - nu) * seen[:, 2] / RREF - np.sign(us - st.um) * half(seen[:, 1], seen[:, 2])
+            left = np.nonzero((across[1:] >= 0) & (across[:-1] < 0) & (us[1:] <= st.um + 1))[0]
+            right = np.nonzero((across[1:] >= 0) & (across[:-1] < 0) & (us[:-1] >= st.um - 1))[0]
+            if not len(left) or not len(right):
+                continue
+            ends = []
+            for i in (int(left[-1]), int(right[0])):
+                f = -across[i] / (across[i + 1] - across[i])
+                ends += [us[i] + f * (us[i + 1] - us[i]), rows[i] + f * (rows[i + 1] - rows[i])]
+            borders.append(ends)
+        borders = np.array(borders)
+        return np.vstack([borders[:, :2], borders[::-1, 2:]])
+
     def wise(self) -> dict:
-        # The pedicle is the middle of the lower pole, from the areola to its base on the fold, with its root on the wall
-        # under an oblique plane (the plane of the horizontal septum, which carries its vessels). What lies above that
-        # plane inside the pattern, the medial and lateral parts and the wedges under the flaps come out; a thinned
-        # pedicle also loses the tissue behind it where the breast hangs (the root on the wall is kept whole).
+        # The pedicle is the middle of the lower pole under the plane of the horizontal septum, which carries its vessels
+        # from the wall to the nipple: from the areola down to its base on the fold and back to its root on the wall, with
+        # the skin of the underside over it, de-epithelialised. It is INFERIOR_BASE wide at the fold and as wide as the
+        # areola with its rim at the nipple, in mm across at every depth. In front it goes up to the oblique plane from
+        # the nipple to the top of the root; that of the large cases is cut SEPTUM_MARGIN in front of the vessels. Beside
+        # the pattern it passes under the skin flaps, as thick there as over the wedges. The rest of the pattern, on three
+        # sides of it, and the wedges under the flaps come out: a horseshoe.
         st, front = self.st, self.front
         nipple_uv, rim = self.nipple_uv, self.rim
+        nu, nv = float(nipple_uv[0]), float(nipple_uv[1])
         points, lines, _ = inverted_t(st, keyhole=True, fold_margin=self.design["foldMarginMm"])
         pattern = frontal_pattern(front, lines["fechadura"], lines["ramo lateral"], lines["ramo medial"])
-        heights = np.arange(nipple_uv[1], front.v0, -4.0)
-        span = max(nipple_uv[1] - (st.fold_height - 62.0), 1.0)
-        half_mm = (AREOLA_D / 2 + RIM) + (INFERIOR_BASE / 2 - AREOLA_D / 2 - RIM) * np.clip((nipple_uv[1] - heights) / span, 0, 1)
-        radius = front.sample(front.front_filled, np.c_[np.full(len(heights), nipple_uv[0]), heights])
-        half_u = half_mm * RREF / radius
-        band = Polygon(np.vstack([np.c_[nipple_uv[0] - half_u, heights], np.c_[nipple_uv[0] + half_u, heights][::-1]]))
+        half = self.inferior_half()
+        heights = np.arange(nv, front.v0, -4.0)
+        radius = front.sample(front.front_filled, np.c_[np.full(len(heights), nu), heights])
+        half_u = half(heights, radius) * RREF / radius
+        band = Polygon(np.vstack([np.c_[nu - half_u, heights], np.c_[nu + half_u, heights][::-1]]))
         hanging_part = unary_union([rim, band]).intersection(pattern).buffer(0)
-        rim_top = float(hanging_part.bounds[3])
-        root_bottom = rim_top - 12.0  # the root reaches down to the areola: the pedicle is one piece from the wall to it
-        root_top = st.fold_height + ROOT_HEIGHT
-        wall_radius = float(front.sample(front.wall, np.array([[nipple_uv[0], st.fold_height]]))[0])
-        to_u = RREF / wall_radius
+        crease = float(front.crease_at(nu))
+        root_top = crease + ROOT_HEIGHT
+        to_u = RREF / float(front.sample(front.wall, np.array([[nu, crease]]))[0])
         root = Polygon([
-            [nipple_uv[0] - INFERIOR_BASE / 2 * to_u, root_bottom], [nipple_uv[0] + INFERIOR_BASE / 2 * to_u, root_bottom],
-            [nipple_uv[0] + ROOT_TOP_WIDTH / 2 * to_u, root_top], [nipple_uv[0] - ROOT_TOP_WIDTH / 2 * to_u, root_top],
-        ]).buffer(8.0).buffer(-8.0).difference(hanging_part).buffer(0)
-        septum_plane = front.ramp(float(nipple_uv[1]), root_top)  # from the nipple back and up to the wall
-        floor, thinned = self.pedicle_floor("wise", keep=lambda uv: septum_plane(uv) - SEPTUM_MARGIN)
-        vessels = self.supply_floor("wise") if thinned else None
+            [nu - INFERIOR_BASE / 2 * to_u, crease], [nu + INFERIOR_BASE / 2 * to_u, crease],
+            [nu + ROOT_TOP_WIDTH / 2 * to_u, root_top], [nu - ROOT_TOP_WIDTH / 2 * to_u, root_top],
+        ]).buffer(0)
+        plane, septum = front.ramp(nv, root_top), self.septum("wise")
+        margin = self.design["septumMarginMm"].get("wise")
+        flaps, opened = self.wedge_flap("wise"), unary_union([pattern, rim]).buffer(0)
 
-        def root_floor(uv):
-            """Deep face of the root: where the breast hangs, a thinned root keeps the layer under the septum, which carries
-            its vessels to the nipple; on the wall it stays whole (the vessels come out of the intercostal spaces there)."""
-            if vessels is None:
-                return front.bottom_full(uv)
-            hanging = shapely.contains_xy(front.hanging, uv[:, 0], uv[:, 1])
-            thin = np.maximum(np.minimum(septum_plane(uv) - ROOT_KEEP, vessels(uv)), front.bottom_full(uv))
-            return np.where(hanging, thin, front.bottom_full(uv))
-        wedges = self.wedges(points, pattern.union(hanging_part))
-        extra = self.thinned("wise", pattern, unary_union([hanging_part, root]), wedges)
-        behind = [(hanging_part, floor, front.bottom_spare), (root.intersection(front.hanging), root_floor, front.bottom_spare)] if thinned else []
+        def roof(uv):
+            """The front face of the pedicle: over the vessels (never less than SEPTUM_MARGIN) up to the oblique plane, or,
+            thinned, just over them; at the top of its root it slopes back to the wall. Beside the pattern, under the flaps."""
+            over = septum(uv[:, 1]) + (margin if margin is not None else SEPTUM_MARGIN)
+            face = over if margin is not None else np.maximum(plane(uv), over)
+            back = front.sample(front.wall, uv) + ROOT_SLOPE * (root_top - uv[:, 1])
+            skin = np.where(shapely.contains_xy(opened, uv[:, 0], uv[:, 1]), front.top(uv), flaps(uv))
+            return np.minimum(np.minimum(face, back), skin)
+        across = lambda q: np.abs(q[:, 0] - nu) * q[:, 2] / RREF <= half(q[:, 1], q[:, 2])  # noqa: E731
+        body = box(nu - 80.0, front.v0, nu + 80.0, root_top)
+        pedicle = self.pedicle([(body, roof, front.bottom_full, across), (rim, front.top, front.flap(SUPERIOR_THICKNESS))], anchor=root)
+        wedges = self.wedges(points, pattern)
+        extra = self.thinned("wise", pattern, Polygon(), wedges)
         return {
             "points": points, "lines": lines, "pattern": pattern, "footprint": hanging_part, "baseOnOutline": False,
+            "skinBand": self.skin_band(half),
             # the root on the wall is held there in the steps, with the stalk
-            "pedicle": self.piece([(hanging_part, front.top, floor), (root, septum_plane, root_floor)], anchor=root), "stalk": (unary_union([hanging_part, root]), [pattern, wedges]),
+            "pedicle": pedicle, "stalk": (unary_union([hanging_part, root]), [pattern, wedges]),
             "resection": self.piece([
-                (pattern.difference(hanging_part).difference(root), front.top, front.bottom_spare),
-                (root.intersection(pattern), front.top, septum_plane),
-                (wedges, front.flap(FLAP_THICKNESS), front.bottom_spare),
+                (pattern, front.top, front.bottom_spare),
+                (wedges, self.wedge_flap("wise"), front.bottom_spare),
                 *extra,
-                *behind,
             ]),
         }
 
     # ---- vertical pattern with superomedial pedicle -----------------------------------------------------------
     def vertical(self) -> dict:
         # Full-thickness pedicle based on the medial half of the dome and the start of the medial limb (thinned from
-        # behind in the large cases); the lower and lateral part of the pattern comes out, the pillars stay.
+        # behind in the large cases); the lower and lateral part of the pattern comes out, with the lateral half of the
+        # dome, into which the pedicle turns; the pillars stay.
         st, front = self.st, self.front
         points, lines, _ = vertical(st)
         pattern = frontal_pattern(front, lines["cúpula"], lines["ramo lateral"], lines["ramo medial"])
@@ -856,8 +1063,6 @@ class Planner:
         travelled = np.r_[0, np.cumsum(np.linalg.norm(np.diff(model_border, axis=0), axis=1))]
         base = front.project(medial_border[travelled <= SUPEROMEDIAL_BASE])
         superomedial = hull(base, np.array(self.rim.exterior.coords)).intersection(pattern).buffer(0)
-        dome_base = front.project(np.array([points["M"], points["L"]]))
-        below_dome = pattern.intersection(box(pattern.bounds[0], front.v0, pattern.bounds[2], float(dome_base[:, 1].min())))
         lo, hi = st.b.fold_range
         lateral_side = front.hanging.difference(pattern).intersection(box(self.nipple_uv[0], front.v0, hi - FOLD_MARGIN, 200.0)).buffer(0)
         floor, thinned = self.pedicle_floor("vertical")
@@ -865,10 +1070,10 @@ class Planner:
         behind = [(superomedial, floor, front.bottom_spare)] if thinned else []
         return {
             "points": points, "lines": lines, "pattern": pattern, "footprint": superomedial, "baseOnOutline": True,
-            "pedicle": self.piece([(superomedial, front.top, floor)]), "stalk": (superomedial, [pattern, lateral_side]),
+            "pedicle": self.pedicle([(superomedial, front.top, floor)]), "stalk": (superomedial, [pattern, lateral_side]),
             "resection": self.piece([
-                (below_dome.difference(superomedial), front.top, front.bottom_spare),
-                (lateral_side, front.flap(FLAP_THICKNESS + 5.0), front.bottom_spare),  # under the lateral pillar
+                (pattern.difference(superomedial), front.top, front.bottom_spare),
+                (lateral_side, self.wedge_flap("vertical", FLAP_THICKNESS + 5.0), front.bottom_spare),  # under the lateral pillar
                 *extra,
                 *behind,
             ]),
@@ -893,10 +1098,10 @@ class Planner:
             "points": points, "lines": lines, "pattern": pattern, "footprint": superior, "baseOnOutline": True,
             # the skin of the dome is only de-epithelialised: the whole dome is the base of the pedicle
             "base": pattern.difference(below_dome).buffer(0),
-            "pedicle": self.piece([(superior, front.top, front.flap(SUPERIOR_THICKNESS))]), "stalk": (superior, [pattern]),
+            "pedicle": self.pedicle([(superior, front.top, front.flap(SUPERIOR_THICKNESS))]), "stalk": (superior, [pattern]),
             "resection": self.piece([
                 (below_dome.difference(superior), front.top, front.bottom_spare),
-                (superior.intersection(keel), front.flap(SUPERIOR_THICKNESS), front.bottom_spare),
+                (self.under_flap(superior, keel, below_dome), front.flap(SUPERIOR_THICKNESS), front.bottom_spare),
             ]),
         }
 
@@ -914,15 +1119,16 @@ class Planner:
         base = front.project(medial_border)
         superomedial = hull(base, np.array(self.rim.exterior.coords)).intersection(pattern).buffer(0)
         floor, thinned = self.pedicle_floor("orlando")
-        wedges = self.wedges(points, pattern.union(superomedial))
+        # the medial wedge does not undermine the base of the pedicle, where its vessels come in
+        wedges = self.wedges(points, pattern.union(superomedial)).difference(self.supply("orlando").difference(pattern)).buffer(-4.0).buffer(4.0)
         extra = self.thinned("orlando", pattern, superomedial, wedges)
         behind = [(superomedial, floor, front.bottom_spare)] if thinned else []
         return {
             "points": points, "lines": lines, "pattern": pattern, "footprint": superomedial, "baseOnOutline": True,
-            "pedicle": self.piece([(superomedial, front.top, floor)]), "stalk": (superomedial, [pattern, wedges]),
+            "pedicle": self.pedicle([(superomedial, front.top, floor)]), "stalk": (superomedial, [pattern, wedges]),
             "resection": self.piece([
                 (pattern.difference(superomedial), front.top, front.bottom_spare),
-                (wedges, front.flap(FLAP_THICKNESS), front.bottom_spare),
+                (wedges, self.wedge_flap("orlando"), front.bottom_spare),
                 *extra,
                 *behind,
             ]),
@@ -948,7 +1154,7 @@ class Planner:
             "points": points, "lines": lines, "pattern": region, "footprint": region, "baseOnOutline": True,
             # the dermis is cut along the lower half of the ring (the way in); above the nipple it is left whole
             "base": region.intersection(box(-1e4, nv, 1e4, 1e4)).buffer(0),
-            "pedicle": self.piece([(region.difference(wedge), front.top, front.bottom_full), (under_ring, front.top, front.flap(CENTRAL_THICKNESS))]), "stalk": (region, [wedge]),
+            "pedicle": self.pedicle([(region.difference(wedge), front.top, front.bottom_full), (under_ring, front.top, front.flap(CENTRAL_THICKNESS))]), "stalk": (region, [wedge]),
             "resection": self.piece([
                 (under_ring, front.flap(CENTRAL_THICKNESS), front.bottom_spare),
                 (below_ring, front.flap(FLAP_THICKNESS), front.bottom_spare),
@@ -971,7 +1177,7 @@ class Planner:
             "pedicle": EmptyPiece(),
             "resection": self.piece([
                 (pattern.difference(site), front.top, front.bottom_spare),
-                (wedges, front.flap(FLAP_THICKNESS), front.bottom_spare),
+                (wedges, self.wedge_flap("thorek"), front.bottom_spare),
                 *extra,
             ]),
         }
@@ -981,7 +1187,9 @@ class Planner:
         (those the technique cuts feed no pedicle); the design of the large cases does without (only the core counts)."""
         item = getattr(self, key)()
         item["nipple"], item["areolaNow"], item["a"] = self.nipple, self.areola_now, self.a_uv
+        item["wedgeFlapMm"] = self.design["wedgeFlapMm"].get(key, FLAP_THICKNESS)
         footprint, taken = item.pop("stalk", (None, []))
+        item["resection"] = self.resection(item["resection"].parts, item["pedicle"])
         if stalk and footprint is not None and ANATOMY_JSON.exists():
             if not hasattr(Planner, "_anatomy"):
                 Planner._anatomy = json.loads(ANATOMY_JSON.read_text())["geometry"]
@@ -993,7 +1201,8 @@ class Planner:
             parts = self.stalk(key, footprint, *taken, names=sources)
             if parts:
                 pedicle = item["pedicle"]
-                item["pedicle"] = self.piece(pedicle.parts, stalk=parts, anchor=None if pedicle.anchor.is_empty else pedicle.anchor)
+                item["pedicle"] = self.pedicle(pedicle.parts, stalk=parts, anchor=None if pedicle.anchor.is_empty else pedicle.anchor)
+                item["resection"] = self.resection(item["resection"].parts, item["pedicle"])
             item["stalkSources"] = sources
         return item
 
@@ -1016,10 +1225,11 @@ def bisect(f, lo: float, hi: float, target: float, rising: bool, steps: int = 9)
 
 
 def design_for(case: str, st: Standing, front: Front, inverse: Inverse, mound_ml: float) -> dict:
-    """Dimensions of the large cases: per technique, the pedicle is thinned (never below MIN_PEDICLE_DEPTH, and the
-    inferior pedicle never into the plane of the septum) until it is the share of the result it is in ptosis II; then the
-    skin flaps round the pattern are thinned until what stays is the breast aimed at, never below MIN_FLAP. Where those
-    limits stop it short, the result is larger and the plan says so."""
+    """Dimensions of the large cases: per technique, the pedicle is thinned (from behind, never below MIN_PEDICLE_DEPTH) until
+    it is the share of the result it is in ptosis II; the inferior pedicle, which needs the skin of the underside, is cut
+    in front as close to the vessels of its septum as it may be. Then the skin flaps round the pattern are thinned until
+    what stays is the breast aimed at, never below MIN_FLAP, those over the wedges last; where the wedges alone leave less
+    than that, the flaps over them are left thicker. Where those limits stop it short, the plan says so."""
     design = default_design(case)
     target = design["resultMl"]
     if target is None:
@@ -1034,6 +1244,8 @@ def design_for(case: str, st: Standing, front: Front, inverse: Inverse, mound_ml
                     design[field][key] = value
             return Planner(st, front, inverse, design).build(key, stalk=False)
 
+        if TECHNIQUES[key]["pedicle"] == "inferior":
+            design["septumMarginMm"][key] = SEPTUM_MARGIN
         if key in PEDICLE_SHARE:
             goal = PEDICLE_SHARE[key] * target
             # the share is that of the core of the pedicle (its stalk, on the wall, is the same in every design)
@@ -1044,15 +1256,22 @@ def design_for(case: str, st: Standing, front: Front, inverse: Inverse, mound_ml
                     design["pedicleDepthMm"][key] = bisect(lambda depth: build(pedicleDepthMm=depth)["pedicle"].core_volume, MIN_PEDICLE_DEPTH, 160.0, goal, rising=True)
 
         def left_ml(flap):
-            return mound_ml - build(flapMm=flap)["resection"].volume
-        if left_ml(None) <= target * (1 + VOLUME_TOLERANCE):
-            design["flapMm"].pop(key, None)
+            return mound_ml - build(flapMm=flap)["resection"].mound_volume
+        def left_under(flap):
+            return mound_ml - build(wedgeFlapMm=flap)["resection"].mound_volume
+        whole = left_ml(None)
+        if whole < target * (1 - VOLUME_TOLERANCE) and key in ("pitanguy", "orlando", "thorek", "wise"):
+            # the wedges would leave less than that: thicker flaps over them
+            design["wedgeFlapMm"][key] = THICKEST_WEDGE_FLAP if left_under(THICKEST_WEDGE_FLAP) < target else bisect(left_under, FLAP_THICKNESS, THICKEST_WEDGE_FLAP, target, rising=True)
+        elif whole <= target * (1 + VOLUME_TOLERANCE):
+            pass
         elif left_ml(MIN_FLAP) > target:
             design["flapMm"][key] = MIN_FLAP
+            design["wedgeFlapMm"][key] = MIN_FLAP if left_under(MIN_FLAP) > target else bisect(left_under, MIN_FLAP, FLAP_THICKNESS, target, rising=True)
         else:
             design["flapMm"][key] = bisect(left_ml, MIN_FLAP, 120.0, target, rising=True)
         left = left_ml(design["flapMm"].get(key))
-        report[key] = f"pedículo {design['pedicleDepthMm'].get(key, 'espessura total')} mm · retalhos {design['flapMm'].get(key, '—')} mm · fica {left:.0f} mL"
+        report[key] = f"pedículo {design['pedicleDepthMm'].get(key, 'espessura total')} mm · retalhos {design['flapMm'].get(key, '—')} mm · sobre as cunhas {design['wedgeFlapMm'].get(key, FLAP_THICKNESS)} mm · fica {left:.0f} mL"
     print(f"[{case}] desenho para {target:.0f} mL: " + "; ".join(f"{k}: {v}" for k, v in report.items()))
     return design
 
@@ -1102,8 +1321,7 @@ def course_cut(standing: np.ndarray, item: dict, front: Front) -> tuple[float, i
             else:
                 hi = half
         cross = standing[i] + (lo + hi) / 2 * (standing[i + 1] - standing[i])
-        skin = front.top(cross[None, :2])[0]
-        superficial = skin - FLAP_THICKNESS <= cross[2] <= skin + 1.0
+        superficial = front.below(cross[None, :2], FLAP_THICKNESS)[0] <= cross[2] <= front.top(cross[None, :2])[0] + 1.0
         at_base = item["baseOnOutline"] and base.contains(Point(cross[:2]))
         crossings += int(superficial and not at_base)
     return inside_mm, crossings
@@ -1165,7 +1383,7 @@ def design_path(case: str) -> Path:
 
 def load_design(case: str) -> dict:
     """The design written by this script for a case (build_mammaplasty_steps.py builds the same pieces)."""
-    return json.loads(design_path(case).read_text())["design"]
+    return {**default_design(case), **json.loads(design_path(case).read_text())["design"]}
 
 
 def main() -> None:
@@ -1272,16 +1490,21 @@ def write_case(case: str) -> None:
             "linesMm": {name: round(length(xs), 0) for name, xs in item["lines"].items()},
             "pedicleMl": round(pedicle.volume), "pedicleG": round(pedicle.volume * DENSITY), "pedicleStalkMl": round(pedicle.volume - pedicle.core_volume),
             "resectionMl": round(resection.volume), "resectionG": round(resection.volume * DENSITY),
-            "resectionPct": round(resection.volume / mound_ml * 100),
-            "leftMl": round(mound_ml - resection.volume),
+            # (of the mound: what lies behind the surface the chest would have without the breast is in neither volume)
+            "resectionPct": round(resection.mound_volume / mound_ml * 100),
+            "leftMl": round(mound_ml - resection.mound_volume),
             "berrocal": bb.berrocal(resection.volume * DENSITY),
             "cut": sorted(name for name, value in cut.items() if value[technique]["insideMm"] >= 4.0 or value[technique]["incisions"] > 0),
             "kept": sorted(name for name, value in cut.items() if not (value[technique]["insideMm"] >= 4.0 or value[technique]["incisions"] > 0)),
         }
         if technique in design["pedicleDepthMm"]:
             m["pedicleDepthMm"] = design["pedicleDepthMm"][technique]
+        if technique in design["septumMarginMm"]:
+            m["septumMarginMm"] = design["septumMarginMm"][technique]
         if technique in design["flapMm"]:
             m["flapMm"] = design["flapMm"][technique]
+        if technique in design["wedgeFlapMm"]:
+            m["wedgeFlapMm"] = design["wedgeFlapMm"][technique]
         if "B" in pts:
             m["limbEndsApartMm"] = round(float(np.linalg.norm(model_of(pts["B"])[0] - model_of(pts["C"])[0])), 0)
             m["horizontalMinusFoldMm"] = round(m["linesMm"]["horizontal medial"] + m["linesMm"]["horizontal lateral"] - m["linesMm"]["sulco"], 0)

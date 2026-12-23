@@ -4,6 +4,7 @@
   * on the skin: at rest and in the five states of the breast, on both sides, the border of the nipple lies just under the
     skin (no gap, no step), the plate of the areola lies wholly under it, and the nipple is as tall as its scale says: the
     skin stretches, the nipple does not;
+  * ducts: in every state they go into the nipple through its neck and stay under the plate of the areola round it;
   * sizes: the areola at rest against the published mean, and in every surgical case the painted areola is the one the plan
     of the operation measures;
   * operations: in every key frame of every mammaplasty the nipple stands on the disc of the new areola and keeps its shape.
@@ -28,6 +29,8 @@ from surface import Surface  # noqa: E402
 LIMITS = {
     "borderMm": (0.4, 1.9),  # the border of the nipple under the skin, as deep as the plate or deeper
     "plateMm": 0.3,  # the plate under the skin, at least
+    "ductsMm": 1.2,  # the ducts under the skin past the neck of the nipple, at least
+    "ductsDeepMm": 45.0,  # as far behind the areola as they are looked at (further back the skin round the nipple is not the nearest)
     "heightPct": 6.0,  # the height of the nipple against that at rest times its scale
     "areolaCm": (3.0, 5.0),  # at rest: the mean of 600 breasts is 4.0 cm (Sanuki, Fukuma and Uchida 2009)
     "nippleWidthCm": (0.9, 1.7),  # mean 1.3 cm
@@ -53,6 +56,10 @@ def on_skin(side: str) -> tuple[list[str], list[str]]:
     skin, faces = na.patch(*bb.mesh(bb.SKIN), np.array(na.NIPPLE_TIP[side]))
     places = [skin] + [breast.ch.to_model(q) for q in bb.deform(breast, breast.ch.to_chart(skin))]
     nipple, plate = (bb.mesh(bb.NAC_MESHES[side][part])[0] for part in ("nipple", "areola"))
+    # (the app reads which meshes go with the nipple, and within which reach, from breastModel.json)
+    ducts = np.vstack([bb.mesh(name)[0] for name in model["sides"][side]["nac"]["ducts"]])
+    if tuple(model["sides"][side]["nac"]["gathered"]) != na.GATHERED:
+        failed.append(f"{side}: breastModel.json junta os ductos em {model['sides'][side]['nac']['gathered']} mm, o desenho em {na.GATHERED}")
     # the decoded mesh keeps the vertices, not their order: the border is the ring furthest from the axis
     at_rest = depth_under(places[0], faces, complex_.frames[0], nipple)
     out = np.hypot(*complex_.frames[0].local(nipple)[:, :2].T)
@@ -67,6 +74,14 @@ def on_skin(side: str) -> tuple[list[str], list[str]]:
             failed.append(f"{side} {name}: borda do mamilo de {low:.2f} a {high:.2f} mm sob a pele")
         if plate_under.min() < LIMITS["plateMm"]:
             failed.append(f"{side} {name}: placa da aréola a {plate_under.min():.2f} mm da pele")
+        through = ducts if k == 0 else bb.ducts_in(breast, complex_, ducts, k)
+        local = frame.local(through)
+        beside = np.hypot(local[:, 0], local[:, 1])
+        round_it = (beside > na.DUCT_NECK[1] * frame.scale) & (beside < 1.3 * frame.radius) & (local[:, 2] > -LIMITS["ductsDeepMm"])
+        covered = float(depth_under(place, faces, frame, through[round_it]).min())
+        lines[-1] += f"; ductos {covered:.1f} mm ou mais"
+        if covered < LIMITS["ductsMm"]:
+            failed.append(f"{side} {name}: ducto a {covered:.1f} mm da pele ao lado do mamilo")
         wanted = tall * frame.scale / complex_.frames[0].scale
         if abs(height / wanted - 1) * 100 > LIMITS["heightPct"]:
             failed.append(f"{side} {name}: mamilo de {height:.1f} mm, esperado {wanted:.1f}")

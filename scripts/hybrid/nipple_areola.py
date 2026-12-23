@@ -10,7 +10,9 @@ also the origin of the breast charts. The rest is laid on the skin of the breast
     point of it is then as far from the nipple along the skin);
   * the nipple is a mesh of its own, as tall and as wide in every state but for NIPPLE_SCALE, rising from the skin
     without a step: it stands on the skin, it is not stretched with it;
-  * under the areola lies its plate, dermis and smooth muscle: what is seen of the areola when the skin is hidden or cut.
+  * under the areola lies its plate, dermis and smooth muscle: what is seen of the areola when the skin is hidden or cut;
+  * the ducts end in the nipple: near it they go with it, not with the map (`Complex.gather`), and round it they pass under
+    the plate (`under_plate`).
 
 `Complex` holds the frame of every state (centre on the skin, lateral, up and outward axes), the radius of the areola, the
 scale of the nipple and the height of the skin over the plane of the frame, on a polar grid. Rays are straight distances
@@ -58,6 +60,10 @@ FOOT_R, STANDS_MM = 6.9, 1.6  # where the nipple rises from its skirt, and the h
 PLATE_UNDER, PLATE_DIP, PLATE_MM, PLATE_EDGE_MM = 0.6, 0.4, 2.4, 0.8
 PLATE_RINGS, PLATE_SECTORS = 11, 48
 NORMAL_STEP = 0.5  # mm: the normal of the skin is taken from points this far away
+# Ducts: those within the first distance of the centre of the areola go with the nipple, from the second on with the breast
+GATHERED = (8.0, 32.0)  # mm, at rest
+DUCT_NECK = (4.6, 6.8)  # mm from the axis of the nipple: inside the first they may rise into it, past the second not
+DUCT_UNDER, DUCT_ROOM = 3.4, 14.0  # mm under the skin: the least past the neck, and the depth that it leaves as it is
 PLATE_ROUNDS = 8
 
 
@@ -141,6 +147,36 @@ class Complex:
         rest, state = self.frames[0], self.frames[k]
         carry = nipple_carry if part == "nipple" else plate_carry
         return state.model(carry(rest.local(points), rest, state))
+
+    def gather(self, points: np.ndarray, moved: np.ndarray, k: int) -> np.ndarray:
+        """Points of the ducts (mm, at rest) in state k, given where the map of the breast takes them: those near the nipple
+        go with it."""
+        with_it = 1 - smooth01((np.linalg.norm(self.frames[0].local(points), axis=1) - GATHERED[0]) / (GATHERED[1] - GATHERED[0]))
+        near = with_it > 0
+        out = np.array(moved, float)
+        out[near] += with_it[near, None] * (self.carry(points[near], "nipple", k) - out[near])
+        return out
+
+
+def smooth01(x: np.ndarray) -> np.ndarray:
+    x = np.clip(x, 0.0, 1.0)
+    return x * x * (3 - 2 * x)
+
+
+def under_plate(points: np.ndarray, frame: Frame) -> np.ndarray:
+    """Points of the ducts (mm, at rest): past the neck of the nipple they stay under the plate of the areola, those less than
+    DUCT_ROOM deep moving closer together (the tubes stay round, a little flatter)."""
+    local = frame.local(points)
+    flat, theta = np.hypot(local[:, 0], local[:, 1]), np.arctan2(local[:, 1], local[:, 0])
+    rho = flat
+    for _ in range(4):
+        rho = np.sqrt(flat**2 + frame.height(np.minimum(rho, REACH * frame.radius), theta) ** 2)
+    under = frame.height(np.minimum(rho, REACH * frame.radius), theta) - local[:, 2]
+    share = smooth01((flat - DUCT_NECK[0]) / (DUCT_NECK[1] - DUCT_NECK[0])) * (1 - smooth01((flat - frame.radius) / (0.4 * frame.radius)))
+    # what would lie at the skin goes DUCT_UNDER under it, what lies DUCT_ROOM deep stays
+    down = np.where(under < DUCT_ROOM, DUCT_UNDER * (DUCT_ROOM - np.maximum(under, 0.0)) / DUCT_ROOM + np.maximum(-under, 0.0), 0.0)
+    local[:, 2] -= share * down
+    return frame.model(local)
 
 
 def nipple_carry(local: np.ndarray, rest: Frame, state: Frame) -> np.ndarray:
@@ -307,7 +343,11 @@ def on_disc(disc: list[np.ndarray], sectors: int, scale: float) -> tuple[list[np
         stands = stands * stands * (3 - 2 * stands)
         polar[:, 2] += stands * (foot_level - frame.height(polar[:, 0], polar[:, 1]))
         placed, faces = laid(frame, polar, faces)
-        out.append(placed)
+        # (on a curved disc the skirt comes a little closer to the axis; what stands over it keeps its width)
+        local = frame.local(placed)
+        across = np.maximum(np.hypot(local[:, 0], local[:, 1]), 1e-9)
+        local[:, :2] *= (1 + stands * (polar[:, 0] / across - 1))[:, None]
+        out.append(frame.model(local))
     return out, faces
 
 
@@ -365,9 +405,8 @@ def complex_on(v: np.ndarray, f: np.ndarray, side: str, axis: tuple[float, float
     return Complex(frames)
 
 
-def rest_meshes(v: np.ndarray, f: np.ndarray, side: str) -> dict[str, tuple[np.ndarray, np.ndarray]]:
-    """The nipple and the plate of a side, at rest on the skin (v, f: mm, viewer frame)."""
-    frame = complex_on(v, f, side).frames[0]
+def rest_meshes(frame: Frame) -> dict[str, tuple[np.ndarray, np.ndarray]]:
+    """The nipple and the plate of a side at rest, on the skin of its frame."""
     return {"nipple": laid(frame, *nipple_local()), "areola": laid(frame, *plate_local(frame.radius), upright=False)}
 
 
