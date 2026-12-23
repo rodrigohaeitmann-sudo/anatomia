@@ -40,7 +40,7 @@ export function useLayerBuffers(enabled: boolean) {
   return buffers;
 }
 
-function Tag({ position, children, tone = "slate" }: { position: THREE.Vector3Tuple; children: React.ReactNode; tone?: "slate" | "amber" | "sky" }) {
+export function Tag({ position, children, tone = "slate" }: { position: THREE.Vector3Tuple; children: React.ReactNode; tone?: "slate" | "amber" | "sky" }) {
   const border = tone === "amber" ? "border-[#9C6E2E]/50" : tone === "sky" ? "border-[#221C20]/40" : "border-[#E3D8CB]";
   return (
     <Html position={position} className="pointer-events-none" zIndexRange={[25, 0]}>
