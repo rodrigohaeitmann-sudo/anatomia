@@ -329,7 +329,7 @@ def computed_landmarks() -> list[dict]:
     xiphoid = app_mesh("Xiphoid process").vertices
     tip = xiphoid[np.argmin(xiphoid[:, 1])]
     p, _, n = snap("Xiphoid process", tip[None])
-    out.append(landmark("esterno.xifoide", "Ápice do processo xifoide", "Xiphoid process", p[0], n[0], "calculado", "Limite inferior do esterno; nível aproximado de T9–T10.", True))
+    out.append(landmark("esterno.xifoide", "Ápice do processo xifoide", "Xiphoid_process", p[0], n[0], "calculado", "Limite inferior do esterno; nível aproximado de T9–T10.", True))
     for level in (1, 3, 7, 12):
         name = {1: "First", 3: "Third", 7: "Seventh", 12: "Twelfth"}[level]
         verts = app_mesh(f"{name} thoracic vertebra").vertices

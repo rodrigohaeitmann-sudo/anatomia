@@ -118,6 +118,12 @@ const paths = {
       <circle cx="18" cy="12" r="1.6" />
     </g>
   ),
+  touch: (
+    <g strokeLinecap="round" strokeLinejoin="round">
+      <path d="M9.2 13.6V7.4a1.6 1.6 0 013.2 0v4.4l4.3 1a2.4 2.4 0 011.8 2.8l-.5 2.6A3.5 3.5 0 0114.5 21h-1.8a3.6 3.6 0 01-2.8-1.3l-3.7-4.5a1.5 1.5 0 012.2-2z" />
+      <path d="M6 8.6a4.9 4.9 0 119.6 0" />
+    </g>
+  ),
   target: (
     <g>
       <circle cx="12" cy="12" r="8" />

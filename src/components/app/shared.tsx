@@ -148,12 +148,14 @@ export function ViewDetails({ ctl, showText = true }: { ctl: ViewerController; s
   );
 }
 
-type MoreItem = { id: string; icon: IconName; label: string; sub: string; tool?: ToolId; on?: boolean; toggle?: () => void };
+/** `closes`: what it turns on is done on the model, not in the menu */
+type MoreItem = { id: string; icon: IconName; label: string; sub: string; tool?: ToolId; on?: boolean; toggle?: () => void; closes?: boolean };
 
-/** Panels and switches that do not fit the five tools: study layers, dissection, single structures, skin, vessels. */
+/** Panels and switches that do not fit the five tools: palpation, study layers, dissection, single structures, skin, vessels. */
 export function moreItems(ctl: ViewerController): MoreItem[] {
   return [
-    { id: "study", icon: "study", label: "Estudo", sub: "Marcos ósseos, fibras, zonas de perfurantes, régua e autoavaliação", tool: "study" },
+    { id: "palpate", icon: "touch", label: "Palpar", sub: "Toque a pele: osso, marco mais próximo, altura e camadas sob o dedo", on: ctl.study.palpate, toggle: () => ctl.chooseStudy({ ...ctl.study, palpate: !ctl.study.palpate }), closes: true },
+    { id: "study", icon: "study", label: "Estudo", sub: "Régua, autoavaliação, marcos ósseos, fibras e zonas de perfurantes", tool: "study" },
     { id: "dissection", icon: "scalpel", label: "Dissecção", sub: "Profundidade, janelas de pele, rebater estruturas e espaços cirúrgicos", tool: "dissection" },
     { id: "structures", icon: "layers", label: "Estruturas", sub: "Ligar e desligar cada estrutura do modelo", tool: "structures" },
     { id: "skin", icon: "skin", label: "Pele", sub: "Mostrar a pele (nas vistas de lado, sem os braços)", on: Boolean(ctl.visibility.skin), toggle: () => ctl.toggleStructure("skin") },
@@ -162,7 +164,7 @@ export function moreItems(ctl: ViewerController): MoreItem[] {
   ];
 }
 
-export function MoreList({ ctl, onTool }: { ctl: ViewerController; onTool: (tool: ToolId) => void }) {
+export function MoreList({ ctl, onTool, onClose }: { ctl: ViewerController; onTool: (tool: ToolId) => void; onClose: () => void }) {
   return (
     <div className="flex flex-col">
       {moreItems(ctl).map((item, index) => (
@@ -176,7 +178,14 @@ export function MoreList({ ctl, onTool }: { ctl: ViewerController; onTool: (tool
                 <div className="text-[15.5px] font-semibold">{item.label}</div>
                 <div className="text-[13px] leading-snug text-muted">{item.sub}</div>
               </div>
-              <Switch on={Boolean(item.on)} onChange={() => item.toggle!()} label={item.label} />
+              <Switch
+                on={Boolean(item.on)}
+                onChange={() => {
+                  item.toggle!();
+                  if (item.closes) onClose();
+                }}
+                label={item.label}
+              />
             </>
           ) : (
             <button type="button" onClick={() => onTool(item.tool!)} className="flex min-w-0 flex-1 items-center gap-3 text-left">

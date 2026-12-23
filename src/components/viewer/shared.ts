@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { planPoints } from "@/data/mammaplasty";
 import { stepPoints } from "@/lib/mammaplastySteps";
-import { modelLandmarks as L, modelMeshes, modelStructures, type Landmark, type ModelLandmarks } from "@/lib/modelConfig";
+import { modelLandmarks as L, modelMeshes, modelStructures, type Landmark, type ModelLandmarks, type ModelMeshRecord } from "@/lib/modelConfig";
 import { skinPartOf } from "@/lib/skinParts";
 
 export const meshRecordByName = new Map(modelMeshes.map((mesh) => [mesh.name, mesh]));
@@ -23,6 +23,16 @@ export function namedNode(object: THREE.Object3D): THREE.Object3D | undefined {
 export function recordFor(object: THREE.Object3D) {
   const node = namedNode(object);
   return node ? meshRecordByName.get(node.name) : undefined;
+}
+
+/**
+ * What a mesh is, by the names of the operated side: the other side is kept in a few groups of mirrored meshes ("Músculos
+ * superficiais contralaterais"), and a finger on it wants to hear of the trapezius.
+ */
+export function structureNamed(record: ModelMeshRecord) {
+  const twin = record.name.startsWith("mirror_") ? meshRecordByName.get(record.name.slice("mirror_".length)) : undefined;
+  const id = twin?.structure ?? (record.structure === "contralateral-pectoral" ? (/minor/i.test(record.sourceName) ? "pectoralis-minor" : "pectoralis-major") : record.structure);
+  return { id, label: structureById.get(id)?.label ?? record.sourceName };
 }
 
 /**

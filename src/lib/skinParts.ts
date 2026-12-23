@@ -3,11 +3,20 @@
  * the two faces of the axilla, which lie against each other while the arm hangs and part when it is raised. Where the
  * scanned body ends (neck, thighs) and where an arm is not shown, a flat face closes the skin, as in a mannequin.
  */
+import type { PackView, ViewOrientation } from "@/data/packs";
 import type { ModelMeshRecord } from "@/lib/modelConfig";
 
 export const TRUNK_SKIN = "skin";
 export const ARM_SKIN = "arm-skin";
 export const SKIN_CLOSURES = "skin-closures";
+
+/**
+ * The skin of the arms goes with that of the trunk where it is seen from the front or from behind, and in the arm
+ * positions; from the side the hanging arm would cover the breast, the axilla and the back that are being studied, and
+ * the trunk is drawn closed at the shoulder instead.
+ */
+const armsFrom = new Set<ViewOrientation>(["anterior", "frontal", "inferior", "posterior"]);
+export const showsArms = (view: PackView, pose: string | null) => Boolean(pose) || armsFrom.has(view.orientation);
 
 export type SkinPart = "trunk" | "arm" | "axilla-chest" | "axilla-arm" | "end" | "armhole";
 

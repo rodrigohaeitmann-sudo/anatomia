@@ -20,7 +20,7 @@ import { fileURLToPath } from "node:url";
 register("./ts-hook.mjs", import.meta.url);
 const { SurfaceMesh } = await import("@/lib/surfaceMesh");
 const { joinSkin } = await import("@/lib/skinSurface");
-const { levelAt, palpate, sternalLineMm } = await import("@/lib/palpation");
+const { feltCategories, levelAt, palpate, sternalLineMm } = await import("@/lib/palpation");
 const { boneName } = await import("@/data/boneNames");
 const { layerLandmarks } = await import("@/lib/anatomyLayers");
 const { landmarkMeasure } = await import("@/lib/landmarkCards");
@@ -190,14 +190,15 @@ const { surface } = skin;
       const solid = { structure: mesh.structure, label: labels.get(mesh.structure)?.label ?? mesh.sourceName, tissue: mesh.tissue, bone, positions, index };
       return { lo, hi, bone: Boolean(bone), get: () => solid };
     });
-  const landmarks = layerLandmarks.filter((item) => item.category !== "hilo").map((item) => ({ id: item.id, name: item.name, palpable: item.palpable, point: item.point.map((x) => x / MM) }));
+  const inMm = (item) => ({ id: item.id, name: item.name, palpable: item.palpable, point: item.point.map((x) => x / MM) });
+  const landmarks = layerLandmarks.filter((item) => feltCategories.has(item.category)).map(inMm);
   const touch = (at, way) => {
     const spot = way ? surface.raycast(at, way) : surface.closest(at);
     const out = surface.normal(spot, 14);
     return palpate({ at: spot.point, way: out.map((x) => -x), solids, landmarks });
   };
   const started = performance.now();
-  const palpable = landmarks.filter((item) => item.palpable);
+  const palpable = layerLandmarks.filter((item) => item.palpable).map(inMm);
   const wrong = [];
   const depths = [];
   for (const item of palpable) {
@@ -206,17 +207,31 @@ const { surface } = skin;
     depths.push(Math.abs((found.under?.depthMm ?? 99) - card.depthMm));
     // its bone: the landmark lies on the bone the finger meets
     const apartMm = found.under ? apart(found.under.point, item.point) : 99;
-    if (found.landmark?.id !== item.id && !(found.landmark && found.landmark.offMm < 10)) wrong.push(`${item.id}: o mais próximo seria ${found.landmark?.id ?? "nenhum"}`);
     const number = item.id.match(/^costela\.(\d+)$/)?.[1];
+    // (a rib is named by itself, not as a landmark)
+    if (!number && found.landmark?.id !== item.id && !(found.landmark && found.landmark.offMm < 10)) wrong.push(`${item.id}: o mais próximo seria ${found.landmark?.id ?? "nenhum"}`);
     if (apartMm > 14 && !(number && found.under?.label.startsWith(`${number}ª`))) wrong.push(`${item.id}: osso sob o dedo a ${apartMm.toFixed(0)} mm do marco (${found.under?.label})`);
     const total = found.layers.reduce((sum, layer) => sum + layer.to - layer.from, 0);
-    if (total > (found.under?.depthMm ?? 0) + 12) wrong.push(`${item.id}: camadas somam ${total.toFixed(0)} mm até um osso a ${found.under?.depthMm.toFixed(0)} mm: ${found.layers.map((layer) => `${layer.label} ${layer.from.toFixed(0)}–${layer.to.toFixed(0)}`).join(", ")}`);
+    if (total > (found.under?.depthMm ?? 0) + 1) wrong.push(`${item.id}: camadas somam ${total.toFixed(0)} mm até um osso a ${found.under?.depthMm.toFixed(0)} mm: ${found.layers.map((layer) => `${layer.label} ${layer.from.toFixed(0)}–${layer.to.toFixed(0)}`).join(", ")}`);
     if (levelAt(item.point[1]) !== card.level) wrong.push(`${item.id}: nível ${levelAt(item.point[1])}, na ficha ${card.level}`);
   }
   rows.push(...wrong.map((text) => `       ${text}`));
   row(`Dedo sobre os ${palpable.length} marcos palpáveis: achados errados`, wrong.length, 0, 0, "", 0);
   row("Profundidade sob o dedo contra a da ficha: mediana", quantile(depths, 0.5), 0, 2.5);
   rows.push(`       ${((performance.now() - started) / palpable.length).toFixed(0)} ms por toque`);
+  // all over the trunk, front and back: the layers never add up to more than the depth of the bone
+  let over = 0;
+  let touched = 0;
+  for (let y = 140; y > -200; y -= 34)
+    for (let x = -110; x < 200; x += 38)
+      for (const side of [1, -1]) {
+        if (!surface.raycast([x, y, 400 * side], [0, 0, -side])) continue;
+        const found = touch([x, y, 400 * side], [0, 0, -side]);
+        if (!found.under) continue;
+        touched++;
+        over = Math.max(over, found.layers.reduce((sum, layer) => sum + layer.to - layer.from, 0) - found.under.depthMm);
+      }
+  row(`Camadas além da profundidade do osso, em ${touched} toques no tronco: a maior`, over, -200, 1);
   // down the chest wall, 6 cm off the midline: every rib and space from the 2nd rib on, in their order
   const seen = [];
   for (let y = 120; y > -40; y -= 3) {

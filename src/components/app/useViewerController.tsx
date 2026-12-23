@@ -1,10 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AnatomyViewer, type FocusRequest, type NotePin, type SectionReport, type SkinMode } from "@/components/AnatomyViewer";
-import type { QuizState } from "@/components/tools/StudyPanel";
+import { AnatomyViewer, type FocusRequest, type NotePin, type QuizTarget, type SectionReport, type SkinMode } from "@/components/AnatomyViewer";
+import type { WayOnSkin } from "@/components/viewer/bodyNow";
 import { mm, resolvePoint } from "@/components/viewer/shared";
-import { allPacks, type PackView, type ViewOrientation } from "@/data/packs";
+import { allPacks, type PackView } from "@/data/packs";
 import { surgicalSpaces } from "@/data/surgicalSpaces";
 import { seenFrom } from "@/lib/landmarkCards";
 import { attachmentsFor, landmarkById, layerLandmarks, loadLayerBuffers, partByMesh, regionByStructure, regionLookup, type LayerAttachment } from "@/lib/anatomyLayers";
@@ -13,30 +13,37 @@ import { planCaseOf } from "@/lib/breastAnatomy";
 import { breastStateById } from "@/lib/breastStates";
 import { isReconstruction, stepCaseOf, stepSkinIdsOf, stepStructuresOf, stepVesselIdsOf } from "@/lib/mammaplastySteps";
 import { hybridTorsoModel, modelStructures, structureGroups, type Landmark } from "@/lib/modelConfig";
+import type { Palpation } from "@/lib/palpation";
+import { FOUND_MM, landmarksOn, nextQuestion, palpableLandmarks, type QuizKind, type QuizResult } from "@/lib/quiz";
 import { useReview } from "@/lib/review";
 import { axisComponent } from "@/lib/sectioning";
-import { addNote, FREE_PACK, FREE_VIEW, recordState, recordVisit, updateNote, useNotes, useSettings, type Note } from "@/lib/store";
-import { ARM_SKIN, TRUNK_SKIN } from "@/lib/skinParts";
+import { addNote, FREE_PACK, FREE_VIEW, readQuiz, recordAnswer, recordState, recordVisit, updateNote, useNotes, useSettings, type Note } from "@/lib/store";
+import { ARM_SKIN, showsArms, TRUNK_SKIN } from "@/lib/skinParts";
 import { listedInSteps } from "@/lib/surgeryVisibility";
 import { useLowPower } from "@/lib/useLowPower";
-import { defaultCut, defaultDissection, defaultStudy, hiddenByLayer, type CutState, type DissectionState, type PickInfo, type StructureVisibility, type StudyState, type ViewMode } from "@/lib/viewerTypes";
+import { defaultCut, defaultDissection, defaultStudy, hiddenByLayer, skeleton, type CutState, type DissectionState, type PickInfo, type RulerEnd, type SkinAnchor, type StructureVisibility, type StudyState, type ViewMode } from "@/lib/viewerTypes";
 
 export type StudyMode = "guided" | "free";
 /** tools of the dock / toolbar, plus the panels reached from the "more" menu */
 export type ToolId = "layers" | "cut" | "shape" | "arm" | "note" | "study" | "dissection" | "structures";
 
 const neuroGroups = new Set(["Vasos", "Nervos"]);
-const skeleton = ["axilla", "forearm-bones", "chest-wall", "costal-cartilages", "iliac-crest"];
-const QUIZ_KEY = "anatomia.quiz.v1";
-type QuizHistory = Record<string, { n: number; lastMm: number }>;
+const skeletonOnly = (): StructureVisibility => Object.fromEntries(modelStructures.map((item) => [item.id, skeleton.includes(item.id)]));
+const skeletonLandmarks = landmarksOn((id) => skeleton.includes(id));
 
-function readQuizHistory(): QuizHistory {
-  try {
-    return JSON.parse(window.localStorage.getItem(QUIZ_KEY) ?? "{}") as QuizHistory;
-  } catch {
-    return {};
-  }
-}
+/** A question of the self-assessment on the screen, and the answers since it was started. */
+export type QuizState = {
+  kind: QuizKind;
+  /** what is asked: a landmark */
+  id: string | null;
+  /** where the bone was touched, or the skin */
+  guess: Landmark | null;
+  finger: SkinAnchor | null;
+  result: QuizResult | null;
+  session: QuizResult[];
+};
+/** the whole trunk in sight, from the front or from behind: where the finger is asked to find a landmark */
+const WHOLE_TRUNK = { point: [resolvePoint("jugularNotch")?.[0] ?? 0, -40 * mm, 0] as Landmark, distance: 1.9 };
 
 /** Structures of the whole model opened in the free mode: the anatomy of both sides without skin, fasciae, schematic layer or plans. */
 const freeStructures = modelStructures.filter((item) => item.listed && !item.plan && !item.schematic && item.group !== "Superfície" && item.group !== "Fáscias").map((item) => item.id);
@@ -66,14 +73,6 @@ const presetGroups: Record<LayerPreset, string[]> = {
   breast: ["Mama", "Esqueleto"],
   neuro: ["Vasos", "Nervos", "Linfáticos", "Esqueleto"],
 };
-
-/**
- * The skin of the arms goes with that of the trunk where it is seen from the front or from behind, and in the arm
- * positions; from the side the hanging arm would cover the breast, the axilla and the back that are being studied, and
- * the trunk is drawn closed at the shoulder instead (src/lib/skinParts.ts).
- */
-const armsFrom = new Set<ViewOrientation>(["anterior", "frontal", "inferior", "posterior"]);
-const showsArms = (view: PackView, pose: string | null) => Boolean(pose) || armsFrom.has(view.orientation);
 
 function visibilityFor(view: PackView): StructureVisibility {
   const shown = new Set(view.structures);
@@ -125,14 +124,16 @@ export function useViewerController({ compact, active }: { compact: boolean; act
   const [selectedPart, setSelectedPart] = useState<string | null>(null);
   const [selectedLandmark, setSelectedLandmark] = useState<string | null>(null);
   const [attachmentFocus, setAttachmentFocus] = useState<string | null>(null);
-  const [rulerPoints, setRulerPoints] = useState<[number, number, number][]>([]);
+  const [finger, setFinger] = useState<SkinAnchor | null>(null);
+  const [palpation, setPalpation] = useState<Palpation | null>(null);
+  const [rulerEnds, setRulerEnds] = useState<RulerEnd[]>([]);
+  const [rulerWay, setRulerWay] = useState<WayOnSkin | null>(null);
   const [quiz, setQuiz] = useState<QuizState | null>(null);
   const [adjusting, setAdjusting] = useState<string | null>(null);
   const [tool, setTool] = useState<ToolId | null>(null);
   const [userTranslucent, setUserTranslucent] = useState<string[]>([]);
   const [lastPick, setLastPick] = useState<Landmark | null>(null);
   const [draft, setDraft] = useState<NoteDraft | null>(null);
-  const quizHistory = useRef<QuizHistory>({});
   const restore = useRef<Restore | null>(null);
   const pendingSelect = useRef<string | null>(null);
   const pendingPin = useRef<string | null>(null);
@@ -209,7 +210,8 @@ export function useViewerController({ compact, active }: { compact: boolean; act
     setNeuro(false);
     setUserTranslucent([]);
     setStudy((current) => ({ ...current, proximity: null }));
-    setRulerPoints([]);
+    setFinger(null);
+    setRulerEnds([]);
     setDraft(null);
     const pending = restore.current?.key === viewKey ? restore.current : null;
     restore.current = null;
@@ -271,55 +273,117 @@ export function useViewerController({ compact, active }: { compact: boolean; act
   const nextView = () => setViewIndex(viewIndex + 1);
   const prevView = () => setViewIndex(viewIndex - 1);
 
-  // ---- quiz -----------------------------------------------------------------------------------------
-  const hidden = useMemo(() => hiddenByLayer(dissection.layer), [dissection.layer]);
-  const quizPool = useMemo(() => layerLandmarks.filter((item) => item.category !== "costela" && visibility[item.structure] && !hidden.has(item.structure)), [visibility, hidden]);
-  const nextQuizTarget = useCallback(() => {
-    if (!quizPool.length) return null;
-    const history = quizHistory.current;
-    const fresh = quizPool.filter((item) => !history[item.id]);
-    if (fresh.length) return fresh[Math.floor(Math.random() * fresh.length)].id;
-    return [...quizPool].sort((a, b) => (history[b.id]?.lastMm ?? 0) - (history[a.id]?.lastMm ?? 0))[Math.floor(Math.random() * Math.min(3, quizPool.length))].id;
-  }, [quizPool]);
-  const startQuiz = () => {
-    quizHistory.current = readQuizHistory();
-    setQuiz({ targetId: nextQuizTarget(), guess: null, errorMm: null, session: [] });
-    setStudy((current) => ({ ...current, ruler: false }));
-    setSelected(null);
-    setSelectedLandmark(null);
-    if (compact) setTool(null);
+  // ---- tools that take the taps on the model: only one at a time ----------------------------------------
+  /** closes the panel that lies over the body to be touched (in the free mode of the desktop it has its own column) */
+  const uncover = () => {
+    if (compact || !free) setTool(null);
   };
-  const nextQuiz = () => setQuiz((current) => (current ? { ...current, targetId: nextQuizTarget(), guess: null, errorMm: null } : current));
-  const stopQuiz = () => setQuiz(null);
-  const answerQuiz = (point: [number, number, number]) => {
-    setQuiz((current) => {
-      if (!current?.targetId || current.guess) return current;
-      const target = landmarkById.get(current.targetId);
-      if (!target) return current;
-      const errorMm = Math.hypot(point[0] - target.point[0], point[1] - target.point[1], point[2] - target.point[2]) / mm;
-      const history = { ...quizHistory.current, [target.id]: { n: (quizHistory.current[target.id]?.n ?? 0) + 1, lastMm: errorMm } };
-      quizHistory.current = history;
-      try {
-        window.localStorage.setItem(QUIZ_KEY, JSON.stringify(history));
-      } catch {
-        // storage unavailable: the order simply restarts next time
-      }
-      return { ...current, guess: point, errorMm, session: [...current.session, errorMm] };
-    });
+  const chooseStudy = (next: StudyState) => {
+    const started = next.palpate && !study.palpate ? "palpate" : next.ruler && !study.ruler ? "ruler" : null;
+    setStudy(started ? { ...next, palpate: started === "palpate", ruler: started === "ruler" } : next);
+    if (started || !next.palpate) setFinger(null);
+    if (started || !next.ruler) setRulerEnds([]);
+    if (!started) return;
+    setQuiz(null);
+    setAdjusting(null);
+    setDraft(null);
+    deselect();
+    uncover();
+  };
+  /** leaves the tool or the exercise that is waiting for taps; false when there is none */
+  const leaveTools = () => {
+    if (!quiz && !study.palpate && !study.ruler) return false;
+    stopQuiz();
+    setStudy((current) => ({ ...current, palpate: false, ruler: false }));
+    setFinger(null);
+    setRulerEnds([]);
+    return true;
   };
 
+  // ---- quiz -----------------------------------------------------------------------------------------
+  const hidden = useMemo(() => hiddenByLayer(dissection.layer), [dissection.layer]);
+  /** landmarks of the bones on the screen; with none there, the exercise brings the skeleton itself */
+  const shownLandmarks = useMemo(() => landmarksOn((id) => visibility[id] && !hidden.has(id)), [visibility, hidden]);
+  const quizIds = useMemo(() => ({ landmark: shownLandmarks.length ? shownLandmarks : skeletonLandmarks, palpate: palpableLandmarks, identify: [], order: [], relation: [] }) as Record<QuizKind, string[]>, [shownLandmarks]);
+  const beforeQuiz = useRef<{ viewKey: string; visibility: StructureVisibility } | null>(null);
+  const ask = (kind: QuizKind, session: QuizResult[], last: string | null) => {
+    const id = nextQuestion(kind, quizIds[kind], readQuiz(), last);
+    setQuiz({ kind, id, guess: null, finger: null, result: null, session });
+    // the finger starts from the whole trunk, seen from the side on which the landmark is felt
+    if (kind === "palpate" && id) setFocus({ structure: TRUNK_SKIN, nonce: Date.now(), ...WHOLE_TRUNK, from: [0, 0, (seenFrom(id)?.[2] ?? 1) < 0 ? -1 : 1] });
+  };
+  const startQuiz = (kind: QuizKind) => {
+    leaveTools();
+    setAdjusting(null);
+    setDraft(null);
+    deselect();
+    if (kind === "landmark" && !shownLandmarks.length) {
+      beforeQuiz.current = { viewKey, visibility };
+      setVisibility(skeletonOnly());
+      setDissection((current) => ({ ...current, layer: 0 }));
+    }
+    ask(kind, [], null);
+    uncover();
+  };
+  const nextQuiz = () => quiz && ask(quiz.kind, quiz.session, quiz.id);
+  const stopQuiz = () => {
+    if (quiz?.kind === "palpate") setFocus(null);
+    if (beforeQuiz.current?.viewKey === viewKey) setVisibility(beforeQuiz.current.visibility);
+    beforeQuiz.current = null;
+    setQuiz(null);
+  };
+  /** the first answer counts */
+  const answerQuiz = useCallback((given: Partial<Pick<QuizState, "guess">>, resultOf: (current: QuizState) => QuizResult) => {
+    setQuiz((current) => {
+      if (!current?.id || current.result) return current;
+      const result = resultOf(current);
+      return { ...current, ...given, result, session: [...current.session, result] };
+    });
+  }, []);
+  // (kept once per answer, not inside the state update, which React may run twice)
+  const answered = quiz?.result ? quiz : null;
+  useEffect(() => {
+    if (answered?.id && answered.result) recordAnswer(answered.kind, answered.id, answered.result);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [answered?.result]);
+  /** "palpe e confirme": how far along the skin the finger was from the landmark. The camera goes there when it was elsewhere */
+  const handleExam = useCallback(
+    (way: WayOnSkin | null) => {
+      if (!way) return;
+      const errorMm = way.skinMm ?? way.lineMm;
+      answerQuiz({}, () => ({ ok: errorMm <= FOUND_MM.palpate, errorMm }));
+    },
+    [answerQuiz],
+  );
+
   // ---- taps on the model ------------------------------------------------------------------------------
+  const measureTo = (end: RulerEnd) => setRulerEnds((ends) => (ends.length >= 2 ? [end] : [...ends, end]));
   const handlePick = (structure: string | null, info?: PickInfo) => {
-    if (quiz?.targetId && !quiz.guess) {
-      if (info) answerQuiz(info.point);
+    if (quiz) {
+      const target = quiz.id && !quiz.result ? landmarkById.get(quiz.id) : undefined;
+      if (!target || !info) return;
+      if (quiz.kind === "palpate") {
+        const { anchor } = info;
+        if (anchor) setQuiz((current) => current && { ...current, finger: anchor });
+        return;
+      }
+      // measured where the bones were drawn: in an arm position the point goes back to the rest one
+      const at = info.restPoint ?? info.point;
+      const point = review.store[target.id]?.point ?? target.point;
+      const errorMm = Math.hypot(at[0] - point[0], at[1] - point[1], at[2] - point[2]) / mm;
+      answerQuiz({ guess: info.point }, () => ({ ok: errorMm <= FOUND_MM.landmark, errorMm }));
       return;
     }
     if (draft?.awaitingPoint) {
       if (info) setDraft({ ...draft, point: info.point, structure: structure ?? draft.structure, awaitingPoint: false });
       return;
     }
+    if (study.palpate) {
+      if (info?.anchor) setFinger(info.anchor);
+      return;
+    }
     if (study.ruler) {
-      if (info) setRulerPoints((points) => (points.length >= 2 ? [info.point] : [...points, info.point]));
+      if (info) measureTo({ point: info.point, anchor: info.anchor });
       return;
     }
     if (adjusting) {
@@ -351,7 +415,7 @@ export function useViewerController({ compact, active }: { compact: boolean; act
     }
   };
   const pickLandmark = (id: string, info?: PickInfo) => {
-    if (quiz?.targetId && !quiz.guess) return;
+    if (quiz) return;
     if (adjusting) {
       if (info) review.update(adjusting, { status: "ajustado", point: info.restPoint ?? info.point });
       setAdjusting(null);
@@ -359,8 +423,7 @@ export function useViewerController({ compact, active }: { compact: boolean; act
     }
     const landmark = landmarkById.get(id);
     if (study.ruler && landmark) {
-      const point = review.store[id]?.point ?? landmark.point;
-      setRulerPoints((points) => (points.length >= 2 ? [point] : [...points, point]));
+      measureTo({ point: review.store[id]?.point ?? landmark.point, landmark: id });
       return;
     }
     setSelectedLandmark(id);
@@ -376,6 +439,7 @@ export function useViewerController({ compact, active }: { compact: boolean; act
   const openLandmark = (id: string) => {
     const landmark = landmarkById.get(id);
     if (!landmark) return;
+    leaveTools();
     setVisibility((current) => ({ ...current, [landmark.structure]: true }));
     setSelected(null);
     setSelectedPart(null);
@@ -397,7 +461,7 @@ export function useViewerController({ compact, active }: { compact: boolean; act
     setFocus({ structure, nonce: Date.now() });
   };
   const showSkeleton = () => {
-    setVisibility(Object.fromEntries(modelStructures.map((item) => [item.id, skeleton.includes(item.id)])));
+    setVisibility(skeletonOnly());
     setStudy((current) => ({ ...current, landmarks: true }));
     setDissection((current) => ({ ...current, layer: 0 }));
   };
@@ -420,8 +484,6 @@ export function useViewerController({ compact, active }: { compact: boolean; act
   /** arm position: the skin, when shown, goes with the arm (of which the views from the side leave it out at rest) */
   const choosePose = (id: string | null) => {
     setArmPose(id);
-    setRulerPoints([]);
-    setQuiz(null);
     setVisibility((current) => ({ ...current, [ARM_SKIN]: current[TRUNK_SKIN] && showsArms(view, id) }));
   };
   const handleBreastSettled = useCallback((settled: string | null) => {
@@ -433,11 +495,7 @@ export function useViewerController({ compact, active }: { compact: boolean; act
   const chooseBreast = (id: string | null) => {
     if (breastLock) return;
     setBreast(id);
-    setRulerPoints([]);
-    setQuiz(null);
   };
-  const rulerMm = rulerPoints.length === 2 ? Math.hypot(rulerPoints[0][0] - rulerPoints[1][0], rulerPoints[0][1] - rulerPoints[1][1], rulerPoints[0][2] - rulerPoints[1][2]) / mm : null;
-  const quizTarget = quiz?.targetId ? landmarkById.get(quiz.targetId) : undefined;
   const openDetails = useCallback((structure: string) => {
     setSelectedLandmark(null);
     setSelected(structure);
@@ -563,6 +621,8 @@ export function useViewerController({ compact, active }: { compact: boolean; act
   // ---- tools -------------------------------------------------------------------------------------------
   const openTool = (id: ToolId | null) => {
     const next = tool === id ? null : id;
+    // a note waits for its own tap; a cut shows the inside, which the finger only guesses
+    if (next === "note" || (next === "cut" && study.palpate)) leaveTools();
     if (tool === "note" && next !== "note") setDraft(null);
     if (next === "note" && tool !== "note") {
       startNote();
@@ -578,6 +638,17 @@ export function useViewerController({ compact, active }: { compact: boolean; act
     setActivePin(key);
   };
   const resetCamera = () => setResetSignal((value) => value + 1);
+  // the skin is felt closed: neither cut nor dissected, whatever the user had open, which comes back afterwards
+  const palpating = study.palpate || quiz?.kind === "palpate";
+  // the tape lies on the skin that is on the screen, of the trunk or of the step
+  const skinShown = !hidden.has(TRUNK_SKIN) && [TRUNK_SKIN, ...(view.surgery ? stepSkinIdsOf(view.surgery.technique) : [])].some((id) => visibility[id]);
+  const rulerAlongSkin = study.rulerOnSkin && skinShown;
+  const shownStudy: StudyState = quiz ? { ...study, landmarks: false } : study.palpate ? { ...study, landmarks: false, attachments: "selected", fibres: "off", proximity: null } : { ...study, rulerOnSkin: rulerAlongSkin };
+
+  const quizTarget = useMemo((): QuizTarget | null => {
+    if (!quiz?.id || (quiz.kind !== "landmark" && quiz.kind !== "palpate")) return null;
+    return { kind: quiz.kind, id: quiz.id, name: landmarkById.get(quiz.id)?.name ?? quiz.id, guess: quiz.guess, finger: quiz.finger };
+  }, [quiz?.kind, quiz?.id, quiz?.guess, quiz?.finger]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const renderViewer = (layout: "mobile" | "desktop", insets?: { top: number; bottom: number; right: number }, options?: { notes?: boolean; labels?: boolean }) =>
     lowPower === null ? null : (
@@ -590,25 +661,29 @@ export function useViewerController({ compact, active }: { compact: boolean; act
         resetSignal={resetSignal}
         modelPath={modelPath}
         lowPower={lowPower}
-        cut={cut}
-        dissection={dissection}
+        cut={palpating ? defaultCut : cut}
+        dissection={palpating ? defaultDissection : dissection}
         selected={selected}
         focus={focus}
         onSelect={handlePick}
         onOpenDetails={openDetails}
         onSection={handleSection}
         layout={layout}
-        labelMode={options?.labels === false ? "hidden" : labelMode}
+        labelMode={options?.labels === false || palpating || quiz ? "hidden" : labelMode}
         activePin={activePin}
         onPin={setActivePin}
         insets={insets}
-        study={quiz ? { ...study, landmarks: false } : study}
+        study={shownStudy}
         selectedPart={selectedPart}
         selectedLandmark={selectedLandmark}
         attachmentFocus={attachmentFocus}
         review={review.store}
-        rulerPoints={rulerPoints}
-        quiz={quizTarget ? { target: quizTarget.point, name: quizTarget.name, guess: quiz?.guess ?? null } : null}
+        finger={finger}
+        onPalpation={setPalpation}
+        rulerEnds={rulerEnds}
+        onRuler={setRulerWay}
+        quiz={quizTarget}
+        onExam={handleExam}
         onPickLandmark={pickLandmark}
         onPickAttachment={pickAttachment}
         pose={armPose}
@@ -660,7 +735,8 @@ export function useViewerController({ compact, active }: { compact: boolean; act
     setSelectedLandmark,
     attachmentFocus,
     study,
-    setStudy,
+    chooseStudy,
+    leaveTools,
     labelMode,
     labelsHidden,
     activePin,
@@ -671,11 +747,12 @@ export function useViewerController({ compact, active }: { compact: boolean; act
     breast,
     breastSettled,
     breastLock,
-    rulerPoints,
-    rulerMm,
+    palpation,
+    rulerEnds,
+    rulerWay,
+    rulerAlongSkin,
     quiz,
-    quizPool: quizPool.length,
-    quizTarget,
+    quizIds,
     adjusting,
     setAdjusting,
     review,
@@ -706,7 +783,8 @@ export function useViewerController({ compact, active }: { compact: boolean; act
     exportReview,
     choosePose,
     chooseBreast,
-    clearRuler: () => setRulerPoints([]),
+    clearFinger: () => setFinger(null),
+    clearRuler: () => setRulerEnds([]),
     startQuiz,
     nextQuiz,
     stopQuiz,

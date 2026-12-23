@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Circ, cx, ModeToggle, ToolButton } from "@/components/ui/kit";
 import type { AppNav } from "../nav";
-import { ViewerPrompts } from "../Prompts";
+import { isPrompting, ViewerPrompts } from "../Prompts";
 import { MoreList, ViewDetails, ViewNav, ViewText, usePackProgress } from "../shared";
 import { LandmarkCard, StructureCard } from "../StructureCard";
 import { ToolBody } from "../ToolBody";
@@ -36,6 +36,8 @@ export function toolBadge(ctl: ViewerController, id: ToolId) {
 }
 
 type Sheet = "views" | "info" | "more" | null;
+/** height kept free under the model for the card of a tool that waits for taps (px) */
+const PROMPT_ROOM = 190;
 
 /** Phone viewer, "dock" layout: the model fills the screen; title and mode on top, tools docked at the bottom. */
 export function MobileViewer({ ctl, nav }: { ctl: ViewerController; nav: AppNav }) {
@@ -45,13 +47,16 @@ export function MobileViewer({ ctl, nav }: { ctl: ViewerController; nav: AppNav 
   const cardRef = useRef<HTMLDivElement>(null);
   const dockRef = useRef<HTMLDivElement>(null);
   const card = Boolean(ctl.selected || ctl.selectedLandmark) && ctl.tool !== "note";
-  const overlay = !ctl.tool && !card;
+  // a tool that waits for taps takes the place of the text at the bottom, over the open panel if there is one
+  const prompting = isPrompting(ctl) && !card;
+  const overlay = !ctl.tool && !card && !prompting;
   const top = useElementSize(topRef);
   const bottom = useElementSize(bottomRef, overlay);
   const cardSize = useElementSize(cardRef, card);
   const dock = useElementSize(dockRef);
   const topInset = (topRef.current?.offsetTop ?? 8) + top.height + 6;
-  const bottomInset = card ? Math.max(0, cardSize.height - dock.height) : overlay ? bottom.height + 18 : 26;
+  // (the same with a short prompt and with a long answer, or the body would move from under the finger)
+  const bottomInset = card ? Math.max(0, cardSize.height - dock.height) : prompting ? PROMPT_ROOM : overlay ? bottom.height + 18 : 26;
   const meta = toolMeta(ctl);
   const progress = usePackProgress(ctl.pack.id);
   const leave = () => nav.back(ctl.free ? { name: "home" } : { name: "pack", packId: ctl.pack.id });
@@ -80,7 +85,11 @@ export function MobileViewer({ ctl, nav }: { ctl: ViewerController; nav: AppNav 
           <Circ icon="present" tone="glass" onClick={() => nav.present(true)} label="Modo aula" />
           <Circ icon="more" tone="glass" onClick={() => setSheet("more")} label="Mais ferramentas" />
         </div>
-        <ViewerPrompts ctl={ctl} top={topInset + 2} className="left-3.5 right-[70px]" />
+        {prompting && (
+          <div className={cx("absolute inset-x-3.5 z-30 mx-auto max-w-[560px]", ctl.tool ? "bottom-[36px]" : "bottom-3")}>
+            <ViewerPrompts ctl={ctl} />
+          </div>
+        )}
         {overlay && (
           <div ref={bottomRef} className="absolute inset-x-3.5 bottom-3 z-20 mx-auto flex max-w-[560px] flex-col gap-2.5">
             {ctl.free ? (
@@ -161,6 +170,7 @@ export function MobileViewer({ ctl, nav }: { ctl: ViewerController; nav: AppNav 
       <MSheet open={sheet === "more"} onClose={() => setSheet(null)} eyebrow="Visualizador" title="Mais ferramentas">
         <MoreList
           ctl={ctl}
+          onClose={() => setSheet(null)}
           onTool={(tool) => {
             setSheet(null);
             ctl.setTool(tool);

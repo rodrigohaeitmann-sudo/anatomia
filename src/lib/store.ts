@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import type { Landmark } from "@/lib/modelConfig";
+import { fromFirstVersion, recorded, type QuizKind, type QuizResult, type QuizStore } from "@/lib/quiz";
 
 /**
  * Small persistent stores (localStorage) shared by every screen: progress ("continue where I left off"),
@@ -9,7 +10,8 @@ import type { Landmark } from "@/lib/modelConfig";
  */
 type Store<T> = { get: () => T; set: (next: T | ((current: T) => T)) => void; subscribe: (listener: () => void) => () => void; initial: T };
 
-function createStore<T extends object>(key: string, initial: T): Store<T> {
+/** `before`: what an earlier version kept, when there is nothing under the key yet */
+function createStore<T extends object>(key: string, initial: T, before?: () => T): Store<T> {
   let state = initial;
   let loaded = false;
   const listeners = new Set<() => void>();
@@ -19,6 +21,7 @@ function createStore<T extends object>(key: string, initial: T): Store<T> {
     try {
       const raw = window.localStorage.getItem(key);
       if (raw) state = { ...initial, ...(JSON.parse(raw) as Partial<T>) };
+      else if (before) state = before();
     } catch {
       // storage unavailable or corrupt: start fresh
     }
@@ -133,3 +136,11 @@ export function addNote(note: Omit<Note, "id" | "createdAt" | "updatedAt">) {
 export const updateNote = (id: string, patch: Partial<Pick<Note, "text" | "point">>) =>
   notesStore.set((current) => ({ items: current.items.map((note) => (note.id === id ? { ...note, ...patch, updatedAt: Date.now() } : note)) }));
 export const deleteNote = (id: string) => notesStore.set((current) => ({ items: current.items.filter((note) => note.id !== id) }));
+
+// ---- self-assessment -----------------------------------------------------------------------------------
+
+/** the last answer to every question, for the order of the next ones and the progress of each pack */
+const quizStore = createStore<QuizStore>("anatomia.quiz.v2", {}, () => fromFirstVersion(JSON.parse(window.localStorage.getItem("anatomia.quiz.v1") ?? "{}")));
+export const useQuizStore = () => useStore(quizStore);
+export const readQuiz = () => quizStore.get();
+export const recordAnswer = (kind: QuizKind, id: string, result: QuizResult) => quizStore.set((current) => recorded(current, kind, id, result));

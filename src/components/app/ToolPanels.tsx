@@ -292,7 +292,7 @@ export function toolMeta(ctl: ViewerController): { eyebrow: string; title: strin
     case "note":
       return { eyebrow: "Anotação pessoal", title: ctl.draft?.id ? "Editar nota" : "Nova nota nesta vista" };
     case "study":
-      return { eyebrow: "Estudo", title: "Marcos, régua e autoavaliação" };
+      return { eyebrow: "Estudo", title: "Palpar, medir e testar" };
     case "dissection":
       return { eyebrow: "Dissecção", title: "Planos e espaços" };
     case "structures":

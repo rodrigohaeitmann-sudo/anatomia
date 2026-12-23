@@ -4,6 +4,9 @@ export type ViewMode = "anatomical" | "surgical";
 
 export type StructureVisibility = Record<string, boolean>;
 
+/** Structures of the skeleton. */
+export const skeleton = ["axilla", "forearm-bones", "chest-wall", "costal-cartilages", "iliac-crest"];
+
 export type CutScope = "all" | "superficial";
 
 export type CutState = {
@@ -77,6 +80,9 @@ export const defaultStudy: StudyState = { landmarks: false, attachments: "select
 
 /** A point kept on a mesh by one of its triangles: it stays on the same spot of the tissue when the model changes its shape. */
 export type SkinAnchor = { mesh: string; corners: [number, number, number]; weights: [number, number, number] };
+
+/** An end of the ruler: a spot of the tissue (it follows the shape of the breast and the arm), a landmark, or a place in space. */
+export type RulerEnd = { point: [number, number, number]; anchor?: SkinAnchor; landmark?: string };
 
 /** point: tapped surface point as shown (posed); restPoint: the same point in the anatomical position; anchor: the point on its mesh */
 export type PickInfo = { meshName: string; point: [number, number, number]; restPoint?: [number, number, number]; anchor?: SkinAnchor };

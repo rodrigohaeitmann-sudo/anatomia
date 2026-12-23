@@ -9,6 +9,7 @@ import { deltaUnit, influencesAt, loadPose, variantOf } from "@/lib/armPoses";
 import { buildSchematicMeshes, loadPlan, planPieceMeshes, schematicMeshNames, sheetVertices, tubeClearance, tubeFollow, tubeVertices, type SheetSpec, type TubeSpec } from "@/lib/breastAnatomy";
 import { breastChartRadius, breastCharts, breastDisplacements, breastLevel, breastMeshSides, breastSideIds, breastSkinMesh, breastStates, ductMeshes, gatherDucts, loadBreastSides, nacDisplacements, nacFrame, nacMeshes, nacMeshName, type BreastSideId } from "@/lib/breastStates";
 import { applyCaps, applySurfaceLook, loadSkinTextures, makeNacUniforms, placeNac, restAttributes, skinUniforms, type NacUniforms, type SurfaceLook } from "@/lib/skinShader";
+import { lensDepthMaterial, withLens } from "@/lib/skinLens";
 import { signedDistance, WINDOW_REACH, windowDepthMaterial, withWindow } from "@/lib/skinWindow";
 import { isReconstruction, loadSteps, stepCaseOf, stepFramesOf, stepHolesOf, stepMeshTechnique, type StepHole } from "@/lib/mammaplastySteps";
 import { assetUrl } from "@/lib/assets";
@@ -381,7 +382,7 @@ function ghostly(material: THREE.Material) {
   material.customProgramCacheKey = () => "ghost-skin";
 }
 
-function makeMaterial(tissue: Tissue, opts: { active: boolean; viewMode: ViewMode; selected: boolean; override?: string; emphasis: boolean; planes: THREE.Plane[]; lowPower: boolean; translucent: boolean; ghost?: boolean; solid: boolean; vertexColors: boolean; base?: string; baseOpacity?: number; cutting?: boolean; window?: boolean; nac?: NacPaint | null }) {
+function makeMaterial(tissue: Tissue, opts: { active: boolean; viewMode: ViewMode; selected: boolean; override?: string; emphasis: boolean; planes: THREE.Plane[]; lowPower: boolean; translucent: boolean; ghost?: boolean; solid: boolean; vertexColors: boolean; base?: string; baseOpacity?: number; cutting?: boolean; window?: boolean; inward?: boolean; nac?: NacPaint | null }) {
   const color = new THREE.Color(opts.vertexColors ? "#ffffff" : opts.override ?? opts.base ?? tissueColors[tissue]);
   let opacity = opts.solid ? 1 : opts.baseOpacity ?? tissueOpacity[tissue] ?? 1;
   if (opts.translucent) opacity = Math.min(opacity, opts.ghost ? GHOST_OPACITY : 0.3);
@@ -441,6 +442,7 @@ function makeMaterial(tissue: Tissue, opts: { active: boolean; viewMode: ViewMod
   // the section tool fills the cut of closed meshes (the skin, fasciae and septa are open sheets)
   if (opts.cutting && CAP_TISSUES.has(tissue) && !opts.vertexColors) applyCaps(material);
   if (opts.window) withWindow(material);
+  if (ofSkin) withLens(material, true, opts.inward);
   return material.transparent ? nearestFaceOnly(material) : material;
 }
 
@@ -521,7 +523,8 @@ export function HybridModel(props: Props) {
         object.geometry.setIndex(hole.full);
         object.geometry.deleteAttribute("window");
       }
-      if (record?.name === breastSkinMesh) object.customDepthMaterial = windowDepthMaterial();
+      if (record?.name === breastSkinMesh) object.customDepthMaterial = withLens(windowDepthMaterial(), false);
+      else if (record && BENDING_TISSUES.has(record.tissue)) object.customDepthMaterial = lensDepthMaterial();
     });
     return clone;
   }, [gltf.scene, lowPower]);
@@ -1165,9 +1168,10 @@ export function HybridModel(props: Props) {
         cutting: planes.cut !== null && list.includes(planes.cut),
         // the trunk skin opens where the skin of an operation takes its place
         window: record.name === breastSkinMesh,
+        inward: record.tissue === "skin" && (record.structure.startsWith("mamo-step-") || record.structure.startsWith("recon-")),
         nac: nacPaintOf(record, () => new THREE.Matrix4().makeScale(1 / mm, 1 / mm, 1 / mm).multiply(restMatrix(object))),
       };
-      const key = `${record.tissue}|${record.color ?? ""}|${record.opacity ?? ""}|${opts.active}|${viewMode}|${opts.selected}|${override}|${opts.emphasis}|${opts.translucent}|${opts.ghost}|${opts.solid}|${painted}|${list.includes(planes.cut as THREE.Plane)}${list.includes(planes.skin as THREE.Plane)}${list.includes(planes.step as THREE.Plane)}|${opts.window}|${opts.nac?.key ?? ""}`;
+      const key = `${record.tissue}|${record.color ?? ""}|${record.opacity ?? ""}|${opts.active}|${viewMode}|${opts.selected}|${override}|${opts.emphasis}|${opts.translucent}|${opts.ghost}|${opts.solid}|${painted}|${list.includes(planes.cut as THREE.Plane)}${list.includes(planes.skin as THREE.Plane)}${list.includes(planes.step as THREE.Plane)}|${opts.window}|${opts.inward}|${opts.nac?.key ?? ""}`;
       let material = cache.get(key);
       if (!material) {
         material = makeMaterial(record.tissue, opts);

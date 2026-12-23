@@ -293,12 +293,12 @@ export function StructureCard({ ctl, variant = "sheet" }: { ctl: ViewerControlle
                   </ToggleChip>
                 )}
                 {fibreStructures.has(structure) && (
-                  <ToggleChip on={fibresShown} onClick={() => ctl.setStudy({ ...ctl.study, fibres: fibresShown ? "off" : "selected" })}>
+                  <ToggleChip on={fibresShown} onClick={() => ctl.chooseStudy({ ...ctl.study, fibres: fibresShown ? "off" : "selected" })}>
                     Direção das fibras
                   </ToggleChip>
                 )}
                 {info && proximityGroups.has(info.group) && (
-                  <ToggleChip on={proximityShown} onClick={() => ctl.setStudy({ ...ctl.study, proximity: proximityShown ? null : [structure] })}>
+                  <ToggleChip on={proximityShown} onClick={() => ctl.chooseStudy({ ...ctl.study, proximity: proximityShown ? null : [structure] })}>
                     Mapa de distância
                   </ToggleChip>
                 )}

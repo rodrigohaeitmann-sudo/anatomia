@@ -267,29 +267,6 @@ export function RegionHighlight({ root, structure, labelIndex, buffers }: { root
 }
 
 // ---- ruler ----------------------------------------------------------------------------------------
-export function Ruler({ points }: { points: [number, number, number][] }) {
-  if (!points.length) return null;
-  const [a, b] = points;
-  const distance = b ? new THREE.Vector3(...a).distanceTo(new THREE.Vector3(...b)) / mm : null;
-  const middle: THREE.Vector3Tuple | null = b ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2] : null;
-  return (
-    <group>
-      {points.map((p, index) => (
-        <mesh key={index} position={p} renderOrder={21}>
-          <sphereGeometry args={[2.2 * mm, 14, 10]} />
-          <meshBasicMaterial color="#38bdf8" depthTest={false} />
-        </mesh>
-      ))}
-      {b && <Line points={[a, b]} color="#38bdf8" lineWidth={2.5} depthTest={false} renderOrder={21} />}
-      {middle && distance !== null && (
-        <Tag position={middle} tone="sky">
-          {distance.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mm
-        </Tag>
-      )}
-    </group>
-  );
-}
-
 // ---- skin markings and perforator zones ----------------------------------------------------------
 function stripGeometry(left: [number, number, number][], right: [number, number, number][]) {
   const positions: number[] = [];

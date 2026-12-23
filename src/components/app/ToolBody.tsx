@@ -21,24 +21,7 @@ export function ToolBody({ ctl, wide = false }: { ctl: ViewerController; wide?: 
     case "note":
       return <NotePanel ctl={ctl} />;
     case "study":
-      return (
-        <StudyPanel
-          study={ctl.study}
-          onStudy={ctl.setStudy}
-          onSkeleton={ctl.showSkeleton}
-          onOpenLandmark={ctl.openLandmark}
-          rulerPoints={ctl.rulerPoints}
-          rulerMm={ctl.rulerMm}
-          onClearRuler={ctl.clearRuler}
-          quiz={ctl.quiz}
-          quizPool={ctl.quizPool}
-          onQuizStart={ctl.startQuiz}
-          onQuizNext={ctl.nextQuiz}
-          onQuizStop={ctl.stopQuiz}
-          review={ctl.review.store}
-          onExportReview={ctl.exportReview}
-        />
-      );
+      return <StudyPanel ctl={ctl} />;
     case "dissection":
       return <DissectionPanel dissection={ctl.dissection} onChange={ctl.setDissection} />;
     case "structures":

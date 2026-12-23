@@ -16,11 +16,15 @@ export type Solid = {
   tissue: Tissue;
   /** the bone it is, with its article ("a 6ª costela"), and the number of its rib */
   bone?: { label: string; the: string; rib?: number };
+  /** tissue of a breast the operation has reshaped: where it lay there is breast, but not in these layers */
+  operated?: boolean;
   positions: Float32Array;
   index: ArrayLike<number>;
 };
 
 export type Layer = { id: string; label: string; tissue: Tissue | "subcutaneous"; from: number; to: number };
+/** Landmarks a finger is told about: those of the bones (the ribs name themselves, the hila of the muscles are not felt). */
+export const feltCategories = new Set(["osseo"]);
 export type NearLandmark = {
   id: string;
   name: string;
@@ -158,16 +162,16 @@ const dot = (a: number[], b: number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2
 const REACH = 160;
 /** a bone the finger meets this much deeper than the nearest one is another: the finger is between two ribs, or beside it */
 const BESIDE = 9;
-/** a landmark farther from the finger than this is not under it (mm) */
-const LANDMARK_WITHIN = 70;
+/** a landmark farther from the finger than this is of no use to it (mm) */
+const LANDMARK_WITHIN = 120;
+/** one that cannot be felt is told only when it lies right under the finger (mm) */
+const DEEP_WITHIN = 12;
 const VESSELS = new Set<Tissue>(["artery", "vein", "nerve", "lymph-node"]);
 /** the fat and the gland of the breast are told as one layer; what lies in it (ducts, ligaments) is not told */
 const BREAST = new Set<Tissue>(["gland", "fat"]);
 const SKIPPED = new Set<Tissue>(["skin", "closure", "marking", "duct", "ligament", "nipple", "areola"]);
 /** meshes that are sheets, with no inside: met, but with no thickness */
 const SHEETS = new Set<Tissue>(["fascia"]);
-/** a landmark that cannot be felt has to be this much nearer than one that can to be the one that is told */
-const DEEP = 1.6;
 
 /** To which side a point lies, in words: the one or two directions that say it best. */
 export function towards(from: Vec3, to: Vec3): string {
@@ -254,17 +258,25 @@ export function palpate({ at, way, solids, landmarks, onArm = false }: PalpateIn
     if (one && other && Math.abs(one[0] - other[0]) === 1 && (one[1].point[1] - inWall[1]) * (other[1].point[1] - inWall[1]) < 0) space = Math.min(one[0], other[0]);
   }
 
-  // the layers down to the bone (or to the wall between two ribs)
-  const far = bone ? (straight ? bone.depth : bone.depth + BESIDE) : 60;
+  // the layers as far down as the bone lies: straight on, or towards the bone when it lies to one side (from the top of a
+  // breast that hangs, straight on is down into the breast)
+  const far = bone?.depth ?? 60;
+  const aside = bone && !straight && space === null && far > 1;
+  const along: Vec3 = aside ? [(bone.point[0] - at[0]) / far, (bone.point[1] - at[1]) / far, (bone.point[2] - at[2]) / far] : way;
   const layers: Layer[] = [];
   const sheets: Layer[] = [];
   const passing: Palpation["passing"] = [];
+  let breastWithin = false;
   for (const item of all) {
-    if (item.bone || !meetsBox(at, way, far, item.lo, item.hi)) continue;
+    if (item.bone || !meetsBox(at, along, far, item.lo, item.hi)) continue;
     const solid = item.get();
     if (SKIPPED.has(solid.tissue)) continue;
-    const hits = crossings(solid, at, way, far + 60);
+    const hits = crossings(solid, at, along, far + 60);
     if (!hits.length || hits[0].at > far) continue;
+    if (solid.operated) {
+      breastWithin = true;
+      continue;
+    }
     if (VESSELS.has(solid.tissue)) {
       if (!passing.some((entry) => entry.id === solid.structure)) passing.push({ id: solid.structure, label: solid.label, atMm: hits[0].at });
       continue;
@@ -274,7 +286,7 @@ export function palpate({ at, way, solids, landmarks, onArm = false }: PalpateIn
       continue;
     }
     // in and out, in pairs. The finger starts inside the breast where its fat touches the skin
-    const breast = BREAST.has(solid.tissue);
+    const breast = BREAST.has(solid.tissue) && !solid.structure.startsWith("recon-zone-") && !solid.structure.startsWith("recon-island-");
     const edges = hits.map((hit) => hit.at);
     if (breast && !hits[0].into) edges.unshift(0);
     for (let i = 0; i + 1 < edges.length; i += 2) {
@@ -298,19 +310,16 @@ export function palpate({ at, way, solids, landmarks, onArm = false }: PalpateIn
     told.push(layer);
   }
   const top = told.length ? told[0].from : far;
-  if (top > 1) told.unshift({ id: "subcutaneous", label: "Pele e subcutâneo", tissue: "subcutaneous", from: 0, to: top });
+  if (top > 1) told.unshift({ id: breastWithin ? "breast" : "subcutaneous", label: breastWithin ? "Pele, subcutâneo e mama" : "Pele e subcutâneo", tissue: breastWithin ? "gland" : "subcutaneous", from: 0, to: top });
 
   // the nearest landmark, seen square to the skin
   let landmark: NearLandmark | null = null;
-  let nearestRank = Infinity;
   for (const item of landmarks) {
     const d: Vec3 = [item.point[0] - at[0], item.point[1] - at[1], item.point[2] - at[2]];
     const depth = dot(d, way);
     if (depth < -15 || depth > 110) continue;
     const off = Math.sqrt(Math.max(dot(d, d) - depth * depth, 0));
-    const rank = off * (item.palpable ? 1 : DEEP);
-    if (off > LANDMARK_WITHIN || rank >= nearestRank) continue;
-    nearestRank = rank;
+    if (off > (item.palpable ? LANDMARK_WITHIN : DEEP_WITHIN) || off >= (landmark?.offMm ?? Infinity)) continue;
     const beside: Vec3 = [at[0] + d[0] - depth * way[0], at[1] + d[1] - depth * way[1], at[2] + d[2] - depth * way[2]];
     landmark = { id: item.id, name: item.name, palpable: item.palpable, point: item.point, offMm: off, depthMm: Math.max(depth, 0), toward: towards(at, beside) };
   }

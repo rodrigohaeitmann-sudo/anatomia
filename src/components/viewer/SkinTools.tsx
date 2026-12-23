@@ -17,12 +17,12 @@ import { Tag } from "./StudyLayers";
 
 const units = (p: Vec3): Vec3 => [p[0] * mm, p[1] * mm, p[2] * mm];
 
-/** radius (mm) of the window in the skin round what the finger feels */
-export const LENS_MM = 34;
+/** radius (mm) of the window in the skin round what the finger feels: wider over a bone that lies deep */
+export const lensMm = (depthMm: number) => Math.min(Math.max(22 + 0.5 * depthMm, 26), 60);
 const OPEN_MS = 260;
 
 /** Opens the round window of the skin (skinLens.ts) over a point; null closes it. */
-export function SkinLens({ centre, radius = LENS_MM }: { centre: Vec3 | null; radius?: number }) {
+export function SkinLens({ centre, radius }: { centre: Vec3 | null; radius: number }) {
   const place = useRef<THREE.Group>(null);
   const opened = useRef(0);
   const invalidate = useThree((state) => state.invalidate);
@@ -60,6 +60,13 @@ function Dot({ at, color, size, order = 23 }: { at: Vec3; color: string; size: n
   );
 }
 
+/** A name stands on the far side of its point, out of the window over the finger. */
+function beyond(from: Vec3, to: Vec3, by = 9): Vec3 {
+  const d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
+  const size = Math.hypot(...d);
+  return size < 1 ? to : [to[0] + (d[0] / size) * by, to[1] + (d[1] / size) * by, to[2] + (d[2] / size) * by];
+}
+
 /** The finger: where it touches, the bone it meets and the nearest landmark, with the way to it. */
 export function FingerMark({ found }: { found: Palpation }) {
   const { at, under, landmark } = found;
@@ -76,7 +83,7 @@ export function FingerMark({ found }: { found: Palpation }) {
         <>
           <Line points={[units(under?.point ?? at), units(landmark.point)]} color="#f59e0b" lineWidth={2} dashed dashSize={3 * mm} gapSize={2 * mm} depthTest={false} transparent renderOrder={22} />
           <Dot at={landmark.point} color="#f59e0b" size={3.4} />
-          <Tag position={units(landmark.point)} tone="amber">
+          <Tag position={units(beyond(under?.point ?? at, landmark.point))} tone="amber">
             {landmark.name}
           </Tag>
         </>
@@ -117,7 +124,7 @@ export function TapeMark({ ends, way }: { ends: Vec3[]; way: WayOnSkin | null })
       )}
       {way && middle && (
         <Tag position={middle} tone="sky">
-          {way.skinMm === null ? lengthText(way.lineMm) : `${lengthText(way.skinMm)} na pele · ${lengthText(way.lineMm)} em linha reta`}
+          {lengthText(way.skinMm ?? way.lineMm)}
         </Tag>
       )}
     </group>
@@ -133,7 +140,8 @@ export function PalpateFeedback({ finger, landmark, name, way }: { finger: Vec3;
       {points.length > 1 && <Line points={points} color="#db2777" lineWidth={3} dashed dashSize={3 * mm} gapSize={2 * mm} depthTest={false} transparent renderOrder={22} />}
       {way && <Line points={[units(way.to), units(landmark)]} color="#ffffff" lineWidth={2} depthTest={false} transparent renderOrder={22} />}
       <Dot at={landmark} color="#22c55e" size={3.4} />
-      <Tag position={units(landmark)} tone="amber">
+      {/* past the window over the bone */}
+      <Tag position={units(beyond(way?.from ?? finger, landmark, 30))} tone="amber">
         {name}
         {way ? ` · erro ${lengthText(way.skinMm ?? way.lineMm)}` : ""}
       </Tag>

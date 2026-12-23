@@ -15,7 +15,7 @@ import type { ViewerController } from "../useViewerController";
 
 const typing = (target: EventTarget | null) => target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
 
-/** Keyboard of the viewer: ← → views, L labels, A note, R centre, F focus, Esc closes. */
+/** Keyboard of the viewer: ← → views, L labels, A note, P palpation, G ruler, R centre, F focus, Esc closes. */
 function useViewerKeys(ctl: ViewerController, setFocus: (update: (on: boolean) => boolean) => void) {
   const latest = useRef(ctl);
   latest.current = ctl;
@@ -38,6 +38,14 @@ function useViewerKeys(ctl: ViewerController, setFocus: (update: (on: boolean) =
         case "A":
           if (c.tool !== "note") c.openTool("note");
           break;
+        case "p":
+        case "P":
+          c.chooseStudy({ ...c.study, palpate: !c.study.palpate });
+          break;
+        case "g":
+        case "G":
+          c.chooseStudy({ ...c.study, ruler: !c.study.ruler });
+          break;
         case "r":
         case "R":
           c.resetCamera();
@@ -48,6 +56,7 @@ function useViewerKeys(ctl: ViewerController, setFocus: (update: (on: boolean) =
           break;
         case "Escape":
           if (c.tool === "note") c.cancelNote();
+          else if (c.leaveTools()) break;
           else if (c.tool && !c.free) c.setTool(null);
           else if (c.selected || c.selectedLandmark) c.deselect();
           else setFocus(() => false);
@@ -82,6 +91,7 @@ function TopBar({ ctl, nav, menu, onMenu }: { ctl: ViewerController; nav: AppNav
           <div className="absolute right-5 top-[56px] z-40 w-[360px] rounded-[18px] border border-line bg-surface px-4 py-2 shadow-menu" role="menu">
             <MoreList
               ctl={ctl}
+              onClose={() => onMenu(false)}
               onTool={(tool) => {
                 ctl.setTool(tool);
                 onMenu(false);
@@ -150,7 +160,7 @@ function ViewInfo({ ctl }: { ctl: ViewerController }) {
             <span className="truncate">{next ? next.title : "Última vista do pack"}</span>
           </Btn>
         </div>
-        <div className="mt-2.5 text-center text-[12.5px] text-muted">← → troca de vista · L rótulos · A anotar</div>
+        <div className="mt-2.5 text-center text-[12.5px] text-muted">← → vistas · L rótulos · A anotar · P palpar · G régua</div>
       </div>
     </>
   );
@@ -234,7 +244,8 @@ export function WebViewer({ ctl, nav }: { ctl: ViewerController; nav: AppNav }) 
             <Circ icon={ctl.labelsHidden ? "eyeOff" : "label"} tone="glass" size={40} iconSize={18} onClick={ctl.toggleLabels} label={ctl.labelsHidden ? "Mostrar rótulos (L)" : "Ocultar rótulos (L)"} />
             <Circ icon={focus ? "collapse" : "expand"} tone="glass" size={40} iconSize={18} onClick={() => setFocus((on) => !on)} label={focus ? "Mostrar painéis (F)" : "Foco no modelo (F)"} />
           </div>
-          <ViewerPrompts ctl={ctl} top={18} className="left-[18px] right-[80px] mx-auto max-w-[560px]" />
+          {/* over the dock; on top while a panel stands there (the shape or the arm, changed under the tape) */}
+          <ViewerPrompts ctl={ctl} className={cx("absolute mx-auto", ctl.free ? "inset-x-[18px] bottom-[18px] max-w-[520px]" : ctl.tool ? "left-[18px] right-[80px] top-[18px] max-w-[560px]" : "inset-x-[18px] bottom-[86px] max-w-[520px]")} />
           {!ctl.free && (
             <>
               {ctl.tool && (

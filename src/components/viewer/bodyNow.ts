@@ -11,7 +11,7 @@ import { joinSkin, weightsIn, type JoinedSkin } from "@/lib/skinSurface";
 import { skinPartOf } from "@/lib/skinParts";
 import type { SurfaceSpot, Vec3 } from "@/lib/surfaceMesh";
 import type { SkinAnchor } from "@/lib/viewerTypes";
-import { isMesh, mm, recordFor, structureById } from "./shared";
+import { isMesh, mm, recordFor, structureNamed } from "./shared";
 
 /** how far (mm) the normal of the skin is evened out: a finger does not feel the pores nor the edge of the areola */
 const FINGER = 14;
@@ -28,12 +28,18 @@ export type WayOnSkin = {
   points: Vec3[];
 };
 
+/**
+ * Whether a mesh is part of the body now: a structure the operation removed is not, nor an arm that is not shown. The breast
+ * as scanned is "operated" in the steps of a mammaplasty: they carry their own pieces, and it only tells where breast is.
+ */
+export type Presence = boolean | "operated";
+
 const boneTissues = new Set(["bone", "cartilage"]);
 const skinTissues = new Set(["skin", "areola"]);
 
 export class BodyNow {
   private root: THREE.Object3D;
-  private present: (record: ModelMeshRecord, mesh: THREE.Mesh) => boolean;
+  private present: (record: ModelMeshRecord) => Presence;
   private toModel = new THREE.Matrix4();
   private meshes: { mesh: THREE.Mesh; record: ModelMeshRecord }[] = [];
   private byName = new Map<string, THREE.Mesh>();
@@ -42,8 +48,7 @@ export class BodyNow {
   private joined: JoinedSkin | null = null;
   private under: { lo: Vec3; hi: Vec3; bone: boolean; get: () => Solid }[] | null = null;
 
-  /** `present`: whether a mesh is part of the body now (a structure the operation removed is not) */
-  constructor(root: THREE.Object3D, present: (record: ModelMeshRecord, mesh: THREE.Mesh) => boolean) {
+  constructor(root: THREE.Object3D, present: (record: ModelMeshRecord) => Presence) {
     this.root = root;
     this.present = present;
     root.updateMatrixWorld(true);
@@ -78,12 +83,12 @@ export class BodyNow {
   /** The skin that is drawn, as one surface; the trunk is always part of it. */
   skin(): JoinedSkin {
     if (this.joined) return this.joined;
-    this.sheets = this.meshes.filter(({ mesh, record }) => {
+    this.sheets = this.meshes.filter(({ record }) => {
       if (!skinTissues.has(record.tissue)) return false;
       const part = skinPartOf(record);
       if (part === "trunk") return true;
       if (part === "end" || part === "armhole") return false;
-      return mesh.visible && (part !== null || record.structure.startsWith("mamo-step-") || record.structure.startsWith("recon-")) && this.present(record, mesh);
+      return (part !== null || record.structure.startsWith("mamo-step-") || record.structure.startsWith("recon-")) && this.present(record) === true;
     });
     this.joined = joinSkin(
       this.sheets.map(({ mesh }) => {
@@ -152,7 +157,8 @@ export class BodyNow {
     if (this.under) return this.under;
     this.under = [];
     for (const { mesh, record } of this.meshes) {
-      if (record.tissue === "skin" || record.tissue === "closure" || !this.present(record, mesh)) continue;
+      const presence = record.tissue !== "skin" && record.tissue !== "closure" && this.present(record);
+      if (!presence) continue;
       const bone = boneTissues.has(record.tissue);
       const box = new THREE.Box3();
       if (mesh.morphTargetInfluences?.some((value) => value !== 0)) {
@@ -169,11 +175,13 @@ export class BodyNow {
         get: () => {
           const { index } = mesh.geometry;
           const positions = this.positionsOf(mesh);
+          const { id, label } = structureNamed(record);
           return {
-            structure: record.structure,
-            label: structureById.get(record.structure)?.label ?? record.sourceName,
+            structure: id,
+            label,
             tissue: record.tissue,
-            bone: bone ? boneName(record.sourceName) ?? { label: structureById.get(record.structure)?.label ?? "osso", the: "o osso" } : undefined,
+            bone: bone ? boneName(record.sourceName) ?? { label, the: "o osso" } : undefined,
+            operated: presence === "operated",
             positions,
             index: index ? index.array : Uint32Array.from({ length: positions.length / 3 }, (_, i) => i),
           };

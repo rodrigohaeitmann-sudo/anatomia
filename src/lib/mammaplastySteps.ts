@@ -93,9 +93,25 @@ const only = (id: string, kinds: string[]) => [...(tissuesOf.get(id) ?? [])].eve
  */
 export const stepSkinIdsOf = (key: string) =>
   isReconstruction(key) ? stepStructuresOf(key).filter((id) => only(id, ["skin"])).sort((a, b) => Number(!a.startsWith("recon-skin-")) - Number(!b.startsWith("recon-skin-"))) : [`mamo-step-skin-${key}`, `mamo-step-disc-${key}`];
+/** What of a technique's steps lies on the surface (skin, areola, stitches, marking): all there is to see of it when the skin is felt. */
+export const stepSurfaceIdsOf = (key: string) => stepStructuresOf(key).filter((id) => only(id, ["skin", "areola", "nipple", "marking"]));
 /** The vessels and nerves of a technique's steps (the Vasos button). */
 export const stepVesselIdsOf = (key: string) =>
   isReconstruction(key) ? stepStructuresOf(key).filter((id) => only(id, ["artery", "vein", "nerve"])) : ["arteries", "nerves", "arteries-cut", "nerves-cut"].map((part) => `mamo-step-${part}-${key}`);
+/** Pieces of a reconstruction that are in the body only from one stage on, or up to another; the others always are. */
+const inBody: Record<string, { from?: string; until?: string }> = {
+  "recon-implant-grande-dorsal": { from: "implante" },
+  "recon-specimen-mastectomia": { until: "resseccao" },
+  "recon-zone-4-tram": { until: "ilha" },
+  "recon-zone-3-tip-tram": { until: "insercao" },
+};
+/** What a finger on the skin finds of a reconstruction at a stage, whether the view draws it or not (muscle, fat, implant). */
+export function heldInBody(id: string, key: string | undefined, frame: number) {
+  if (!key || !isReconstruction(key) || !id.endsWith(`-${key}`) || !only(id, ["muscle", "fat", "gland", "implant", "duct", "ligament", "fascia"]) || only(id, ["ligament", "fascia"])) return false;
+  const at = (stage: string) => stepFramesOf(key).findIndex((item) => item.id === stage);
+  const { from, until } = inBody[id] ?? {};
+  return (!from || frame >= at(from)) && (!until || frame < at(until));
+}
 /** Measures of a reconstruction (build_flaps.py: mm, mL, cm², degrees). */
 export const reconstructionMeasures = (key: string) => (techniques[key]?.measures ?? {}) as unknown as Record<string, number>;
 
