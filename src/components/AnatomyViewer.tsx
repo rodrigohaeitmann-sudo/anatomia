@@ -38,7 +38,8 @@ export type SectionReport = { result: SectionResult; axis: SectionAxis; position
 /** Skin of the step-by-step views: as each view draws it, or always opaque or see-through (the user's choice). */
 export type SkinMode = "auto" | "opaque" | "translucent";
 type Motion = { technique: string; from: number; to: number; level: number; active: boolean; end: number };
-export type FocusRequest = { structure: string; nonce: number; point?: Landmark } | null;
+/** `from`: the side it is seen from (model space), when it is not that of the view */
+export type FocusRequest = { structure: string; nonce: number; point?: Landmark; from?: Landmark } | null;
 /** personal note pinned to a point of the model (drawn as a rose pin with a pen) */
 export type NotePin = { key: string; point: Landmark; text: string };
 
@@ -127,11 +128,13 @@ const orientations: Record<ViewOrientation, { yaw: number; offset: Landmark }> =
   posterolateral: { yaw: 3.03, offset: [4.1, 2.2, 5.2] },
 };
 
-function framing(orientation: ViewOrientation, anchor: Landmark, distanceScale = 1) {
+function framing(orientation: ViewOrientation, anchor: Landmark, distanceScale = 1, from?: Landmark) {
   const preset = orientations[orientation];
   const rotation = new THREE.Euler(0, preset.yaw, 0);
   const target = v3(anchor).applyEuler(rotation);
-  return { rotation, target, position: target.clone().add(v3(preset.offset).multiplyScalar(distanceScale)) };
+  const offset = v3(preset.offset);
+  if (from) offset.copy(v3(from).applyEuler(rotation).setLength(offset.length()));
+  return { rotation, target, position: target.clone().add(offset.multiplyScalar(distanceScale)) };
 }
 
 /**
@@ -436,7 +439,7 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
   const anchor = focusAnchor ?? (view.anchor ? resolvePoint(view.anchor) : undefined) ?? (space ? resolvePoint(space.centre) : undefined) ?? L.breastCenter;
   // a step-by-step sequence shows the whole breast and the specimen beside it: phones (narrow canvas) step back
   const distance = (view.distance ?? (space ? 0.8 : 1)) * (mobile && view.surgery ? 1.45 : 1);
-  const frame = useMemo(() => framing(orientation, anchor, focusAnchor ? 0.55 : distance), [orientation, anchor, focusAnchor, distance]);
+  const frame = useMemo(() => framing(orientation, anchor, focusAnchor ? 0.55 : distance, focus?.from), [orientation, anchor, focusAnchor, distance, focus?.from]);
   const look = useMemo(lookOf, []);
   skinUniforms.uSkinSaturation.value = look.skinSaturation;
   const rotationMatrix = useMemo(() => new THREE.Matrix4().makeRotationFromEuler(frame.rotation), [frame.rotation]);

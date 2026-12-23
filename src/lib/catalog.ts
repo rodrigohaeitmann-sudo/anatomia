@@ -2,8 +2,11 @@
  * Catalogue helpers over the packs (src/data/packs.ts): lookups, covers, search index.
  */
 import { mammaplastyTechniques, type MammaplastyTechnique } from "@/data/mammaplasty";
+import { landmarkDetails } from "@/data/landmarkDetails";
+import { structureNames } from "@/data/nomenclature";
 import { allPacks, packFolders, packGroups, type Pack, type PackFolder, type PackGroup, type PackView } from "@/data/packs";
 import type { IconName } from "@/components/ui/Icon";
+import { layerLandmarks } from "@/lib/anatomyLayers";
 import { fold } from "@/lib/text";
 import { modelStructures } from "@/lib/modelConfig";
 
@@ -114,12 +117,17 @@ export const viewsOfStructure = (id: string) => viewsByStructure.get(id) ?? [];
 
 export type SearchHit =
   | { kind: "structure"; id: string; title: string; sub: string; group: string; color: string; score: number }
+  | { kind: "landmark"; id: string; title: string; sub: string; score: number }
   | { kind: "view"; packId: string; viewIndex: number; title: string; sub: string; score: number }
   | { kind: "pack"; packId: string; title: string; sub: string; score: number };
 
 const searchableStructures = modelStructures.filter((structure) => structure.listed && !structure.plan);
 
-/** Accent-insensitive search over structures, views and packs; prefix matches first. */
+/** Key of a result in a list. */
+export const hitKey = (hit: SearchHit) => `${hit.kind}:${hit.kind === "view" ? `${hit.packId}/${hit.viewIndex}` : hit.kind === "pack" ? hit.packId : hit.id}`;
+
+/** Accent-insensitive search over structures and landmarks (by their name in Portuguese, Latin or English), views and
+ * packs; prefix matches first. */
 export function search(query: string): SearchHit[] {
   const q = fold(query.trim());
   if (q.length < 2) return [];
@@ -129,12 +137,25 @@ export function search(query: string): SearchHit[] {
     if (index < 0) return -1;
     return index === 0 ? 3 : t[index - 1] === " " ? 2 : 1;
   };
+  /** the best match among the names of something, and the foreign one that matched better than its label */
+  const named = (label: string, names?: { latin?: string; english: string }) => {
+    const own = score(label);
+    const others = [names?.latin, names?.english].filter((name): name is string => Boolean(name)).map((name) => ({ name, s: score(name) }));
+    const best = others.sort((a, b) => b.s - a.s)[0];
+    return best && best.s > own ? { s: best.s, by: best.name } : { s: own, by: null };
+  };
   const hits: SearchHit[] = [];
   for (const structure of searchableStructures) {
-    const s = score(structure.label);
+    const { s, by } = named(structure.label, structureNames[structure.id]);
     if (s < 0) continue;
     const count = viewsOfStructure(structure.id).length;
-    hits.push({ kind: "structure", id: structure.id, title: structure.label, sub: `${structure.group}${count ? ` · em ${count} ${count === 1 ? "vista" : "vistas"}` : ""}`, group: structure.group, color: structure.color, score: s });
+    hits.push({ kind: "structure", id: structure.id, title: structure.label, sub: by ?? `${structure.group}${count ? ` · em ${count} ${count === 1 ? "vista" : "vistas"}` : ""}`, group: structure.group, color: structure.color, score: s });
+  }
+  for (const item of layerLandmarks) {
+    const { s, by } = named(item.name, landmarkDetails[item.id]);
+    const bone = score(item.bone);
+    if (s < 0 && bone < 0) continue;
+    hits.push({ kind: "landmark", id: item.id, title: item.name, sub: by ?? `${item.bone}${item.palpable ? " · palpável" : ""}`, score: s < 0 ? 0 : s });
   }
   for (const { pack } of allPacks) {
     const ps = Math.max(score(pack.title), score(pack.summary) >= 0 ? 0 : -1);

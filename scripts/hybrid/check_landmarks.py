@@ -57,40 +57,62 @@ REFERENCES = {
     "Linfonodos-R": "Radiopaedia, linfonodos axilares: vaso que cada grupo acompanha",
     "Modelo": "limite do próprio modelo",
 }
+LINKS = {  # (Moore is a book)
+    "TC-1035": "https://pubmed.ncbi.nlm.nih.gov/37866208/",
+    "UAMS": "https://medicine.uams.edu/neuroscience/education/medical-school-courses/human-structure-module/anatomy-tables/topographical-anatomy-tables/topographical-anatomy-of-the-thorax/",
+    "Loyola": "https://www.meddean.luc.edu/lumen/meded/grossanatomy/2010/VertebralLevels.pdf",
+    "McGaugh": "https://researchexperts.utmb.edu/en/publications/comparing-the-anatomical-consistency-of-the-posterior-superior-il/",
+    "StatPearls": "https://www.statpearls.com/point-of-care/18562",
+    "Sulco-TC": "https://pubmed.ncbi.nlm.nih.gov/31087339/",
+    "Sulco-peitoral": "https://pubmed.ncbi.nlm.nih.gov/37701295/",
+    "Liu": "https://pubmed.ncbi.nlm.nih.gov/21301308/",
+    "ATI-1997": "https://doaj.org/article/2d31a501f12e42dab72bb8c8bfd96df3",
+    "Saber": "https://pmc.ncbi.nlm.nih.gov/articles/PMC1356210",
+    "Axilar-acromio": "https://pmc.ncbi.nlm.nih.gov/articles/PMC2840821/",
+    "Toracico-longo": "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3642740/",
+    "Flatow": "https://scholars.mssm.edu/en/publications/an-anatomic-study-of-the-musculocutaneous-nerve-and-its-relations-2/",
+    "Grande-dorsal": "https://www.ncbi.nlm.nih.gov/books/NBK448120/",
+    "Linfonodos": "https://www.ncbi.nlm.nih.gov/books/NBK559188/",
+    "Linfonodos-R": "https://radiopaedia.org/articles/axillary-nodes",
+}
 
 rows: list[dict] = []
 
 
-def record(group: str, item: str, measured: str, norm: str, ok: bool, refs: tuple[str, ...], note: str = "", value: float | None = None) -> None:
-    rows.append({"group": group, "item": item, "measured": measured, "norm": norm, "ok": bool(ok), "refs": list(refs), **({"value": round(float(value), 2)} if value is not None else {}), **({"note": note} if note else {})})
+def record(group: str, item: str, measured: str, norm: str, ok: bool, refs: tuple[str, ...], note: str = "", value: float | None = None, marks: tuple[str, ...] = ()) -> None:
+    """`marks`: the landmarks whose card shows the row (build_landmark_cards.py)."""
+    unknown = [m for m in marks if m not in LANDMARKS]
+    if unknown:
+        raise SystemExit(f"{item}: no such landmark: {unknown}")
+    rows.append({"group": group, "item": item, "measured": measured, "norm": norm, "ok": bool(ok), "refs": list(refs), "marks": list(marks), **({"value": round(float(value), 2)} if value is not None else {}), **({"note": note} if note else {})})
 
 
-def within(group: str, item: str, value: float, lo: float, hi: float, refs: tuple[str, ...], unit: str = "mm", what: str = "", norm: str = "", note: str = "", digits: int = 0) -> None:
+def within(group: str, item: str, value: float, lo: float, hi: float, refs: tuple[str, ...], unit: str = "mm", what: str = "", norm: str = "", note: str = "", digits: int = 0, marks: tuple[str, ...] = ()) -> None:
     """A row whose value has to stay between lo and hi."""
     shown = f"{value:.{digits}f} {unit}" + (f" {what}" if what else "")
     limits = f"{lo:g} a {hi:g} {unit}" if lo > -1e8 else f"até {hi:g} {unit}"
-    record(group, item, shown, norm + (f" ({limits})" if norm else limits), lo <= value <= hi, refs, note, value)
+    record(group, item, shown, norm + (f" ({limits})" if norm else limits), lo <= value <= hi, refs, note, value, marks)
 
 
 # ---- 1. vertebral levels ---------------------------------------------------------------------------------------
 def levels() -> None:
     b = body()
     xiphoid, _ = b.source("Xiphoid process")
-    for item, point, target, use, tolerance, norm, refs in [
-        ("Incisura jugular", AT["esterno.incisura-jugular"], "T2–T3", "body", 15, "disco T2–T3", ("TC-1035", "UAMS")),
-        ("Ângulo esternal", AT["esterno.angulo-esternal"], "T4–T5", "body", 15, "disco T4–T5", ("TC-1035", "UAMS")),
-        ("Junção xifoesternal", xiphoid[np.argmax(xiphoid[:, 1])], "T9", "body", 20, "corpo de T9", ("UAMS", "Loyola")),
-        ("Ângulo superior da escápula", AT["escapula.angulo-superior"], "T2", "tip", 20, "processo espinhoso de T2", ("Moore",)),
-        ("Espinha da escápula", AT["escapula.espinha"], "T3", "tip", 25, "raiz no processo espinhoso de T3", ("Moore",)),
-        ("Ângulo inferior da escápula", AT["escapula.angulo-inferior"], "T7", "tip", 20, "processo espinhoso de T7, braço ao lado do corpo", ("Moore",)),
-        ("Ponto mais alto da crista ilíaca", AT["quadril.crista-iliaca"], "L4", "tip", 25, "processo espinhoso de L4", ("Moore", "McGaugh")),
-        ("Espinha ilíaca posterossuperior", AT["quadril.eips"], "S2", "tip", 20, "processo espinhoso de S2", ("McGaugh",)),
+    for item, point, target, use, tolerance, norm, refs, *mark in [
+        ("Incisura jugular", AT["esterno.incisura-jugular"], "T2–T3", "body", 15, "disco T2–T3", ("TC-1035", "UAMS"), "esterno.incisura-jugular"),
+        ("Ângulo esternal", AT["esterno.angulo-esternal"], "T4–T5", "body", 15, "disco T4–T5", ("TC-1035", "UAMS"), "esterno.angulo-esternal"),
+        ("Junção xifoesternal", xiphoid[np.argmax(xiphoid[:, 1])], "T9", "body", 20, "corpo de T9", ("UAMS", "Loyola"), "esterno.xifoide"),
+        ("Ângulo superior da escápula", AT["escapula.angulo-superior"], "T2", "tip", 20, "processo espinhoso de T2", ("Moore",), "escapula.angulo-superior"),
+        ("Espinha da escápula", AT["escapula.espinha"], "T3", "tip", 25, "raiz no processo espinhoso de T3", ("Moore",), "escapula.espinha", "vertebra.t3-espinhoso"),
+        ("Ângulo inferior da escápula", AT["escapula.angulo-inferior"], "T7", "tip", 20, "processo espinhoso de T7, braço ao lado do corpo", ("Moore",), "escapula.angulo-inferior", "vertebra.t7-espinhoso"),
+        ("Ponto mais alto da crista ilíaca", AT["quadril.crista-iliaca"], "L4", "tip", 25, "processo espinhoso de L4", ("Moore", "McGaugh"), "quadril.crista-iliaca"),
+        ("Espinha ilíaca posterossuperior", AT["quadril.eips"], "S2", "tip", 20, "processo espinhoso de S2", ("McGaugh",), "quadril.eips"),
     ]:
         off = b.offset(float(point[1]), target, use)
-        record("Níveis vertebrais", item, f"{b.level(float(point[1]), use)}; {off:+.0f} mm do alvo", f"{norm} (±{tolerance} mm)", abs(off) <= tolerance, refs, value=off)
+        record("Níveis vertebrais", item, f"{b.level(float(point[1]), use)}; {off:+.0f} mm do alvo", f"{norm} (±{tolerance} mm)", abs(off) <= tolerance, refs, value=off, marks=tuple(mark))
     lowest = min((float(b.source(n)[0][:, 1].min()) for s in ("Left", "Right") for n in (f"{s} tenth costal cartilage", f"{s} ninth costal cartilage", f"{s} tenth rib")))
     off = b.offset(lowest, "L3")
-    record("Níveis vertebrais", "Ponto mais baixo da margem costal", f"{b.level(lowest)}; {off:+.0f} mm do alvo", "corpo de L3 (±30 mm)", abs(off) <= 30, ("Moore",), value=off)
+    record("Níveis vertebrais", "Ponto mais baixo da margem costal", f"{b.level(lowest)}; {off:+.0f} mm do alvo", "corpo de L3 (±30 mm)", abs(off) <= 30, ("Moore",), value=off, marks=("costela.10",))
     navel = np.array(STEPS["techniques"]["tram"]["points"]["navel"]) / MM
     off = b.offset(float(navel[1]), "L3–L4")
     record("Níveis vertebrais", "Umbigo", f"{b.level(float(navel[1]))}; {off:+.0f} mm do alvo", "disco L3–L4 (±30 mm; mais baixo na obesidade)", abs(off) <= 30, ("Moore",), value=off)
@@ -101,7 +123,8 @@ def midline() -> None:
     b = body()
     front = [b.sternal_line, float(AT["esterno.incisura-jugular"][0])]
     back = [float(b.vertebrae[k]["tip"][0]) for k in ("C7", "T3", "T7", "T12", "L3", "S2")]
-    within("Linha mediana", "Esterno, C7, T3, T7, T12, L3 e S2 no mesmo plano", float(np.ptp(front + back)), 0, 5, ("Modelo",), digits=1)
+    within("Linha mediana", "Esterno, C7, T3, T7, T12, L3 e S2 no mesmo plano", float(np.ptp(front + back)), 0, 5, ("Modelo",), digits=1,
+           marks=("esterno.incisura-jugular", "vertebra.t3-espinhoso", "vertebra.t7-espinhoso", "vertebra.t12-espinhoso"))
     navel = np.array(STEPS["techniques"]["tram"]["points"]["navel"]) / MM
     within("Linha mediana", "Umbigo", float(navel[0] - b.sternal_line), -10, 10, ("Moore",), what="da linha do esterno", digits=1)
 
@@ -114,17 +137,17 @@ def breast() -> None:
     nipple, fold = np.array(marks["nipple"]) / MM, np.array(marks["inframammaryFold"]) / MM
     mid, notch = b.sternal_line, AT["esterno.incisura-jugular"]
     number, name = b.rib_level(float(nipple[0]), float(nipple[1]))
-    record("Mama da doadora", "Mamilo na linha do mamilo", name, "4ª costela ao 5º espaço", number is not None and 4 <= number <= 5.5, ("StatPearls",))
+    record("Mama da doadora", "Mamilo na linha do mamilo", name, "4ª costela ao 5º espaço", number is not None and 4 <= number <= 5.5, ("StatPearls",), marks=("costela.4", "costela.5"))
     number, name = b.rib_level(float(fold[0]), float(fold[1]))
-    record("Mama da doadora", "Sulco inframamário, ponto mais baixo", name, "5ª à 7ª costela", number is not None and 5 <= number <= 7, ("Sulco-TC", "Sulco-peitoral"))
+    record("Mama da doadora", "Sulco inframamário, ponto mais baixo", name, "5ª à 7ª costela", number is not None and 5 <= number <= 7, ("Sulco-TC", "Sulco-peitoral"), marks=("costela.6", "costela.7"))
     clavicle, _ = b.source("Left clavicle")
     centre = 0.5 * (clavicle[:, 0].min() + clavicle[:, 0].max())  # mid-clavicular line
     fat = np.vstack([b.mesh(n)[0] for n in MANIFEST["structures"]["breast-fat"]["meshNames"]])
     number, name = b.rib_level(centre, float(fat[np.abs(fat[:, 0] - centre) < 15][:, 1].max()))
-    record("Mama da doadora", "Topo da mama na linha hemiclavicular", name, "2ª ou 3ª costela", number is not None and 1.5 <= number <= 3.5, ("StatPearls",))
+    record("Mama da doadora", "Topo da mama na linha hemiclavicular", name, "2ª ou 3ª costela", number is not None and 1.5 <= number <= 3.5, ("StatPearls",), marks=("costela.2", "costela.3"))
     within("Mama da doadora", "Mamilo à linha do esterno", abs(float(nipple[0]) - mid) / 10, 8.5, 12, ("Liu",), "cm", digits=1)
-    within("Mama da doadora", "Mamilo à linha hemiclavicular", (centre - float(nipple[0])) / 10, -2, 4, ("StatPearls",), "cm", "para o lado", digits=1)
-    within("Mama da doadora", "Fúrcula–mamilo em linha reta", float(np.linalg.norm(nipple - notch)) / 10, 18, 24, ("Liu",), "cm", digits=1, note="o ideal é de 19 a 21,5 cm")
+    within("Mama da doadora", "Mamilo à linha hemiclavicular", (centre - float(nipple[0])) / 10, -2, 4, ("StatPearls",), "cm", "para o lado", digits=1, marks=("clavicula.corpo",))
+    within("Mama da doadora", "Fúrcula–mamilo em linha reta", float(np.linalg.norm(nipple - notch)) / 10, 18, 24, ("Liu",), "cm", digits=1, note="o ideal é de 19 a 21,5 cm", marks=("esterno.incisura-jugular",))
     within("Mama da doadora", "Mamilo acima do sulco", float(nipple[1] - fold[1]) / 10, 0.5, 8, ("Moore",), "cm", digits=1)
 
 
@@ -132,7 +155,7 @@ def breast() -> None:
 def abdomen() -> None:
     b = body()
     navel = np.array(STEPS["techniques"]["tram"]["points"]["navel"]) / MM
-    within("Abdome", "Umbigo acima das espinhas ilíacas anterossuperiores", float(navel[1] - AT["quadril.eias"][1]) / 10, 2, 12, ("Moore",), "cm", digits=1)
+    within("Abdome", "Umbigo acima das espinhas ilíacas anterossuperiores", float(navel[1] - AT["quadril.eias"][1]) / 10, 2, 12, ("Moore",), "cm", digits=1, marks=("quadril.eias",))
     for name in ("Left inferior epigastric artery", "Right inferior epigastric artery"):
         p, _ = b.source(name)
         # the highest section of the trunk of the artery at or under the height of the navel
@@ -154,29 +177,29 @@ def relations() -> None:
         ("Artéria toracodorsal ao hilo do grande dorsal", ["Left thoracodorsal artery"], "hilo.grande-dorsal", 5, "entra no hilo", ("Grande-dorsal",)),
         ("Nervo toracodorsal ao grande dorsal", ["Left thoracodorsal nerve"], "hilo.nervo-toracodorsal", 5, "entra no músculo", ("Grande-dorsal",)),
     ]:
-        within("Relações", item, b.distance(sources, AT[mark]), 0, most, refs, norm=norm, digits=1)
+        within("Relações", item, b.distance(sources, AT[mark]), 0, most, refs, norm=norm, digits=1, marks=(mark,))
     acromion = AT["escapula.acromio"]
     # the nerve turns round the back of the surgical neck: how far it runs from the bone there, and how high
     axillary = np.vstack([b.source(n)[0] for n in ("Left axillary nerve", "Muscular branches of left axillary nerve")])
     humerus, neck = b.source("Left humerus")[0], AT["umero.colo-cirurgico"]
     shaft = humerus[np.abs(humerus[:, 1] - neck[1]) < 4]
     behind = axillary[(axillary[:, 0] > shaft[:, 0].min()) & (axillary[:, 0] < shaft[:, 0].max()) & (axillary[:, 2] < np.median(shaft[:, 2]))]
-    within("Relações", "Nervo axilar atrás do colo cirúrgico do úmero, distância ao osso", float(np.median(b.surface("Left humerus").locate(behind, k=6)[1])), 0, 12, ("Moore",), norm="contorna o colo", digits=1)
-    within("Relações", "Nervo axilar atrás do colo cirúrgico do úmero, altura", float(np.median(behind[:, 1]) - neck[1]), -12, 12, ("Moore",), norm="na altura do colo", digits=1)
+    within("Relações", "Nervo axilar atrás do colo cirúrgico do úmero, distância ao osso", float(np.median(b.surface("Left humerus").locate(behind, k=6)[1])), 0, 12, ("Moore",), norm="contorna o colo", digits=1, marks=("umero.colo-cirurgico",))
+    within("Relações", "Nervo axilar atrás do colo cirúrgico do úmero, altura", float(np.median(behind[:, 1]) - neck[1]), -12, 12, ("Moore",), norm="na altura do colo", digits=1, marks=("umero.colo-cirurgico",))
     outermost = axillary[np.argmin(axillary[:, 0])]
-    within("Relações", "Nervo axilar abaixo do acrômio, na face lateral", float(acromion[1] - outermost[1]) / 10, 4, 7, ("Axilar-acromio",), "cm", digits=1)
+    within("Relações", "Nervo axilar abaixo do acrômio, na face lateral", float(acromion[1] - outermost[1]) / 10, 4, 7, ("Axilar-acromio",), "cm", digits=1, marks=("escapula.acromio",))
     nerve, _ = b.source("Left musculocutaneous nerve")
     muscle, faces = b.source("Left coracobrachialis")
     within_muscle = inside(nerve, muscle, faces) & (b.surface("Left coracobrachialis").locate(nerve, k=6)[1] > 1.0)
     gaps = np.linalg.norm(nerve[within_muscle] - AT["escapula.coracoide"], axis=1)
-    within("Relações", "Nervo musculocutâneo entra no coracobraquial", float(gaps.min()) / 10 if len(gaps) else 99.0, 3.1, 8.2, ("Flatow",), "cm", "do coracoide", digits=1)
+    within("Relações", "Nervo musculocutâneo entra no coracobraquial", float(gaps.min()) / 10 if len(gaps) else 99.0, 3.1, 8.2, ("Flatow",), "cm", "do coracoide", digits=1, marks=("escapula.coracoide",))
     bundle = {"mediano": "Left median nerve", "artéria axilar": "Left axillary artery", "artéria braquial": "Left brachial artery"}
     through = {k: int(inside(b.source(n)[0], muscle, faces).sum()) for k, n in bundle.items()}
     record("Relações", "Feixe vasculonervoso medial ao coracobraquial", "por fora do músculo" if not any(through.values()) else "; ".join(f"{k}: {n} vértices dentro" for k, n in through.items() if n), "nada atravessa o músculo", sum(through.values()) <= 20, ("Moore",), value=sum(through.values()))
     hilum = AT["hilo.grande-dorsal"]
     artery, _ = b.source("Left axillary artery")
-    within("Relações", "Hilo do grande dorsal abaixo da artéria axilar", float(np.median(artery[:, 1]) - hilum[1]) / 10, 6, 13, ("Grande-dorsal",), "cm", digits=1)
-    within("Relações", "Hilo do grande dorsal à borda lateral do músculo", LAYERS["measurements"]["ldHilum"]["toBorderMm"] / 10, 1, 4, ("Grande-dorsal",), "cm", digits=1)
+    within("Relações", "Hilo do grande dorsal abaixo da artéria axilar", float(np.median(artery[:, 1]) - hilum[1]) / 10, 6, 13, ("Grande-dorsal",), "cm", digits=1, marks=("hilo.grande-dorsal",))
+    within("Relações", "Hilo do grande dorsal à borda lateral do músculo", LAYERS["measurements"]["ldHilum"]["toBorderMm"] / 10, 1, 4, ("Grande-dorsal",), "cm", digits=1, marks=("hilo.grande-dorsal",))
     # internal thoracic artery: from the edge of the sternum, first to sixth space
     trunk = b.source("Trunk of left internal thoracic artery")[0]
     sternum = np.vstack([b.source(n)[0] for n in ("Manubrium", "Body of sternum")])
@@ -185,10 +208,10 @@ def relations() -> None:
         a, s = trunk[np.abs(trunk[:, 1] - y) < 4], sternum[np.abs(sternum[:, 1] - y) < 4]
         if len(a) and len(s):
             gaps.append(float(s[:, 0].min() - np.median(a[:, 0])))
-    within("Relações", "Torácica interna à borda do esterno, 2º ao 4º espaço", float(np.median(gaps)) / 10, 0.8, 2.2, ("ATI-1997",), "cm", digits=1)
+    within("Relações", "Torácica interna à borda do esterno, 2º ao 4º espaço", float(np.median(gaps)) / 10, 0.8, 2.2, ("ATI-1997",), "cm", digits=1, marks=("esterno.incisuras-costais",))
     nerve = b.source("Trunk of left long thoracic nerve")[0]
     behind = [float(AT[f"costela.{n}"][2] - np.median(near[:, 2])) for n in range(4, 9) if len(near := nerve[np.abs(nerve[:, 1] - AT[f"costela.{n}"][1]) < 6])]
-    within("Relações", "Nervo torácico longo atrás da linha axilar média, 4ª à 8ª costela", float(np.median(behind)) / 10, -0.5, 3, ("Toracico-longo",), "cm", digits=1)
+    within("Relações", "Nervo torácico longo atrás da linha axilar média, 4ª à 8ª costela", float(np.median(behind)) / 10, -0.5, 3, ("Toracico-longo",), "cm", digits=1, marks=tuple(f"costela.{n}" for n in range(4, 9)))
     artery = b.source("Left lateral thoracic artery")[0]
     before = [float(np.median(a[:, 2]) - np.median(n[:, 2])) for y in np.arange(20, 90, 10) if len(a := artery[np.abs(artery[:, 1] - y) < 5]) and len(n := nerve[np.abs(nerve[:, 1] - y) < 5])]
     within("Relações", "Artéria torácica lateral à frente do nervo torácico longo", float(min(before)) / 10, 0.3, 8, ("Moore",), "cm", digits=1)
@@ -280,7 +303,7 @@ def soft_tissue() -> None:
     for k in ids:
         lo, hi = next((r for start, r in DEPTHS.items() if k.startswith(start)), (3, 25))
         name = LANDMARKS[k]["name"]
-        within("Partes moles", f"{name} ({LANDMARKS[k]['bone']})" if LANDMARKS[k]["bone"] and LANDMARKS[k]["bone"] not in name else name, float(depth[k]), lo, hi, ("Modelo",), digits=0)
+        within("Partes moles", f"{name} ({LANDMARKS[k]['bone']})" if LANDMARKS[k]["bone"] and LANDMARKS[k]["bone"] not in name else name, float(depth[k]), lo, hi, ("Modelo",), digits=0, marks=(k,))
     paired = pairs()
     off = b.depth(np.array([p for _, p, _ in paired])) - [w for *_, w in paired]
     within("Partes moles", f"{len(paired)} marcos pareados: espessura medida menos a pretendida (rms)", float(np.sqrt(np.mean(np.square(off)))), 0, 3, ("Modelo",), digits=1,
@@ -342,10 +365,15 @@ def completeness() -> None:
     lone = [n for n in sorted(bones) for a, c in (("Left ", "Right "), ("Right ", "Left "), ("left ", "right "), ("right ", "left ")) if a in n and n.replace(a, c, 1) not in names]
     record("Corpo", "Ossos, cartilagens e músculos dos dois lados", f"{len(bones) - len(lone)} de {len(bones)} com par ou na linha mediana", "todos", not lone, ("Modelo",), ", ".join(lone[:12]), value=len(lone))
     if CARDS.exists():
-        cards = json.loads(CARDS.read_text())["landmarks"]
+        file = json.loads(CARDS.read_text())
+        cards = file["landmarks"]
         depth = b.depth(np.array(list(AT.values())))
         stale = [k for k, d in zip(AT, depth) if k not in cards or abs(cards[k]["depthMm"] - d) > 0.6 or cards[k]["level"] != b.level(float(AT[k][1]), "body")]
         record("Corpo", "Fichas dos marcos com o nível e a profundidade medidos", f"{len(AT) - len(stale)} de {len(AT)} em dia", "todas", not stale, ("Modelo",), ", ".join(stale[:8]), value=len(stale))
+        # the heights from which the app tells the level of what the user palpates
+        off = max(abs(b.vertebrae[k][end] - value) for k, *ends in file["levels"]["bodies"] for end, value in zip(("top", "bottom"), ends))
+        overlap = min(a[2] - c[1] for a, c in zip(file["levels"]["bodies"], file["levels"]["bodies"][1:]) if a[0] != "C3")
+        record("Corpo", "Alturas dos corpos vertebrais nas fichas", f"a {off:.1f} mm das medidas; espaço mínimo entre dois corpos {overlap:.1f} mm", "0 a 0.3 mm; nenhum corpo sobre o vizinho", off <= 0.3 and overlap > 0, ("Modelo",), value=round(off, 2))
 
 
 def main() -> None:

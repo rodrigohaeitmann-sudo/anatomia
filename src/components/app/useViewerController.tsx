@@ -6,6 +6,7 @@ import type { QuizState } from "@/components/tools/StudyPanel";
 import { mm, resolvePoint } from "@/components/viewer/shared";
 import { allPacks, type PackView, type ViewOrientation } from "@/data/packs";
 import { surgicalSpaces } from "@/data/surgicalSpaces";
+import { seenFrom } from "@/lib/landmarkCards";
 import { attachmentsFor, landmarkById, layerLandmarks, loadLayerBuffers, partByMesh, regionByStructure, regionLookup, type LayerAttachment } from "@/lib/anatomyLayers";
 import { viewAnnotations, type AnnotationEntry, type LabelMode } from "@/lib/annotations";
 import { planCaseOf } from "@/lib/breastAnatomy";
@@ -170,6 +171,26 @@ export function useViewerController({ compact, active }: { compact: boolean; act
   const noteScope = free ? { packId: FREE_PACK, viewId: FREE_VIEW } : { packId: pack.id, viewId: view.id };
   const viewNotes = useMemo(() => notes.filter((note) => note.packId === noteScope.packId && note.viewId === noteScope.viewId), [notes, noteScope.packId, noteScope.viewId]);
 
+  /** what the search or an address asks for in the free mode: a structure, or a landmark on the bare skeleton (the id of a
+   * landmark opens its card), selected and framed */
+  const showWanted = useCallback((id: string) => {
+    const landmark = landmarkById.get(id);
+    setSelectedPart(null);
+    setActivePin(null);
+    if (landmark) {
+      setVisibility(Object.fromEntries(modelStructures.map((item) => [item.id, skeleton.includes(item.id) || item.id === landmark.structure])));
+      setDissection((current) => ({ ...current, layer: 0 }));
+      setSelected(null);
+      setSelectedLandmark(id);
+      setFocus({ structure: landmark.structure, nonce: Date.now(), point: landmark.point, from: seenFrom(id) });
+      return;
+    }
+    setVisibility((current) => ({ ...current, [id]: true }));
+    setSelectedLandmark(null);
+    setSelected(id);
+    setFocus({ structure: id, nonce: Date.now(), from: seenFrom(id) });
+  }, []);
+
   // opening a view applies its complete state (in the steps of a surgery, with the user's choices for the technique)
   useEffect(() => {
     const technique = view.surgery?.technique ?? null;
@@ -197,15 +218,10 @@ export function useViewerController({ compact, active }: { compact: boolean; act
     // a note opened from the list: its pin is shown open
     if (pendingPin.current) setActivePin(pendingPin.current);
     pendingPin.current = null;
-    // a structure asked for by the search: shown, selected and framed in the free mode
     const wanted = pendingSelect.current;
     pendingSelect.current = null;
-    if (wanted) {
-      setVisibility((current) => ({ ...current, [wanted]: true }));
-      setSelected(wanted);
-      setFocus({ structure: wanted, nonce: Date.now() });
-    }
-  }, [view, viewKey]);
+    if (wanted) showWanted(wanted);
+  }, [view, viewKey, showWanted]);
 
   // "continue where I left off": the last guided view, with its shape and arm
   useEffect(() => {
@@ -236,18 +252,13 @@ export function useViewerController({ compact, active }: { compact: boolean; act
     (structure?: string | null) => {
       setTool(null);
       if (mode === "free") {
-        if (structure) {
-          setVisibility((current) => ({ ...current, [structure]: true }));
-          setSelected(structure);
-          setSelectedLandmark(null);
-          setFocus({ structure, nonce: Date.now() });
-        }
+        if (structure) showWanted(structure);
         return;
       }
       pendingSelect.current = structure ?? null;
       setModeState("free");
     },
-    [mode],
+    [mode, showWanted],
   );
   const setMode = useCallback(
     (next: StudyMode) => {
@@ -356,6 +367,22 @@ export function useViewerController({ compact, active }: { compact: boolean; act
     setSelected(null);
     setSelectedPart(null);
     setActivePin(null);
+  };
+  const focusLandmark = (id: string) => {
+    const landmark = landmarkById.get(id);
+    if (landmark) setFocus({ structure: landmark.structure, nonce: Date.now(), point: review.store[id]?.point ?? landmark.point, from: seenFrom(id) });
+  };
+  /** the card of a landmark, chosen by name: its bone is shown and framed */
+  const openLandmark = (id: string) => {
+    const landmark = landmarkById.get(id);
+    if (!landmark) return;
+    setVisibility((current) => ({ ...current, [landmark.structure]: true }));
+    setSelected(null);
+    setSelectedPart(null);
+    setActivePin(null);
+    setSelectedLandmark(id);
+    focusLandmark(id);
+    if (compact) setTool(null);
   };
   const pickAttachment = (item: LayerAttachment) => {
     setSelectedLandmark(null);
@@ -674,6 +701,7 @@ export function useViewerController({ compact, active }: { compact: boolean; act
     focusStructure,
     showViewStructures,
     showAttachments,
+    openLandmark,
     showSkeleton,
     exportReview,
     choosePose,
@@ -691,7 +719,7 @@ export function useViewerController({ compact, active }: { compact: boolean; act
     startNote,
     saveNote,
     cancelNote,
-    setFocusPoint: (point: Landmark, structure: string) => setFocus({ structure, nonce: Date.now(), point }),
+    focusLandmark,
     renderViewer,
   };
 }

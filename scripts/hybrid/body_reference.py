@@ -28,6 +28,39 @@ SACRAL_TUBERCLES = {"S1": 0.18, "S2": 0.325, "S3": 0.485, "S4": 0.645}
 SACRAL_LIMITS = [0.305, 0.44, 0.60, 0.74]
 
 
+def crossings(p: np.ndarray, f: np.ndarray, start: np.ndarray, way: np.ndarray) -> np.ndarray:
+    """Where a line crosses a mesh: distances from its start, in order (less than 0: behind it)."""
+    a, e1, e2 = p[f[:, 0]], p[f[:, 1]] - p[f[:, 0]], p[f[:, 2]] - p[f[:, 0]]
+    h = np.cross(way, e2)
+    det = (e1 * h).sum(1)
+    use = np.abs(det) > 1e-12
+    a, e1, e2, h, det = a[use], e1[use], e2[use], h[use], det[use]
+    s = start - a
+    q = np.cross(s, e1)
+    u, w = (s * h).sum(1) / det, (q @ way) / det
+    return np.sort(((e2 * q).sum(1) / det)[(u >= 0) & (w >= 0) & (u + w <= 1)])
+
+
+def vertebral_body(p: np.ndarray, f: np.ndarray) -> dict:
+    """Top, bottom and centre of the body of a vertebra: between its end plates, on a line through its middle. (The extent of
+    the front part of the bone takes in the articular processes and the lips of a tilted body, and neighbours overlapped by
+    more than half a vertebra: a level told from it was one too high.)"""
+    front = p[:, 2].max()
+    near = p[front - p[:, 2] < 12]
+    x = float(np.median(near[:, 0]))
+    face = near[np.abs(near[:, 0] - x) < 9][:, 1]
+    y = float(face.max() + face.min()) / 2
+    # from the front of the body to the vertebral canal, then up and down from half way
+    through = [h for dx in (-4, 0, 4) for dy in (-3, 0, 3) if len(h := crossings(p, f, np.array([x + dx, y + dy, front + 5.0]), np.array([0.0, 0.0, -1.0]))) >= 2]
+    if not through:
+        return {"top": float(face.max()), "bottom": float(face.min()), "centre": np.array([x, y, front - 5.0])}
+    z = front + 5.0 - float(np.median([(h[0] + h[1]) / 2 for h in through]))
+    column = [crossings(p, f, np.array([x + dx, y, z + dz]), np.array([0.0, 1.0, 0.0])) for dx in (-5, 0, 5) for dz in (-3, 0, 3)]
+    up, down = [h[h > 0].min() for h in column if (h > 0).any()], [h[h < 0].max() for h in column if (h < 0).any()]
+    top, bottom = y + float(np.median(up)) if up else float(face.max()), y + float(np.median(down)) if down else float(face.min())
+    return {"top": top, "bottom": bottom, "centre": np.array([x, (top + bottom) / 2, z])}
+
+
 class Body:
     def __init__(self, directory: str = "model-meshes") -> None:
         self.directory = ROOT / "assets/build" / directory
@@ -83,16 +116,15 @@ class Body:
     # ---- vertebral levels ----------------------------------------------------------------------------
     @cached_property
     def vertebrae(self) -> dict[str, dict]:
-        """Of every vertebra, from C3 to L5: top, bottom and centre of the body (its anterior third) and the tip of the
-        spinous process; of S1 to S4, the tubercle of the median crest."""
+        """Of every vertebra, from C3 to L5: top, bottom and centre of the body and the tip of the spinous process; of S1
+        to S4, the tubercle of the median crest."""
         names = {f"C{i}": f"{ORDINALS[i - 1]} cervical vertebra" for i in range(3, 8)}
         names |= {f"T{i}": f"{ORDINALS[i - 1]} thoracic vertebra" for i in range(1, 13)}
         names |= {f"L{i}": f"{ORDINALS[i - 1]} lumbar vertebra" for i in range(1, 6)}
         out = {}
         for key, name in names.items():
-            p, _ = self.source(name)
-            front = p[p[:, 2] >= np.quantile(p[:, 2], 0.66)]
-            out[key] = {"top": float(front[:, 1].max()), "bottom": float(front[:, 1].min()), "centre": front.mean(0), "tip": p[np.argmin(p[:, 2])]}
+            p, f = self.source(name)
+            out[key] = {**vertebral_body(p, f), "tip": p[np.argmin(p[:, 2])]}
         sacrum, _ = self.source("Sacrum")
         top, bottom = float(sacrum[:, 1].max()), float(sacrum[:, 1].min())
         for key, share in SACRAL_TUBERCLES.items():

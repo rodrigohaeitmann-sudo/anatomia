@@ -17,12 +17,18 @@ export type QuizState = {
 };
 
 const structureLabel = new Map(modelStructures.map((item) => [item.id, item.label]));
+/** landmarks by bone, in the order of the model, for the list of cards */
+const landmarkGroups = [...new Set(layerLandmarks.map((item) => (item.category === "costela" ? "Costelas" : item.category === "hilo" ? "Hilos neurovasculares" : item.bone)))].map((bone) => ({
+  bone,
+  items: layerLandmarks.filter((item) => (item.category === "costela" ? "Costelas" : item.category === "hilo" ? "Hilos neurovasculares" : item.bone) === bone),
+}));
 const proximityTargets = modelStructures.filter((item) => item.group === "Nervos" || item.group === "Vasos");
 
 type Props = {
   study: StudyState;
   onStudy: (next: StudyState) => void;
   onSkeleton: () => void;
+  onOpenLandmark: (id: string) => void;
   rulerPoints: [number, number, number][];
   rulerMm: number | null;
   onClearRuler: () => void;
@@ -53,7 +59,7 @@ function Toggle({ on, onClick, icon: Icon, title, text }: { on: boolean; onClick
 }
 
 /** "Estudo" tab: bony landmarks, attachments, fibres, skin marking, perforator zones and tools. */
-export function StudyPanel({ study, onStudy, onSkeleton, rulerPoints, rulerMm, onClearRuler, quiz, quizPool, onQuizStart, onQuizNext, onQuizStop, review, onExportReview }: Props) {
+export function StudyPanel({ study, onStudy, onSkeleton, onOpenLandmark, rulerPoints, rulerMm, onClearRuler, quiz, quizPool, onQuizStart, onQuizNext, onQuizStop, review, onExportReview }: Props) {
   const set = (patch: Partial<StudyState>) => onStudy({ ...study, ...patch });
   const reviewed = Object.values(review);
   const target = quiz?.targetId ? layerLandmarks.find((item) => item.id === quiz.targetId) : null;
@@ -83,6 +89,22 @@ export function StudyPanel({ study, onStudy, onSkeleton, rulerPoints, rulerMm, o
         <button onClick={onSkeleton} className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-xs font-semibold text-ink hover:bg-surface-alt">
           Mostrar só os ossos (com marcos e fixações)
         </button>
+        <label className="block text-xs text-muted">
+          Ficha de um marco: nomes, como achar, por que importa e medidas
+          <select value="" onChange={(event) => event.target.value && onOpenLandmark(event.target.value)} className="mt-1 w-full rounded-xl border border-line bg-surface p-2 text-sm text-ink">
+            <option value="">Escolher pelo nome…</option>
+            {landmarkGroups.map((group) => (
+              <optgroup key={group.bone} label={group.bone}>
+                {group.items.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                    {item.palpable ? " (palpável)" : ""}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </label>
         <Toggle
           on={study.attachments === "all"}
           onClick={() => set({ attachments: study.attachments === "all" ? "selected" : "all" })}

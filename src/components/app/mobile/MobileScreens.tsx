@@ -9,6 +9,7 @@ import {
   groupById,
   groupIcon,
   groupShort,
+  hitKey,
   libraryEntries,
   packEntry,
   search,
@@ -284,12 +285,13 @@ export function MLibrary({ nav, group }: { nav: AppNav; group: string | null }) 
 
 // ---- Busca -----------------------------------------------------------------------------------------------
 
-type SearchFilter = "all" | "structure" | "view" | "pack";
+type SearchFilter = "all" | "structure" | "landmark" | "view" | "pack";
 const searchSuggestions = ["Peitoral maior", "Pedículo", "Rotter", "Torácico longo", "Ptose"];
 
 export function SearchResults({ hits, query, onPick, filter }: { hits: SearchHit[]; query: string; onPick: (hit: SearchHit) => void; filter: SearchFilter }) {
   const sections: { kind: SearchHit["kind"]; title: string }[] = [
     { kind: "structure", title: "Estruturas · abre no modo livre" },
+    { kind: "landmark", title: "Marcos · abre no modo livre" },
     { kind: "view", title: "Vistas" },
     { kind: "pack", title: "Packs" },
   ];
@@ -305,9 +307,9 @@ export function SearchResults({ hits, query, onPick, filter }: { hits: SearchHit
               <Lbl className="mb-2">{section.title}</Lbl>
               <Group>
                 {items.map((hit) => (
-                  <button key={hit.kind + (hit.kind === "structure" ? hit.id : hit.kind === "view" ? `${hit.packId}/${hit.viewIndex}` : hit.packId)} type="button" onClick={() => onPick(hit)} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-surface-alt">
+                  <button key={hitKey(hit)} type="button" onClick={() => onPick(hit)} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-surface-alt">
                     <div className="grid h-9 w-9 shrink-0 place-items-center rounded-[11px] border border-line-soft bg-surface-alt text-ink-2">
-                      {hit.kind === "structure" ? <span className="h-3 w-3 rounded-full shadow-[inset_0_0_0_1px_rgba(34,28,32,.18)]" style={{ background: hit.color }} /> : <Icon name={hit.kind === "view" ? "flow" : "book"} size={18} />}
+                      {hit.kind === "structure" ? <span className="h-3 w-3 rounded-full shadow-[inset_0_0_0_1px_rgba(34,28,32,.18)]" style={{ background: hit.color }} /> : <Icon name={hitIcon[hit.kind]} size={18} />}
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-[15.5px] font-semibold">
@@ -326,8 +328,10 @@ export function SearchResults({ hits, query, onPick, filter }: { hits: SearchHit
   );
 }
 
+export const hitIcon: Record<SearchHit["kind"], IconName> = { structure: "layers", landmark: "pin", view: "flow", pack: "book" };
+
 export const openHit = (nav: AppNav, hit: SearchHit) => {
-  if (hit.kind === "structure") nav.openFree(hit.id);
+  if (hit.kind === "structure" || hit.kind === "landmark") nav.openFree(hit.id);
   else if (hit.kind === "view") nav.openView(hit.packId, hit.viewIndex);
   else nav.openPack(hit.packId);
 };
@@ -342,7 +346,7 @@ export function MSearch({ nav }: { nav: AppNav }) {
       <div className="mx-auto flex w-full max-w-[560px] flex-1 flex-col overflow-hidden">
         <div className="flex shrink-0 items-center gap-2.5 px-[18px] pb-3.5 pt-2">
           <Circ icon="chevL" onClick={() => nav.back()} label="Voltar" />
-          <SearchField value={query} onChange={setQuery} autoFocus placeholder="Estrutura, vista ou pack" className="flex-1" />
+          <SearchField value={query} onChange={setQuery} autoFocus placeholder="Estrutura, marco, vista ou pack" className="flex-1" />
         </div>
         {query.trim().length >= 2 && (
           <div className="no-scrollbar flex shrink-0 gap-2 overflow-x-auto px-[22px] pb-4">
@@ -351,6 +355,9 @@ export function MSearch({ nav }: { nav: AppNav }) {
             </Pick>
             <Pick on={filter === "structure"} onClick={() => setFilter("structure")}>
               Estruturas · {count("structure")}
+            </Pick>
+            <Pick on={filter === "landmark"} onClick={() => setFilter("landmark")}>
+              Marcos · {count("landmark")}
             </Pick>
             <Pick on={filter === "view"} onClick={() => setFilter("view")}>
               Vistas · {count("view")}
@@ -362,7 +369,7 @@ export function MSearch({ nav }: { nav: AppNav }) {
         )}
         <div className="flex flex-1 flex-col gap-[18px] overflow-y-auto px-[22px] pb-8">
           {query.trim().length < 2 ? (
-            <Empty icon="search" title="Busque no atlas" sub="Estruturas abrem no modo livre, já selecionadas; vistas abrem no pack, no ponto certo.">
+            <Empty icon="search" title="Busque no atlas" sub="Estruturas e marcos abrem no modo livre, já selecionados; vistas abrem no pack, no ponto certo. Vale o nome em português, latim ou inglês.">
               <div className="flex flex-wrap justify-center gap-2">
                 {searchSuggestions.map((item) => (
                   <Pick key={item} size="s" onClick={() => setQuery(item)}>

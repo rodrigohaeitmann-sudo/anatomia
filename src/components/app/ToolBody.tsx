@@ -26,6 +26,7 @@ export function ToolBody({ ctl, wide = false }: { ctl: ViewerController; wide?: 
           study={ctl.study}
           onStudy={ctl.setStudy}
           onSkeleton={ctl.showSkeleton}
+          onOpenLandmark={ctl.openLandmark}
           rulerPoints={ctl.rulerPoints}
           rulerMm={ctl.rulerMm}
           onClearRuler={ctl.clearRuler}

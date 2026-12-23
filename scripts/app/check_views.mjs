@@ -8,7 +8,8 @@
  * model gives no error in the app, only a label that never shows or points to something else. Here each of them has to
  * exist, what a view emphasises, tints or labels has to be among the structures it shows, and no list says a thing twice.
  * With the meshes of the model decoded (assets/build/model-meshes), labels are also placed: one that lands far from
- * where it was meant to is reported.
+ * where it was meant to is reported. The cards are checked too: every structure of the anatomy has its name in English
+ * (and in Latin, where the Terminologia Anatomica has one), its source and licence; every landmark a whole card.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { register } from "node:module";
@@ -24,6 +25,10 @@ const { breastStateById } = await import("@/lib/breastStates");
 const { stepFramesOf, stepPoints } = await import("@/lib/mammaplastySteps");
 const { hiddenInSteps } = await import("@/lib/surgeryVisibility");
 const { planPoints } = await import("@/data/mammaplasty");
+const { structureNames } = await import("@/data/nomenclature");
+const { layerLandmarks } = await import("@/lib/anatomyLayers");
+const { landmarkDetail, landmarkFacts, landmarkMeasure, landmarkReference } = await import("@/lib/landmarkCards");
+const { modelSources, sourceOf } = await import("@/lib/modelSources");
 
 /** a label may land this far from the point it names, between its place in the text and the nearest vertex of its structure */
 const FAR_MM = 90;
@@ -153,6 +158,26 @@ for (const space of surgicalSpaces) {
   space.walls.flatMap((wall) => wall.structures).filter((id) => space.hide?.includes(id)).forEach((id) => say(`a parede ${id} está escondida`));
 }
 
+// ---- cards ----------------------------------------------------------------------------------------------------------
+where = "nomes";
+const anatomy = modelStructures.filter((structure) => !structure.plan && (structure.listed || structure.id === "skin-closures"));
+anatomy.filter(({ id }) => !structureNames[id]?.english).forEach(({ id }) => say(`a estrutura ${id} não tem nome em inglês`));
+Object.keys(structureNames).filter((id) => !structures.has(id)).forEach((id) => say(`a estrutura ${id} não existe`));
+where = "fontes";
+for (const source of new Set(modelMeshes.filter((mesh) => !sourceOf(mesh)).map((mesh) => mesh.source))) say(`${source} não está em modelSources.ts`);
+for (const source of modelSources) if ((!source.url && source.id !== "projeto") || !source.licenseUrl) say(`${source.id} sem endereço ou licença`);
+for (const { id } of layerLandmarks) {
+  where = `marco ${id}`;
+  const card = landmarkDetail(id);
+  if (!card) {
+    say("sem ficha");
+    continue;
+  }
+  for (const field of ["english", "find", "matters"]) if (!card[field]?.trim()) say(`sem ${field}`);
+  if (!landmarkMeasure(id) || !landmarkFacts(id).length) say("sem medida no modelo (scripts/hybrid/build_landmark_cards.py)");
+  for (const ref of [...card.refs, ...(landmarkMeasure(id)?.checks ?? []).flatMap((row) => row.refs)]) if (!landmarkReference(ref)?.label) say(`a referência ${ref} não existe`);
+}
+
 problems.forEach((line) => console.log(line));
-console.log(`${views} vistas, ${labels} rótulos e pontos de zona${existsSync(meshes) ? `, ${placed.size} postos sobre as malhas` : " (sem as malhas decodificadas: posições não conferidas)"}: ${problems.length ? `${problems.length} problemas` : "ok"}`);
+console.log(`${views} vistas, ${labels} rótulos e pontos de zona${existsSync(meshes) ? `, ${placed.size} postos sobre as malhas` : " (sem as malhas decodificadas: posições não conferidas)"}; ${anatomy.length} nomes de estruturas, ${layerLandmarks.length} fichas de marcos: ${problems.length ? `${problems.length} problemas` : "ok"}`);
 process.exit(problems.length ? 1 : 0);

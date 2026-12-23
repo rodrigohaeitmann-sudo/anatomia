@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { search, type SearchHit } from "@/lib/catalog";
+import { hitKey, search, type SearchHit } from "@/lib/catalog";
 import { Icon } from "@/components/ui/Icon";
 import { cx, Empty, Highlight, Lbl } from "@/components/ui/kit";
-import { openHit } from "../mobile/MobileScreens";
+import { hitIcon, openHit } from "../mobile/MobileScreens";
 import type { AppNav } from "../nav";
 import { WebPresent } from "../Present";
 import type { ViewerController } from "../useViewerController";
@@ -12,9 +12,9 @@ import { WebSide } from "./WebSide";
 import { WHome, WLibrary, WNotes, WSettings } from "./WebScreens";
 import { WebViewer } from "./WebViewer";
 
-const kindLabel: Record<SearchHit["kind"], string> = { structure: "Estrutura · modo livre", view: "Vista", pack: "Pack" };
+const kindLabel: Record<SearchHit["kind"], string> = { structure: "Estrutura · modo livre", landmark: "Marco · modo livre", view: "Vista", pack: "Pack" };
 
-/** ⌘K: structures, views and packs; arrows to move, Enter to open. */
+/** ⌘K: structures, landmarks, views and packs; arrows to move, Enter to open. */
 function SearchPalette({ nav, onClose }: { nav: AppNav; onClose: () => void }) {
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
@@ -43,7 +43,7 @@ function SearchPalette({ nav, onClose }: { nav: AppNav; onClose: () => void }) {
               else return;
               event.preventDefault();
             }}
-            placeholder="Estrutura, vista ou pack"
+            placeholder="Estrutura, marco, vista ou pack"
             className="min-w-0 flex-1 bg-transparent text-[17px] font-medium outline-none placeholder:font-normal placeholder:text-muted"
           />
           <span className="rounded-md bg-surface-alt px-1.5 py-0.5 font-mono text-[11.5px] text-muted">Esc</span>
@@ -52,21 +52,21 @@ function SearchPalette({ nav, onClose }: { nav: AppNav; onClose: () => void }) {
           {query.trim().length < 2 ? (
             <div className="px-3 py-4">
               <Lbl className="mb-2">Dica</Lbl>
-              <p className="text-sm text-ink-2">Estruturas abrem no modo livre, já selecionadas e enquadradas; vistas abrem no pack, no ponto certo.</p>
+              <p className="text-sm text-ink-2">Estruturas e marcos abrem no modo livre, já selecionados e enquadrados; vistas abrem no pack, no ponto certo. Vale o nome em português, latim ou inglês.</p>
             </div>
           ) : hits.length === 0 ? (
-            <Empty icon="search" title="Nada encontrado" sub={`Nenhuma estrutura, vista ou pack com “${query.trim()}”.`} />
+            <Empty icon="search" title="Nada encontrado" sub={`Nenhuma estrutura, marco, vista ou pack com “${query.trim()}”.`} />
           ) : (
             hits.map((hit, position) => (
               <button
-                key={`${hit.kind}:${hit.kind === "structure" ? hit.id : hit.kind === "view" ? `${hit.packId}/${hit.viewIndex}` : hit.packId}`}
+                key={hitKey(hit)}
                 type="button"
                 onMouseEnter={() => setIndex(position)}
                 onClick={() => open(hit)}
                 className={cx("flex w-full items-center gap-3 rounded-[14px] px-3 py-2.5 text-left", position === index && "bg-surface-alt")}
               >
                 <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[11px] border border-line-soft bg-surface text-ink-2">
-                  {hit.kind === "structure" ? <span className="h-3 w-3 rounded-full shadow-[inset_0_0_0_1px_rgba(34,28,32,.18)]" style={{ background: hit.color }} /> : <Icon name={hit.kind === "view" ? "flow" : "book"} size={18} />}
+                  {hit.kind === "structure" ? <span className="h-3 w-3 rounded-full shadow-[inset_0_0_0_1px_rgba(34,28,32,.18)]" style={{ background: hit.color }} /> : <Icon name={hitIcon[hit.kind]} size={18} />}
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[15px] font-semibold">
