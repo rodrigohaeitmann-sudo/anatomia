@@ -7,15 +7,17 @@ const ink = "#221C20";
 const roseDeep = "#8E5C68";
 const GAP = 4;
 const MAX_TEXT = 210;
+/** the name that answers a question is read whole */
+const maxText = (entry: AnnotationEntry) => (entry.mark ? 330 : MAX_TEXT);
 
 /**
  * Width of a pin with a pill (dot, gap, badge, text), estimated from the text for the declutter (Geist semibold:
  * ≈ 7.3 px per character at 13 px, 6.8 at 12 px). The pill itself takes its natural width.
  */
-function pillWidth(text: string, compact: boolean) {
+function pillWidth(text: string, compact: boolean, most: number) {
   const perChar = compact ? 6.8 : 7.3;
   const chrome = compact ? 12 + 8 + 2 + 3 + 18 + 6 + 9 : 12 + 8 + 2 + 4 + 20 + 6 + 11;
-  return Math.round(Math.min(MAX_TEXT, text.length * perChar) + chrome);
+  return Math.round(Math.min(most, text.length * perChar) + chrome);
 }
 
 type Box = { key: string; ax: number; ay: number; x: number; y: number; w: number; h: number; flip: boolean; offscreen: boolean; dot: boolean; covered: boolean };
@@ -34,7 +36,7 @@ const PALE = 0.55;
  * nearest free slot; a pill that would leave the visible area turns to the other side of its dot, and one that finds
  * no room becomes a disc. Anchors outside the visible area are held at the edge with a dashed leader, and a pin with no
  * free slot at all is drawn on its anchor. Points on the other side of the body have no pin (unless it is the open one);
- * those behind another structure come after the others and are drawn pale.
+ * those behind another structure come after the others and are drawn pale. What a question asks for always has its pin.
  */
 function declutter(pins: ProjectedPin[], entries: Map<string, AnnotationEntry>, width: number, height: number, safe: { top: number; bottom: number; right: number }, names: boolean, compact: boolean, order: string[], active: string | null): Box[] {
   const placed: Box[] = [];
@@ -42,21 +44,22 @@ function declutter(pins: ProjectedPin[], entries: Map<string, AnnotationEntry>, 
   const maxX = width - safe.right - 8;
   const minY = safe.top + 6;
   const maxY = height - safe.bottom - 6;
-  const later = (pin: ProjectedPin) => Number(pin.state !== "front" && pin.key !== active);
+  const always = (pin: ProjectedPin) => pin.key === active || Boolean(entries.get(pin.key)?.mark);
+  const later = (pin: ProjectedPin) => Number(pin.state !== "front" && !always(pin));
   const sorted = [...pins]
-    .filter((pin) => pin.visible && entries.has(pin.key) && (pin.state !== "far" || pin.key === active))
+    .filter((pin) => pin.visible && entries.has(pin.key) && (pin.state !== "far" || always(pin)))
     .sort((a, b) => later(a) - later(b) || order.indexOf(a.key) - order.indexOf(b.key));
   const hit = (a: { x: number; y: number; w: number; h: number }) => placed.some((b) => a.x < b.x + b.w + GAP && b.x < a.x + a.w + GAP && a.y < b.y + b.h + GAP && b.y < a.y + a.h + GAP);
   for (const pin of sorted) {
     const entry = entries.get(pin.key)!;
     const note = entry.kind === "note";
     const wantsPill = names || note;
-    const pillW = pillWidth(note ? entry.text.slice(0, NOTE_TEXT) : entry.text, compact);
+    const pillW = pillWidth(note ? entry.text.slice(0, NOTE_TEXT) : entry.text, compact, maxText(entry));
     const pillH = compact ? 26 : 28;
     const cx = Math.min(maxX - DISC / 2, Math.max(minX + DISC / 2, pin.x));
     const cy = Math.min(maxY - DISC / 2, Math.max(minY + DISC / 2, pin.y));
     const offscreen = Math.abs(cx - pin.x) > 1 || Math.abs(cy - pin.y) > 1;
-    const covered = pin.state !== "front";
+    const covered = pin.state !== "front" && !entry.mark;
     let best: Box | null = null;
     for (const pill of wantsPill ? [true, false] : [false]) {
       const w = pill ? pillW : DISC;
@@ -153,14 +156,14 @@ export function PinOverlay({ store, entries, activePin, onPin, onOpenDetails, on
             <button
               key={pin.key}
               type="button"
-              aria-label={note ? `Sua anotação: ${entry.text}` : `${entry.number}. ${entry.text}`}
+              aria-label={note ? `Sua anotação: ${entry.text}` : entry.mark ? entry.text : `${entry.number}. ${entry.text}`}
               onClick={press}
               title={pin.offscreen ? "Fora da área visível" : pin.covered ? `${entry.text} (atrás de outra estrutura)` : entry.text}
               className={`pointer-events-auto absolute grid place-items-center rounded-full border-[2.5px] text-[11px] font-bold shadow-pin transition-transform ${isActive ? "z-10 scale-110" : ""} ${pin.offscreen ? "border-dashed opacity-80" : ""}`}
               data-covered={pin.covered || undefined}
               style={{ opacity: pin.covered && !isActive ? PALE : undefined, width: pin.w, height: pin.h, left: pin.x, top: pin.y, borderColor: filled ? roseDeep : tone, background: filled ? roseDeep : "#FFFFFF", color: filled ? "#FCF9F6" : "#221C20" }}
             >
-              {note ? <PenGlyph size={13} color="#FCF9F6" /> : entry.number}
+              {note ? <PenGlyph size={13} color="#FCF9F6" /> : entry.mark ?? entry.number}
             </button>
           );
         }
@@ -169,7 +172,7 @@ export function PinOverlay({ store, entries, activePin, onPin, onOpenDetails, on
           <button
             key={pin.key}
             type="button"
-            aria-label={note ? `Sua anotação: ${entry.text}` : `${entry.number}. ${entry.text}`}
+            aria-label={note ? `Sua anotação: ${entry.text}` : entry.mark ? entry.text : `${entry.number}. ${entry.text}`}
             onClick={press}
             title={pin.offscreen ? "Estrutura fora da área visível" : pin.covered ? `${entry.text} (atrás de outra estrutura)` : entry.text}
             className={`pointer-events-auto absolute flex w-max items-center gap-2 ${pin.flip ? "flex-row-reverse" : ""} ${isActive ? "z-10" : ""}`}
@@ -183,9 +186,9 @@ export function PinOverlay({ store, entries, activePin, onPin, onOpenDetails, on
               style={{ background: strong ? roseDeep : "#FFFFFF", color: strong ? "#FCF9F6" : "#221C20", borderColor: strong ? "transparent" : "#E3D8CB" }}
             >
               <span className="grid shrink-0 place-items-center rounded-full text-[11px] font-bold" style={{ width: badge, height: badge, background: strong ? "#FFFFFF" : tone, color: strong ? roseDeep : "#FCF9F6" }}>
-                {note ? <PenGlyph size={11} color={roseDeep} /> : entry.number}
+                {note ? <PenGlyph size={11} color={roseDeep} /> : entry.mark ?? entry.number}
               </span>
-              <span className="truncate" style={{ maxWidth: note ? NOTE_TEXT * (compact ? 6.8 : 7.3) : MAX_TEXT }}>
+              <span className="truncate" style={{ maxWidth: note ? NOTE_TEXT * (compact ? 6.8 : 7.3) : maxText(entry) }}>
                 {entry.text}
               </span>
             </span>

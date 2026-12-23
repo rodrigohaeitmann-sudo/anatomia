@@ -7,7 +7,8 @@ import { Btn, Circ, cx, Empty, Lbl, ModeToggle, ToolButton } from "@/components/
 import { dockTools, modeOptions, toolBadge } from "../mobile/MobileViewer";
 import type { AppNav } from "../nav";
 import { ViewerPrompts } from "../Prompts";
-import { MoreList, NoteCard, ViewDetails, usePackProgress } from "../shared";
+import { QuestionCard } from "../QuestionCard";
+import { MoreList, NoteCard, ViewDetails, usePackProgress, usePractice } from "../shared";
 import { LandmarkCard, StructureCard } from "../StructureCard";
 import { ToolBody } from "../ToolBody";
 import { toolMeta } from "../ToolPanels";
@@ -15,7 +16,7 @@ import type { ViewerController } from "../useViewerController";
 
 const typing = (target: EventTarget | null) => target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
 
-/** Keyboard of the viewer: ← → views, L labels, A note, P palpation, G ruler, R centre, F focus, Esc closes. */
+/** Keyboard of the viewer: ← → views, L labels, A note, P palpation, G ruler, R centre, F focus, Esc closes; in a question, 1 to 9 choose and Enter goes on. */
 function useViewerKeys(ctl: ViewerController, setFocus: (update: (on: boolean) => boolean) => void) {
   const latest = useRef(ctl);
   latest.current = ctl;
@@ -23,6 +24,25 @@ function useViewerKeys(ctl: ViewerController, setFocus: (update: (on: boolean) =
     const onKey = (event: KeyboardEvent) => {
       if (typing(event.target) || event.metaKey || event.ctrlKey || event.altKey) return;
       const c = latest.current;
+      if (c.quiz?.question) {
+        if (/^[1-9]$/.test(event.key)) {
+          c.chooseOption(Number(event.key) - 1);
+          event.preventDefault();
+          return;
+        }
+        // (a focused button answers to Enter by itself)
+        if (event.key === "Enter" && !(event.target instanceof HTMLButtonElement)) {
+          if (c.quiz.result) c.nextQuiz();
+          else c.checkOrder();
+          event.preventDefault();
+          return;
+        }
+        // the card of a structure lies over the question
+        if (event.key === "Escape" && c.selected) {
+          c.deselect();
+          return;
+        }
+      }
       switch (event.key) {
         case "ArrowRight":
           if (!c.free) c.nextView();
@@ -110,6 +130,7 @@ function TopBar({ ctl, nav, menu, onMenu }: { ctl: ViewerController; nav: AppNav
 
 function ViewList({ ctl }: { ctl: ViewerController }) {
   const progress = usePackProgress(ctl.pack.id);
+  const practice = usePractice(ctl.pack.id);
   const noteCount = ctl.viewNotes.length;
   return (
     <aside aria-label="Vistas do pack" className="flex w-[280px] shrink-0 flex-col border-r border-line bg-surface narrow:w-[236px]">
@@ -134,6 +155,18 @@ function ViewList({ ctl }: { ctl: ViewerController }) {
           );
         })}
       </div>
+      <button type="button" onClick={() => ctl.openTool("quiz")} aria-pressed={ctl.tool === "quiz"} className="mt-auto flex shrink-0 items-center gap-3 border-t border-line-soft px-[22px] py-3.5 text-left transition-colors hover:bg-surface-alt">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-sage-tint text-sage-deep">
+          <Icon name="check" size={17} stroke={2} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[14.5px] font-semibold leading-snug">Autoavaliação</span>
+          <span className="block text-xs text-muted">
+            {practice.known} de {practice.total} certas
+          </span>
+        </span>
+        <Icon name="chevR" size={15} color="#B6ADB1" />
+      </button>
     </aside>
   );
 }
@@ -156,8 +189,8 @@ function ViewInfo({ ctl }: { ctl: ViewerController }) {
           <Btn variant="warm" full={false} className="h-12 w-14" onClick={ctl.prevView} disabled={ctl.viewIndex === 0} aria-label="Vista anterior">
             <Icon name="arrowL" size={19} />
           </Btn>
-          <Btn icon={next ? "arrowR" : undefined} className="h-12 min-w-0 text-[15px]" onClick={ctl.nextView} disabled={!next}>
-            <span className="truncate">{next ? next.title : "Última vista do pack"}</span>
+          <Btn icon={next ? "arrowR" : "check"} className="h-12 min-w-0 text-[15px]" onClick={next ? ctl.nextView : () => ctl.openTool("quiz")}>
+            <span className="truncate">{next ? next.title : "Autoavaliação do pack"}</span>
           </Btn>
         </div>
         <div className="mt-2.5 text-center text-[12.5px] text-muted">← → vistas · L rótulos · A anotar · P palpar · G régua</div>
@@ -213,6 +246,8 @@ export function WebViewer({ ctl, nav }: { ctl: ViewerController; nav: AppNav }) 
   const [menu, setMenu] = useState(false);
   useViewerKeys(ctl, setFocus);
   const card = Boolean(ctl.selected || ctl.selectedLandmark);
+  // a question with options takes the column of the view, whose text would answer it
+  const question = ctl.quiz?.question && !focus ? ctl.quiz : null;
   // the free mode keeps a tool in its left column (Camadas by default)
   useEffect(() => {
     if (ctl.free && !ctl.tool) ctl.setTool("layers");
@@ -245,7 +280,7 @@ export function WebViewer({ ctl, nav }: { ctl: ViewerController; nav: AppNav }) 
             <Circ icon={focus ? "collapse" : "expand"} tone="glass" size={40} iconSize={18} onClick={() => setFocus((on) => !on)} label={focus ? "Mostrar painéis (F)" : "Foco no modelo (F)"} />
           </div>
           {/* over the dock; on top while a panel stands there (the shape or the arm, changed under the tape) */}
-          <ViewerPrompts ctl={ctl} className={cx("absolute mx-auto", ctl.free ? "inset-x-[18px] bottom-[18px] max-w-[520px]" : ctl.tool ? "left-[18px] right-[80px] top-[18px] max-w-[560px]" : "inset-x-[18px] bottom-[86px] max-w-[520px]")} />
+          {!question && <ViewerPrompts ctl={ctl} className={cx("absolute mx-auto", ctl.free ? "inset-x-[18px] bottom-[18px] max-w-[520px]" : ctl.tool ? "left-[18px] right-[80px] top-[18px] max-w-[560px]" : "inset-x-[18px] bottom-[86px] max-w-[520px]")} />}
           {!ctl.free && (
             <>
               {ctl.tool && (
@@ -262,9 +297,11 @@ export function WebViewer({ ctl, nav }: { ctl: ViewerController; nav: AppNav }) 
           )}
         </div>
         {!focus && (
-          <aside aria-label={card ? "Ficha anatômica" : "Vista"} className="flex w-[360px] shrink-0 flex-col border-l border-line bg-surface narrow:w-[320px]">
+          <aside aria-label={card ? "Ficha anatômica" : question ? "Pergunta" : "Vista"} className="flex w-[360px] shrink-0 flex-col border-l border-line bg-surface narrow:w-[320px]">
             {card ? (
               <div className="overflow-y-auto px-6 pb-6 pt-[22px]">{ctl.selectedLandmark ? <LandmarkCard key={ctl.selectedLandmark} ctl={ctl} /> : <StructureCard key={`${ctl.selected}`} ctl={ctl} variant="panel" />}</div>
+            ) : question ? (
+              <QuestionCard ctl={ctl} quiz={question} panel className="overflow-y-auto" />
             ) : ctl.free ? (
               <FreeHint ctl={ctl} nav={nav} />
             ) : (

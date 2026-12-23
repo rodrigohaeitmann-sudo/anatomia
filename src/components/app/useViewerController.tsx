@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AnatomyViewer, type FocusRequest, type NotePin, type QuizTarget, type SectionReport, type SkinMode } from "@/components/AnatomyViewer";
+import { AnatomyViewer, type AskedStructure, type FocusRequest, type NotePin, type QuizTarget, type SectionReport, type SkinMode } from "@/components/AnatomyViewer";
 import type { WayOnSkin } from "@/components/viewer/bodyNow";
 import { mm, resolvePoint } from "@/components/viewer/shared";
 import { allPacks, type PackView } from "@/data/packs";
@@ -14,7 +14,8 @@ import { breastStateById } from "@/lib/breastStates";
 import { isReconstruction, stepCaseOf, stepSkinIdsOf, stepStructuresOf, stepVesselIdsOf } from "@/lib/mammaplastySteps";
 import { hybridTorsoModel, modelStructures, structureGroups, type Landmark } from "@/lib/modelConfig";
 import type { Palpation } from "@/lib/palpation";
-import { FOUND_MM, landmarksOn, nextQuestion, palpableLandmarks, type QuizKind, type QuizResult } from "@/lib/quiz";
+import { FOUND_MM, landmarksOn, nextKind, nextQuestion, palpableLandmarks, type QuizKind, type QuizResult } from "@/lib/quiz";
+import { isRight, questionIds, questionOf, type Question } from "@/lib/quizQuestions";
 import { useReview } from "@/lib/review";
 import { axisComponent } from "@/lib/sectioning";
 import { addNote, FREE_PACK, FREE_VIEW, readQuiz, recordAnswer, recordState, recordVisit, updateNote, useNotes, useSettings, type Note } from "@/lib/store";
@@ -25,7 +26,7 @@ import { defaultCut, defaultDissection, defaultStudy, hiddenByLayer, skeleton, t
 
 export type StudyMode = "guided" | "free";
 /** tools of the dock / toolbar, plus the panels reached from the "more" menu */
-export type ToolId = "layers" | "cut" | "shape" | "arm" | "note" | "study" | "dissection" | "structures";
+export type ToolId = "layers" | "cut" | "shape" | "arm" | "note" | "study" | "quiz" | "dissection" | "structures";
 
 const neuroGroups = new Set(["Vasos", "Nervos"]);
 const skeletonOnly = (): StructureVisibility => Object.fromEntries(modelStructures.map((item) => [item.id, skeleton.includes(item.id)]));
@@ -34,8 +35,13 @@ const skeletonLandmarks = landmarksOn((id) => skeleton.includes(id));
 /** A question of the self-assessment on the screen, and the answers since it was started. */
 export type QuizState = {
   kind: QuizKind;
-  /** what is asked: a landmark */
+  /** the kinds that take turns: one, or all those of the pack */
+  kinds: QuizKind[];
+  /** what is asked: a landmark, or the id of a question with options */
   id: string | null;
+  /** a question with options, and those tapped, in the order they were tapped */
+  question: Question | null;
+  given: number[];
   /** where the bone was touched, or the skin */
   guess: Landmark | null;
   finger: SkinAnchor | null;
@@ -107,7 +113,7 @@ export function useViewerController({ compact, active }: { compact: boolean; act
   const [viewIndex, setViewIndexState] = useState(0);
   const [visibility, setVisibility] = useState<StructureVisibility>(() => visibilityFor(allPacks[0].pack.views[0]));
   const [viewMode, setViewMode] = useState<ViewMode>("anatomical");
-  const [resetSignal, setResetSignal] = useState(0);
+  const [frameSignal, setFrameSignal] = useState(0);
   const [cut, setCut] = useState<CutState>(defaultCut);
   const [dissection, setDissection] = useState<DissectionState>(defaultDissection);
   const [selected, setSelected] = useState<string | null>(null);
@@ -192,8 +198,8 @@ export function useViewerController({ compact, active }: { compact: boolean; act
     setFocus({ structure: id, nonce: Date.now(), from: seenFrom(id) });
   }, []);
 
-  // opening a view applies its complete state (in the steps of a surgery, with the user's choices for the technique)
-  useEffect(() => {
+  /** the complete state of a view (in the steps of a surgery, with the user's choices for the technique) */
+  const applyView = useCallback((view: PackView, viewKey: string) => {
     const technique = view.surgery?.technique ?? null;
     const prefs = technique ? (stepPrefsRef.current?.technique === technique ? stepPrefsRef.current : { technique, overrides: {}, skin: "auto" as SkinMode }) : null;
     stepPrefsRef.current = prefs;
@@ -223,7 +229,8 @@ export function useViewerController({ compact, active }: { compact: boolean; act
     const wanted = pendingSelect.current;
     pendingSelect.current = null;
     if (wanted) showWanted(wanted);
-  }, [view, viewKey, showWanted]);
+  }, [showWanted]);
+  useEffect(() => applyView(view, viewKey), [view, viewKey, applyView]);
 
   // "continue where I left off": the last guided view, with its shape and arm
   useEffect(() => {
@@ -304,42 +311,92 @@ export function useViewerController({ compact, active }: { compact: boolean; act
   const hidden = useMemo(() => hiddenByLayer(dissection.layer), [dissection.layer]);
   /** landmarks of the bones on the screen; with none there, the exercise brings the skeleton itself */
   const shownLandmarks = useMemo(() => landmarksOn((id) => visibility[id] && !hidden.has(id)), [visibility, hidden]);
-  const quizIds = useMemo(() => ({ landmark: shownLandmarks.length ? shownLandmarks : skeletonLandmarks, palpate: palpableLandmarks, identify: [], order: [], relation: [] }) as Record<QuizKind, string[]>, [shownLandmarks]);
-  const beforeQuiz = useRef<{ viewKey: string; visibility: StructureVisibility } | null>(null);
-  const ask = (kind: QuizKind, session: QuizResult[], last: string | null) => {
+  // the questions with options are those of the pack, or of the whole model in the free mode
+  const quizPack = free ? null : pack;
+  const optionIds = useMemo(() => questionIds(quizPack), [quizPack]);
+  const quizIds = useMemo((): Record<QuizKind, string[]> => ({ landmark: shownLandmarks.length ? shownLandmarks : skeletonLandmarks, palpate: palpableLandmarks, ...optionIds }), [shownLandmarks, optionIds]);
+  const beforeQuiz = useRef<{ viewKey: string; visibility: StructureVisibility; dissection: DissectionState; cut: CutState } | null>(null);
+  /** the view of a question, as the pack draws it and from its own camera, whatever was changed in it */
+  const showQuestionView = (question: Question | null) => {
+    if (!question?.at) return;
+    if (question.at.view !== viewIndex) setViewIndexState(question.at.view);
+    else applyView(view, viewKey);
+    setFrameSignal((value) => value + 1);
+  };
+  const ask = (kinds: QuizKind[], session: QuizResult[], last: string | null) => {
+    const kind = nextKind(kinds, quizIds, readQuiz()) ?? kinds[0];
     const id = nextQuestion(kind, quizIds[kind], readQuiz(), last);
-    setQuiz({ kind, id, guess: null, finger: null, result: null, session });
+    const question = id ? questionOf(kind, id, quizPack, viewIndex) : null;
+    setQuiz({ kind, kinds, id, question, given: [], guess: null, finger: null, result: null, session });
+    deselect();
     // the finger starts from the whole trunk, seen from the side on which the landmark is felt
     if (kind === "palpate" && id) setFocus({ structure: TRUNK_SKIN, nonce: Date.now(), ...WHOLE_TRUNK, from: [0, 0, (seenFrom(id)?.[2] ?? 1) < 0 ? -1 : 1] });
+    if (kind !== "identify" || !id) return;
+    showQuestionView(question);
+    // in the free mode the structure stands alone on the bones, from the side on which it is seen
+    if (free) {
+      setVisibility({ ...skeletonOnly(), [id]: true });
+      setDissection(defaultDissection);
+      setCut(defaultCut);
+      setFocus({ structure: id, nonce: Date.now(), from: seenFrom(id), distance: 1 });
+    }
   };
-  const startQuiz = (kind: QuizKind) => {
+  const startQuiz = (kinds: QuizKind[]) => {
     leaveTools();
     setAdjusting(null);
     setDraft(null);
-    deselect();
-    if (kind === "landmark" && !shownLandmarks.length) {
-      beforeQuiz.current = { viewKey, visibility };
+    const bones = kinds[0] === "landmark" && !shownLandmarks.length;
+    if (bones || (free && kinds.includes("identify"))) beforeQuiz.current = { viewKey, visibility, dissection, cut };
+    if (bones) {
       setVisibility(skeletonOnly());
       setDissection((current) => ({ ...current, layer: 0 }));
     }
-    ask(kind, [], null);
+    ask(kinds, [], null);
     uncover();
   };
-  const nextQuiz = () => quiz && ask(quiz.kind, quiz.session, quiz.id);
+  const nextQuiz = () => quiz && ask(quiz.kinds, quiz.session, quiz.id);
   const stopQuiz = () => {
-    if (quiz?.kind === "palpate") setFocus(null);
-    if (beforeQuiz.current?.viewKey === viewKey) setVisibility(beforeQuiz.current.visibility);
+    if (quiz?.kind === "palpate" || beforeQuiz.current) setFocus(null);
+    if (beforeQuiz.current?.viewKey === viewKey) {
+      setVisibility(beforeQuiz.current.visibility);
+      setDissection(beforeQuiz.current.dissection);
+      setCut(beforeQuiz.current.cut);
+    }
     beforeQuiz.current = null;
     setQuiz(null);
   };
+  // the questions are left with the pack they belong to
+  useEffect(() => {
+    beforeQuiz.current = null;
+    setQuiz(null);
+  }, [quizPack]);
   /** the first answer counts */
-  const answerQuiz = useCallback((given: Partial<Pick<QuizState, "guess">>, resultOf: (current: QuizState) => QuizResult) => {
+  const answerQuiz = useCallback((given: Partial<Pick<QuizState, "guess" | "given">>, resultOf: (current: QuizState) => QuizResult) => {
     setQuiz((current) => {
       if (!current?.id || current.result) return current;
       const result = resultOf(current);
       return { ...current, ...given, result, session: [...current.session, result] };
     });
   }, []);
+  /** an option tapped: the answer, or the next place in the order (tapped again, it gives its place back) */
+  const chooseOption = (index: number) => {
+    if (!quiz?.question || quiz.result || index >= quiz.question.options.length) return;
+    if (quiz.question.kind !== "order") {
+      answerQuiz({ given: [index] }, ({ question }) => ({ ok: isRight(question!, [index]) }));
+      return;
+    }
+    setQuiz((current) => {
+      if (!current?.question || current.result) return current;
+      if (current.given.includes(index)) return { ...current, given: current.given.filter((item) => item !== index) };
+      const given = [...current.given, index];
+      // the last one has only one place left
+      const left = current.question.options.map((_, i) => i).filter((i) => !given.includes(i));
+      return { ...current, given: left.length === 1 ? [...given, ...left] : given };
+    });
+  };
+  const checkOrder = () => {
+    if (quiz?.question?.kind === "order" && quiz.given.length === quiz.question.options.length) answerQuiz({}, ({ question, given }) => ({ ok: isRight(question!, given) }));
+  };
   // (kept once per answer, not inside the state update, which React may run twice)
   const answered = quiz?.result ? quiz : null;
   useEffect(() => {
@@ -360,7 +417,7 @@ export function useViewerController({ compact, active }: { compact: boolean; act
   const measureTo = (end: RulerEnd) => setRulerEnds((ends) => (ends.length >= 2 ? [end] : [...ends, end]));
   const handlePick = (structure: string | null, info?: PickInfo) => {
     if (quiz) {
-      const target = quiz.id && !quiz.result ? landmarkById.get(quiz.id) : undefined;
+      const target = quiz.id && !quiz.question && !quiz.result ? landmarkById.get(quiz.id) : undefined;
       if (!target || !info) return;
       if (quiz.kind === "palpate") {
         const { anchor } = info;
@@ -637,7 +694,7 @@ export function useViewerController({ compact, active }: { compact: boolean; act
     pendingPin.current = key;
     setActivePin(key);
   };
-  const resetCamera = () => setResetSignal((value) => value + 1);
+  const resetCamera = () => setFrameSignal((value) => value + 1);
   // the skin is felt closed: neither cut nor dissected, whatever the user had open, which comes back afterwards
   const palpating = study.palpate || quiz?.kind === "palpate";
   // the tape lies on the skin that is on the screen, of the trunk or of the step
@@ -645,6 +702,18 @@ export function useViewerController({ compact, active }: { compact: boolean; act
   const rulerAlongSkin = study.rulerOnSkin && skinShown;
   const shownStudy: StudyState = quiz ? { ...study, landmarks: false } : study.palpate ? { ...study, landmarks: false, attachments: "selected", fibres: "off", proximity: null } : { ...study, rulerOnSkin: rulerAlongSkin };
 
+  /** what a question with options shows on the model: what it asks for, or what its answer was about */
+  const asked = useMemo((): AskedStructure | null => {
+    if (!quiz?.question) return null;
+    const { question, result } = quiz;
+    if (question.kind === "identify") {
+      // (nothing while another view of the pack is looked at)
+      if (question.at && question.at.view !== viewIndex) return null;
+      return { about: question.about, pin: question.at?.pin ?? null, name: result ? question.options[question.right[0]] : null };
+    }
+    const about = result ? question.about.filter((id) => visibility[id] && !hidden.has(id)) : [];
+    return about.length ? { about, pin: null, name: null } : null;
+  }, [quiz?.question, quiz?.result, viewIndex, visibility, hidden]); // eslint-disable-line react-hooks/exhaustive-deps
   const quizTarget = useMemo((): QuizTarget | null => {
     if (!quiz?.id || (quiz.kind !== "landmark" && quiz.kind !== "palpate")) return null;
     return { kind: quiz.kind, id: quiz.id, name: landmarkById.get(quiz.id)?.name ?? quiz.id, guess: quiz.guess, finger: quiz.finger };
@@ -658,7 +727,7 @@ export function useViewerController({ compact, active }: { compact: boolean; act
         caption={free ? "Modelo completo" : `${pack.title} · ${view.title}`}
         visibility={visibility}
         viewMode={viewMode}
-        resetSignal={resetSignal}
+        frameSignal={frameSignal}
         modelPath={modelPath}
         lowPower={lowPower}
         cut={palpating ? defaultCut : cut}
@@ -683,6 +752,7 @@ export function useViewerController({ compact, active }: { compact: boolean; act
         rulerEnds={rulerEnds}
         onRuler={setRulerWay}
         quiz={quizTarget}
+        asked={asked}
         onExam={handleExam}
         onPickLandmark={pickLandmark}
         onPickAttachment={pickAttachment}
@@ -690,10 +760,10 @@ export function useViewerController({ compact, active }: { compact: boolean; act
         onPoseSettled={handlePoseSettled}
         breast={breast}
         onBreastSettled={handleBreastSettled}
-        skinMode={view.surgery ? stepPrefs?.skin ?? "auto" : "auto"}
+        skinMode={view.surgery && quiz?.kind !== "identify" ? stepPrefs?.skin ?? "auto" : "auto"}
         onSkinMode={view.surgery ? chooseSkinMode : undefined}
         userTranslucent={userTranslucent}
-        notePins={options?.notes === false ? [] : notePins}
+        notePins={options?.notes === false || quiz ? [] : notePins}
         onOpenNote={(key) => {
           const note = viewNotes.find((item) => `note:${item.id}` === key);
           if (note) startNote({ note });
@@ -753,6 +823,7 @@ export function useViewerController({ compact, active }: { compact: boolean; act
     rulerAlongSkin,
     quiz,
     quizIds,
+    asked,
     adjusting,
     setAdjusting,
     review,
@@ -788,6 +859,9 @@ export function useViewerController({ compact, active }: { compact: boolean; act
     startQuiz,
     nextQuiz,
     stopQuiz,
+    chooseOption,
+    checkOrder,
+    showQuestionView,
     openDetails,
     pickLegend,
     deselect,

@@ -131,6 +131,13 @@ export function annotationAnchors(view: PackView, space: SurgicalSpace | null, s
   return anchors;
 }
 
+/** The point a question of the self-assessment is about: a label of the view ("label:2") or one of its points to ask ("ask:0"). */
+export function askedPoint(view: PackView, pin: string, snap: Snapper | null): Landmark | undefined {
+  const [list, index] = pin.split(":");
+  const point = (list === "ask" ? view.ask : view.labels)?.[Number(index)];
+  return point && resolveAnchored(point, snap);
+}
+
 function wallPoint(structures: string[], centre: Landmark, snap: Snapper | null) {
   const points = structures.map((id) => (snap ? snap(id, centre) : structureById.get(id)?.labelAnchor)).filter((p): p is Landmark => Boolean(p));
   return points.sort((a, b) => v3(a).distanceTo(v3(centre)) - v3(b).distanceTo(v3(centre)))[0];

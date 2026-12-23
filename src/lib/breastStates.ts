@@ -20,6 +20,7 @@ export type BreastMeasurement = {
   notchToNippleMm: number;
   /** nipple to fold along the lower pole skin */
   nippleToFoldSkinMm: number;
+  /** from the plane of the midline to the nipple, straight across */
   nippleToMidlineMm: number;
   projectionMm: number;
   nipple: [number, number, number];
@@ -34,6 +35,7 @@ export type BreastMeasurement = {
 };
 
 const raw = data as unknown as BreastModelParams & {
+  unitsPerMm: number;
   bin: string;
   skin: string;
   sides: Record<BreastSideId, BreastSideData>;
@@ -54,6 +56,12 @@ export const breastStateAt = (level: number) => (level >= 1 ? breastStates[Math.
 
 /** Measurements of the operative breast in a state ("rest" = no state). */
 export const measurementsOf = (id: string | null | undefined, side: BreastSideId = "op") => breastMeasurements[side][id ?? "rest"];
+
+/** From one nipple to the other, in a straight line (mm). */
+export function betweenNipples(id: string | null | undefined) {
+  const [a, b] = [measurementsOf(id).nipple, measurementsOf(id, "contra").nipple];
+  return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / raw.unitsPerMm;
+}
 
 /** Mesh names deformed by each side; the trunk skin carries both breasts. */
 export const breastMeshSides = new Map<string, BreastSideId[]>();

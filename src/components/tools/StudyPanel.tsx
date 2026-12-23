@@ -1,15 +1,12 @@
 "use client";
 
-import { Bone, Crosshair, Download, Hand, Map as MapIcon, MapPin, PenLine, Radar, Ruler, Spline, Waypoints } from "lucide-react";
-import { sessionText } from "@/components/app/Prompts";
+import { Bone, Crosshair, Download, Hand, Map as MapIcon, PenLine, Radar, Ruler, Spline, Waypoints } from "lucide-react";
 import type { ViewerController } from "@/components/app/useViewerController";
 import { proximityRamp } from "@/components/viewer/HybridModel";
 import { landmarkColors } from "@/components/viewer/StudyLayers";
 import { references } from "@/data/literature";
 import { boneFit, layerLandmarks, perforatorZones, skinMarkings } from "@/lib/anatomyLayers";
 import { modelStructures } from "@/lib/modelConfig";
-import { learned, type QuizKind } from "@/lib/quiz";
-import { useQuizStore } from "@/lib/store";
 import type { StudyState } from "@/lib/viewerTypes";
 
 const structureLabel = new Map(modelStructures.map((item) => [item.id, item.label]));
@@ -20,51 +17,7 @@ const landmarkGroups = [...new Set(layerLandmarks.map((item) => (item.category =
 }));
 const proximityTargets = modelStructures.filter((item) => item.group === "Nervos" || item.group === "Vasos");
 
-const exercises: { kind: QuizKind; icon: typeof Bone; title: string; text: string }[] = [
-  { kind: "palpate", icon: Hand, title: "Palpe e confirme", text: "O app pede um marco e você toca a pele onde o sentiria. A janela mostra então o osso e quanto faltou." },
-  { kind: "landmark", icon: MapPin, title: "Encontre o marco no osso", text: "Toque o marco direto no esqueleto; o erro é medido em mm." },
-];
 const sectionTitle = "text-[11.5px] font-semibold uppercase tracking-[1.5px]";
-
-/** Exercises with what was learned so far; the ones answered wrong come back first. */
-function Exercises({ ctl }: { ctl: ViewerController }) {
-  const store = useQuizStore();
-  const { quiz } = ctl;
-  return (
-    <section className="space-y-2">
-      <h3 className={`${sectionTitle} text-muted`}>Autoavaliação</h3>
-      {exercises.map(({ kind, icon: Icon, title, text }) => {
-        const ids = ctl.quizIds[kind];
-        const known = learned(kind, ids, store);
-        const running = quiz?.kind === kind;
-        return (
-          <div key={kind} className={`rounded-2xl border p-2.5 ${running ? "border-transparent bg-warm" : "border-line bg-surface"}`}>
-            <div className="flex items-start gap-3">
-              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-surface-alt text-ink-2">
-                <Icon size={18} />
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-ink">{title}</p>
-                <p className="text-xs leading-snug text-muted">{running ? sessionText(quiz) ?? "Responda sobre o modelo." : text}</p>
-              </div>
-              <button type="button" onClick={() => (running ? ctl.stopQuiz() : ctl.startQuiz(kind))} disabled={!ids.length} className={`shrink-0 rounded-xl px-3 py-2 text-xs font-semibold disabled:opacity-40 ${running ? "bg-surface text-ink" : "bg-ink text-on-ink"}`}>
-                {running ? "Encerrar" : "Começar"}
-              </button>
-            </div>
-            <div className="mt-2 flex items-center gap-2" title="Perguntas cuja última resposta foi certa">
-              <span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-line-soft">
-                <span className="block h-full rounded-full bg-sage-deep" style={{ width: `${(100 * known) / (ids.length || 1)}%` }} />
-              </span>
-              <span className="text-[11px] text-muted">
-                {known} de {ids.length} certas
-              </span>
-            </div>
-          </div>
-        );
-      })}
-    </section>
-  );
-}
 
 function Toggle({ on, onClick, icon: Icon, title, text }: { on: boolean; onClick: () => void; icon: typeof Bone; title: string; text: string }) {
   return (
@@ -83,7 +36,7 @@ function Toggle({ on, onClick, icon: Icon, title, text }: { on: boolean; onClick
   );
 }
 
-/** Panel "Estudo": tools that work on the model, self-assessment, bony landmarks, attachments, fibres, marking and zones. */
+/** Panel "Estudo": tools that work on the model, bony landmarks, attachments, fibres, marking and zones. */
 export function StudyPanel({ ctl }: { ctl: ViewerController }) {
   const { study } = ctl;
   const set = (patch: Partial<StudyState>) => ctl.chooseStudy({ ...study, ...patch });
@@ -138,8 +91,6 @@ export function StudyPanel({ ctl }: { ctl: ViewerController }) {
           )}
         </div>
       </section>
-
-      <Exercises ctl={ctl} />
 
       <section className="space-y-2">
         <h3 className={`${sectionTitle} text-muted`}>Camadas</h3>

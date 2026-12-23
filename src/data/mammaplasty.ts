@@ -41,7 +41,7 @@ type Measurements = {
   /** periareolar ring: skin taken above, below and beside the areola */
   ringMarginsMm?: { top: number; bottom: number; side: number };
 };
-type TechniqueId = "pitanguy" | "wise" | "vertical" | "lejour" | "orlando" | "periareolar" | "thorek";
+export type TechniqueId = "pitanguy" | "wise" | "vertical" | "lejour" | "orlando" | "periareolar" | "thorek";
 /** Skin pattern: inverted T without keyhole, Wise keyhole, vertical dome, periareolar ring. */
 type SkinPattern = "t" | "keyhole" | "dome" | "ring";
 type Technique = { label: string; short?: string; skin?: SkinPattern; pattern: string; pedicle: string; resection: string; marking: string; technique?: TechniqueId; measurements: Measurements };
@@ -76,6 +76,8 @@ plans.forEach((plan) =>
   }),
 );
 const keysOf = (planCase: PlanCaseId) => Object.keys(techniques).filter((key) => techniques[key].case === planCase);
+/** The technique behind a key ("wise-g4" is "wise"); undefined for what is not a mammaplasty. */
+export const techniqueOf = (key: string): TechniqueId | undefined => techniques[key]?.technique;
 /** Ptosis II is the reference case: its dimensions were the ones accepted in review. */
 const reference = plans.find((plan) => (plan.case ?? "ptose-2") === "ptose-2") ?? plans[0];
 const dims = reference.dimensions;
@@ -868,7 +870,7 @@ Object.keys(techniques).forEach((key) => {
     surgical: ["Ligue no menu de estruturas ou no botão Vasos; a escolha vale para todos os passos da técnica"],
   };
   planDetails[`mamo-step-sutures-areola-${key}`] = {
-    summary: `${graft ? "Sutura do enxerto" : "Sutura da aréola"}: ${s.seams.areola}. Cada fio liga um ponto da borda da pele a um ponto da borda da aréola.`,
+    summary: `${graft ? "Sutura do enxerto" : "Sutura da aréola"}: cada fio liga um ponto da borda da pele a um ponto da borda da aréola.`,
     surgical: areolaStage ? [areolaStage.text] : [],
   };
   planDetails[`mamo-step-sutures-${key}`] = {

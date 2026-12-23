@@ -15,7 +15,11 @@ export type ViewOrientation = "anterior" | "anterolateral" | "frontal" | "inferi
 /** A point: nearest vertex of `structure` to `near` (landmark key, "landmark.index" or structure id), plus an optional offset in mm. */
 export type AnchoredPoint = { structure: string; near: string; nearOffsetMm?: [number, number, number]; offsetMm?: [number, number, number] };
 
-export type PackLabel = AnchoredPoint & { text: string };
+export type PackLabel = AnchoredPoint & {
+  text: string;
+  /** what it points at lies behind something at the camera of the view, on purpose: drawn pale and never asked by name */
+  behind?: true;
+};
 
 export type PackZone = {
   label: string;
@@ -38,6 +42,8 @@ export type PackView = {
   /** < 1 = closer */
   distance?: number;
   labels?: PackLabel[];
+  /** points the self-assessment asks by name although the view has no label there (src/lib/quizQuestions.ts) */
+  ask?: AnchoredPoint[];
   zones?: PackZone[];
   cut?: { axis: SectionAxis; at: string; offsetMm?: number; flip?: boolean; scope?: "all" | "superficial" };
   skinWindow?: SkinWindow;
@@ -543,6 +549,11 @@ export const packGroups: PackGroup[] = [
             structures: [...breastParts, "pectoral-fascia", "pectoralis-major", "serratus-anterior", "latissimus-dorsi", ...thoracicCage, "internal-thoracic-vessels"],
             orientation: "anterolateral",
             space: "prepectoral",
+            ask: [
+              { structure: "pectoral-fascia", near: "breastCenter" },
+              { structure: "serratus-anterior", near: "breastCenter", nearOffsetMm: [-70, -40, -30] },
+              { structure: "latissimus-dorsi", near: "latissimusAnteriorBorder.1" },
+            ],
             manipulations: { breast: 0.7 },
             relations: ["Limites: sulco inframamário, clavícula, borda esternal e linha axilar anterior", "Perfurantes da torácica interna na borda medial da loja"],
           },
@@ -553,6 +564,13 @@ export const packGroups: PackGroup[] = [
             structures: ["pectoralis-major", "pectoralis-minor", "serratus-anterior", "intercostal-muscles", ...thoracicCage, "thoracoacromial-vessels", "pectoral-nerves", "internal-thoracic-vessels"],
             orientation: "anterolateral",
             space: "subpectoral",
+            ask: [
+              { structure: "pectoralis-minor", near: "pectoralis-minor" },
+              { structure: "serratus-anterior", near: "breastCenter", nearOffsetMm: [-70, -40, -30] },
+              { structure: "intercostal-muscles", near: "breastCenter" },
+              { structure: "thoracoacromial-vessels", near: "thoracoacromial-vessels" },
+              { structure: "pectoral-nerves", near: "pectoral-nerves" },
+            ],
             manipulations: { "pec-major": 0.6 },
             relations: ["Ramo peitoral da toracoacromial e nervos peitorais na face profunda do peitoral maior", "Liberação das origens inferiores do peitoral maior define o dual-plane"],
           },
@@ -914,6 +932,12 @@ export const packGroups: PackGroup[] = [
             structures: [...thoracicCage, "intercostal-muscles", "serratus-anterior", "pectoralis-minor", "external-oblique", "axilla"],
             orientation: "anterolateral",
             anchor: "breastCenter",
+            ask: [
+              { structure: "serratus-anterior", near: "breastCenter", nearOffsetMm: [-70, -40, -30] },
+              { structure: "pectoralis-minor", near: "pectoralis-minor" },
+              { structure: "intercostal-muscles", near: "breastCenter" },
+              { structure: "external-oblique", near: "external-oblique" },
+            ],
             relations: ["O serrátil interdigita com o oblíquo externo nas costelas inferiores"],
           },
           {
@@ -940,6 +964,14 @@ export const packGroups: PackGroup[] = [
             structures: ["teres-major", "teres-minor", "triceps", "axilla", "circumflex-humeral-vessels", "subscapular-vessels", "arm-nerves", "infraspinatus"],
             orientation: "posterior",
             space: "quadrangular-space",
+            ask: [
+              { structure: "teres-minor", near: "teres-minor" },
+              { structure: "teres-major", near: "teres-major" },
+              { structure: "infraspinatus", near: "infraspinatus" },
+              { structure: "triceps", near: "circumflex-humeral-vessels" },
+              { structure: "circumflex-humeral-vessels", near: "circumflex-humeral-vessels" },
+              { structure: "arm-nerves", near: "circumflex-humeral-vessels" },
+            ],
             relations: ["Quadrangular: nervo axilar e circunflexa posterior do úmero", "Triangular: circunflexa da escápula"],
           },
         ],

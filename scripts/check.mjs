@@ -27,6 +27,7 @@ const hybrid = (file) => `scripts/hybrid/${file}`;
 const SUITES = {
   codigo: { what: "lint e tipos", model: false, commands: [["npx", "next", "lint"], ["npx", "tsc", "--noEmit"]] },
   vistas: { what: "vistas: estruturas, rótulos, âncoras, poses e estados que existem", model: false, commands: [[...node, "scripts/app/check_views.mjs"]] },
+  perguntas: { what: "autoavaliação: respostas iguais às das fichas, estruturas à vista, textos que cabem", model: false, commands: [[...node, "scripts/app/check_quiz.mjs"]] },
   mama: { what: "mapa da mama: o app contra o Python; mamilo e aréola sobre a pele", model: true, commands: [[...node, hybrid("check_breast_map.mjs")], [...python, hybrid("check_nipple_areola.py")]] },
   habito: { what: "hábito corporal: mapa do app e pele", model: true, commands: [[...node, hybrid("check_habitus_map.mjs")], [...python, hybrid("check_habitus.py")]] },
   marcos: { what: "marcos anatômicos dentro das faixas da literatura", model: true, commands: [[...python, hybrid("check_landmarks.py")]] },

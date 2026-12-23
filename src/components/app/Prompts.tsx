@@ -7,6 +7,7 @@ import { landmarkDetail } from "@/lib/landmarkCards";
 import type { Layer, Palpation } from "@/lib/palpation";
 import { FOUND_MM } from "@/lib/quiz";
 import { lengthText } from "@/lib/units";
+import { QuestionCard } from "./QuestionCard";
 import type { QuizState, ViewerController } from "./useViewerController";
 
 type Action = { label: string; onPress: () => void; primary?: boolean };
@@ -204,11 +205,12 @@ function QuizPrompt({ ctl, quiz, className, style }: { ctl: ViewerController; qu
   );
 }
 
-/** Whether something waits for taps on the model, which the phone then gives the bottom of the screen to. */
+/** Whether a tool or an exercise is on, to which the phone then gives the bottom of the screen. */
 export const isPrompting = (ctl: ViewerController) => Boolean(ctl.quiz || ctl.adjusting || ctl.study.palpate || ctl.study.ruler);
 
-/** Card over the model while a mode waits for taps on it. */
+/** Card over the model while a tool or an exercise is on. */
 export function ViewerPrompts({ ctl, className, style }: { ctl: ViewerController; className?: string; style?: React.CSSProperties }) {
+  if (ctl.quiz?.question) return <QuestionCard ctl={ctl} quiz={ctl.quiz} className={className} style={style} />;
   if (ctl.quiz) return <QuizPrompt ctl={ctl} quiz={ctl.quiz} className={className} style={style} />;
   if (ctl.adjusting) {
     return (

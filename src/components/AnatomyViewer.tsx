@@ -24,19 +24,20 @@ import { heldInBody, isReconstruction, stepArrows, stepFramesOf, stepReplacesOf,
 import { hiddenInSteps } from "@/lib/surgeryVisibility";
 import { PinStore } from "@/lib/pinStore";
 import { AttachmentAreas, FibreLines, LandmarkDots, PerforatorZones, QuizFeedback, RegionHighlight, SkinMarkings, useLayerBuffers } from "./viewer/StudyLayers";
-import { viewAnnotations, type AnnotationEntry, type LabelMode } from "@/lib/annotations";
-import { annotationAnchors, PackOverlay, SelectionMarker, SpaceOverlay, type AnnotationProps } from "./viewer/Guides";
+import { askedColor, viewAnnotations, type AnnotationEntry, type LabelMode } from "@/lib/annotations";
+import { annotationAnchors, askedPoint, PackOverlay, SelectionMarker, SpaceOverlay, type AnnotationProps } from "./viewer/Guides";
 import { CameraLights } from "./viewer/CameraLights";
 import { FloorShadow } from "./viewer/FloorShadow";
 import { Inspector } from "./viewer/Inspector";
 import { PinOverlay } from "./viewer/PinOverlay";
+import { ShownThrough } from "./viewer/ShownThrough";
 import { PinProjector } from "./viewer/PinProbes";
 import { HybridModel, type ModelHandle, type PlaneSet } from "./viewer/HybridModel";
 import { SectionCaps } from "./viewer/SectionCaps";
 import { FingerMark, lensMm, PalpateFeedback, SkinLens, TapeMark } from "./viewer/SkinTools";
 import { useSkinTools } from "./viewer/useSkinTools";
 import type { Presence, WayOnSkin } from "./viewer/bodyNow";
-import { isMesh, mm, resolvePoint, structureById, v3, wallColors } from "./viewer/shared";
+import { isMesh, meshRecordByName, mm, resolvePoint, structureById, v3, wallColors } from "./viewer/shared";
 
 export type SectionReport = { result: SectionResult; axis: SectionAxis; positionModel: number } | null;
 /** Skin of the step-by-step views: as each view draws it, or always opaque or see-through (the user's choice). */
@@ -46,6 +47,11 @@ type Motion = { technique: string; from: number; to: number; level: number; acti
 export type FocusRequest = { structure: string; nonce: number; point?: Landmark; from?: Landmark; distance?: number } | null;
 /** The landmark a question asks for: to be touched on the bone, or under the skin ("palpe e confirme"). */
 export type QuizTarget = { kind: "landmark" | "palpate"; id: string; name: string; guess: Landmark | null; finger: SkinAnchor | null };
+/**
+ * What a question with options is about (src/lib/quizQuestions.ts): coloured and always shown, and pointed at by a pin
+ * with a question mark, or with its name once it was answered.
+ */
+export type AskedStructure = { about: string[]; pin: string | null; name: string | null };
 /** personal note pinned to a point of the model (drawn as a rose pin with a pen) */
 export type NotePin = { key: string; point: Landmark; text: string };
 
@@ -55,7 +61,8 @@ type AnatomyViewerProps = {
   caption: string;
   visibility: StructureVisibility;
   viewMode: ViewMode;
-  resetSignal: number;
+  /** each new value puts the camera back where the view has it */
+  frameSignal: number;
   modelPath: string;
   lowPower: boolean;
   cut: CutState;
@@ -86,6 +93,7 @@ type AnatomyViewerProps = {
   rulerEnds?: RulerEnd[];
   onRuler?: (way: WayOnSkin | null) => void;
   quiz?: QuizTarget | null;
+  asked?: AskedStructure | null;
   /** the way along the skin from the finger to the landmark that was asked for */
   onExam?: (way: WayOnSkin | null) => void;
   onPickLandmark?: (id: string, info?: PickInfo) => void;
@@ -117,6 +125,7 @@ const SURGERY_MAX_MS = 4500;
 const FLOOR = THIGHS_CUT_MM * mm - 0.02;
 const emptyAnchors = new Map<string, Landmark>();
 const emptyNotes: NotePin[] = [];
+const ASKED_PIN = "asked";
 const noEnds: RulerEnd[] = [];
 const noTint = new Map<string, string>();
 const none = new Set<string>();
@@ -185,13 +194,17 @@ function StudioEnvironment({ intensity }: { intensity: number }) {
   return null;
 }
 
-function CameraDirector({ position, target, signature, smooth = false }: { position: THREE.Vector3; target: THREE.Vector3; signature: string; smooth?: boolean }) {
+/** `smooth`: always glide (steps of a surgery); `settled`: glide back to the frame of the same scene, which nothing has shifted */
+function CameraDirector({ position, target, signature, scene, smooth, settled }: { position: THREE.Vector3; target: THREE.Vector3; signature: string; scene: string; smooth: boolean; settled: boolean }) {
   const { camera, controls, invalidate } = useThree();
   const placed = useRef(false);
+  const lastScene = useRef(scene);
   useEffect(() => {
     const orbit = controls as unknown as { target: THREE.Vector3; update: () => void } | null;
-    // the first framing of a canvas is put at once; later ones glide when asked (steps of a surgery)
-    if (!smooth || !orbit || !placed.current) {
+    const glide = smooth || (settled && lastScene.current === scene);
+    lastScene.current = scene;
+    // the first framing of a canvas is put at once
+    if (!glide || !orbit || !placed.current) {
       camera.position.copy(position);
       if (orbit) {
         orbit.target.copy(target);
@@ -399,10 +412,11 @@ function modelExtent(root: THREE.Object3D) {
 }
 
 export function AnatomyViewer(props: AnatomyViewerProps) {
-  const { view, viewKey, caption, visibility, viewMode, resetSignal, modelPath, lowPower, cut, dissection, selected, focus, onSelect, onOpenDetails, onSection, layout = "desktop", labelMode = "names", activePin = null, onPin, insets } = props;
-  const { study = defaultStudy, selectedPart = null, selectedLandmark = null, attachmentFocus = null, review = {}, finger = null, onPalpation, rulerEnds = noEnds, onRuler, quiz = null, onExam, onPickLandmark, onPickAttachment, pose = null, onPoseSettled, breast = null, onBreastSettled, skinMode = "auto", onSkinMode, userTranslucent, notePins = emptyNotes, onOpenNote } = props;
+  const { view, viewKey, caption, visibility, viewMode, frameSignal, modelPath, lowPower, cut, dissection, selected, focus, onSelect, onOpenDetails, onSection, layout = "desktop", labelMode = "names", activePin = null, onPin, insets } = props;
+  const { study = defaultStudy, selectedPart = null, selectedLandmark = null, attachmentFocus = null, review = {}, finger = null, onPalpation, rulerEnds = noEnds, onRuler, quiz = null, asked = null, onExam, onPickLandmark, onPickAttachment, pose = null, onPoseSettled, breast = null, onBreastSettled, skinMode = "auto", onSkinMode, userTranslucent, notePins = emptyNotes, onOpenNote } = props;
   const mobile = layout === "mobile";
   const [handle, setHandle] = useState<ModelHandle | null>(null);
+  const [canvas, setCanvas] = useState(0);
   const [extent, setExtent] = useState<THREE.Box3 | null>(null);
   const [section, setSection] = useState<SectionResult | null>(null);
   const space = useMemo(() => surgicalSpaces.find((item) => item.id === dissection.space) ?? null, [dissection.space]);
@@ -433,31 +447,39 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
     }
     return ids;
   }, [palpating, quiz, view, pose, visibility]);
+  const askedStructures = useMemo(() => new Set(asked?.about.map((id) => meshRecordByName.get(id)?.structure ?? id)), [asked]);
   const visible = useCallback(
-    (id: string) => (felt ? felt.has(id) : (Boolean(visibility[id]) || forced.has(id)) && !hidden.has(id)) && !(inSteps && hiddenInSteps(id, stepFrame, cutFrame, view.surgery?.technique)),
-    [visibility, hidden, forced, felt, inSteps, stepFrame, cutFrame, view.surgery?.technique],
+    (id: string) => askedStructures.has(id) || (felt ? felt.has(id) : (Boolean(visibility[id]) || forced.has(id)) && !hidden.has(id)) && !(inSteps && hiddenInSteps(id, stepFrame, cutFrame, view.surgery?.technique)),
+    [askedStructures, visibility, hidden, forced, felt, inSteps, stepFrame, cutFrame, view.surgery?.technique],
   );
   const highlight = useMemo(() => {
     if (palpating) return noTint;
+    // one colour for what is asked, and no other beside it
+    if (asked) return new Map(asked.about.map((id) => [id, askedColor]));
     const map = new Map<string, string>(Object.entries({ ...space?.tint, ...view.tint }));
     space?.walls.forEach((wall, index) => wall.structures.forEach((id) => map.set(id, wallColors[index % wallColors.length])));
     return map;
-  }, [space, view.tint, palpating]);
-  const emphasised = useMemo(() => (palpating ? none : new Set([...(space?.contents ?? []), ...(view.focus ?? [])])), [space, view.focus, palpating]);
+  }, [space, view.tint, palpating, asked]);
+  const emphasised = useMemo(() => (palpating || asked ? none : new Set([...(space?.contents ?? []), ...(view.focus ?? [])])), [space, view.focus, palpating, asked]);
   const activeStructures = useMemo(() => (palpating ? none : new Set(view.focus ?? [])), [view.focus, palpating]);
   const entries = useMemo(() => {
+    if (asked?.pin) return new Map<string, AnnotationEntry>([[ASKED_PIN, { key: ASKED_PIN, number: 0, mark: asked.name ? "✓" : "?", text: asked.name ?? "A estrutura da pergunta", color: askedColor, kind: "label" }]]);
     const map = new Map<string, AnnotationEntry>(viewAnnotations(view, space).map((entry) => [entry.key, entry]));
     notePins.forEach((note) => map.set(note.key, { key: note.key, number: 0, text: note.text, color: noteColor, kind: "note" }));
     return map;
-  }, [view, space, notePins]);
+  }, [view, space, notePins, asked]);
   // names are drawn by the DOM pins (pills): the 3D layer only keeps its markers and zone titles
   const annotations: AnnotationProps = useMemo(() => ({ entries, mode: labelMode === "names" ? "pins" : labelMode }), [entries, labelMode]);
   const anchors = useMemo(() => {
+    if (asked?.pin) {
+      const point = askedPoint(view, asked.pin, handle?.snap ?? null);
+      return point ? new Map([[ASKED_PIN, point]]) : emptyAnchors;
+    }
     const map = annotationAnchors(view, space, handle?.snap ?? null);
     if (labelMode === "hidden") map.clear();
     notePins.forEach((note) => map.set(note.key, note.point));
     return map;
-  }, [view, space, handle, notePins, labelMode]);
+  }, [view, space, handle, notePins, labelMode, asked]);
   const pinStore = useMemo(() => new PinStore(), []);
   const shellRef = useRef<HTMLDivElement>(null);
   const [shellSize, setShellSize] = useState({ width: 0, height: 0 });
@@ -480,7 +502,7 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
   const rotationMatrix = useMemo(() => new THREE.Matrix4().makeRotationFromEuler(frame.rotation), [frame.rotation]);
   // the steps of one surgical technique seen from the same side share the camera: the tissue moves, the point of view
   // the user chose stays
-  const cameraSignature = `${view.surgery ? `passos:${view.surgery.technique}:${view.orientation}` : viewKey}|${space?.id ?? ""}|${focus?.nonce ?? ""}|${resetSignal}`;
+  const cameraSignature = `${view.surgery ? `passos:${view.surgery.technique}:${view.orientation}` : viewKey}|${space?.id ?? ""}|${focus?.nonce ?? ""}|${frameSignal}`;
 
   // ---- clipping planes (defined in model space, applied in world space) --------------------------
   const cutWorld = useRef(new THREE.Plane()).current;
@@ -524,7 +546,7 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
     if (!handle) return;
     handleRef.current = handle;
     const run = poseRun.current;
-    // a model mounted anew (camera reset) is back in the anatomical position: the pose is put on again at once
+    // a model mounted anew (the browser took the graphics card away) is back in the anatomical position: the pose is put on again at once
     const fresh = run.root !== handle.root;
     if (fresh) {
       run.root = handle.root;
@@ -920,12 +942,16 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
         </div>
       )}
       <Canvas
-        key={resetSignal}
+        key={canvas}
         frameloop="demand"
         camera={{ position: frame.position.toArray(), fov: 40, near: 0.05, far: 200 }}
         shadows={!lowPower}
         dpr={lowPower ? [1, 1.5] : [1, 2]}
         gl={{ antialias: true, localClippingEnabled: true, toneMapping: look.toneMapping, toneMappingExposure: look.exposure, powerPreference: "high-performance" }}
+        onCreated={({ gl }) => {
+          // phones take the graphics card from pages left in the background: the scene is then built again
+          gl.domElement.addEventListener("webglcontextlost", () => window.setTimeout(() => gl.domElement.isConnected && setCanvas((value) => value + 1), 200));
+        }}
         onPointerMissed={(event) => {
           if (event.type !== "click") return;
           onSelect(null);
@@ -994,14 +1020,15 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
           {palpating && <SkinLens centre={lensAt} radius={lensMm(lensOver)} />}
           {quizPoint && quiz && <QuizFeedback target={quizPoint} guess={quiz.guess} name={quiz.name} />}
           <SectionCaps section={section} planeNormal={cutModel ? cutModel.plane.normal : null} selected={selected} />
-          {!animating && !palpating && <PackOverlay view={view} snap={handle?.snap ?? null} annotations={annotations} store={pinStore} />}
+          {!animating && !palpating && !asked && <PackOverlay view={view} snap={handle?.snap ?? null} annotations={annotations} store={pinStore} />}
           <MotionArrows motion={motion} technique={view.surgery?.technique ?? null} />
-          {space && !animating && !palpating && <SpaceOverlay space={space} snap={handle?.snap ?? null} annotations={annotations} store={pinStore} />}
+          {space && !animating && !palpating && !asked && <SpaceOverlay space={space} snap={handle?.snap ?? null} annotations={annotations} store={pinStore} />}
+          {asked && handle && !animating && <ShownThrough root={handle.root} about={asked.about} color={askedColor} />}
           {selected && !animating && <SelectionMarker structure={selected} snap={handle?.snap ?? null} showName={!mobile && labelMode !== "hidden"} />}
         </group>
         {!lowPower && <FloorShadow y={FLOOR} />}
         <OrbitControls makeDefault enableDamping dampingFactor={0.12} />
-        <CameraDirector position={frame.position} target={frame.target} signature={cameraSignature} smooth={Boolean(view.surgery)} />
+        <CameraDirector position={frame.position} target={frame.target} signature={cameraSignature} scene={`${viewKey}|${focus?.nonce ?? ""}`} smooth={Boolean(view.surgery)} settled={anchorShift.lengthSq() === 0} />
         <CameraFollow shift={anchorShift} signature={cameraSignature} />
         <Invalidator deps={[cutModel, skinModel, rotationMatrix]} />
         {insets && <ViewInsets top={insets.top} bottom={insets.bottom} />}
@@ -1012,18 +1039,19 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
         <PinOverlay
           store={pinStore}
           entries={entries}
-          activePin={activePin}
-          onPin={onPin ?? (() => undefined)}
+          activePin={asked ? null : activePin}
+          onPin={asked || !onPin ? () => undefined : onPin}
           onOpenDetails={onOpenDetails ?? ((structure) => onSelect(structure))}
           onOpenNote={onOpenNote}
-          showNames={labelMode === "names"}
+          showNames={labelMode === "names" || Boolean(asked?.name)}
           compact={mobile}
           width={shellSize.width}
           height={shellSize.height}
           insets={insets ?? { top: 0, bottom: 0 }}
         />
       )}
-      {surgery && (
+      {/* (its caption may name what a question asks for, and the pin has the room) */}
+      {surgery && !asked?.pin && (
         <div
           className={`glass absolute z-10 flex flex-wrap items-center gap-1.5 rounded-[18px] border border-line py-1 pl-3 pr-1 text-xs text-ink-2 shadow-glass ${mobile ? "left-3 max-w-[calc(100%-5.5rem)]" : "left-4 max-w-[60%]"}`}
           style={{ top: (insets?.top ?? 0) + (mobile ? 10 : 16) }}

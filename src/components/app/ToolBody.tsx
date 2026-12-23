@@ -3,6 +3,7 @@
 import { StructureToggleList } from "@/components/StructureToggleList";
 import { CutPanel } from "@/components/tools/CutPanel";
 import { DissectionPanel } from "@/components/tools/DissectionPanel";
+import { PracticePanel } from "@/components/tools/PracticePanel";
 import { StudyPanel } from "@/components/tools/StudyPanel";
 import { ArmPanel, LayersPanel, NotePanel, ShapePanel } from "./ToolPanels";
 import type { ViewerController } from "./useViewerController";
@@ -22,6 +23,8 @@ export function ToolBody({ ctl, wide = false }: { ctl: ViewerController; wide?: 
       return <NotePanel ctl={ctl} />;
     case "study":
       return <StudyPanel ctl={ctl} />;
+    case "quiz":
+      return <PracticePanel ctl={ctl} />;
     case "dissection":
       return <DissectionPanel dissection={ctl.dissection} onChange={ctl.setDissection} />;
     case "structures":

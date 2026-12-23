@@ -128,6 +128,7 @@ for (const { pack } of allPacks) {
 
     const points = [
       ...(view.labels ?? []).map((label) => ({ what: `rótulo "${label.text}"`, point: label })),
+      ...(view.ask ?? []).map((point) => ({ what: `rótulo perguntado (${point.structure})`, point })),
       ...(view.zones ?? []).flatMap((zone) => zone.corners.map((corner, i) => ({ what: `zona "${zone.label}", ponto ${i + 1}`, point: corner }))),
     ];
     once("rótulo", (view.labels ?? []).map((label) => label.text));

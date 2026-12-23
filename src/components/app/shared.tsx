@@ -4,7 +4,9 @@ import { useMemo } from "react";
 import { surgicalSpaces } from "@/data/surgicalSpaces";
 import { allPacks, packEntry } from "@/lib/catalog";
 import { hybridTorsoModel, modelStructures } from "@/lib/modelConfig";
-import { FREE_PACK, useNotes, useProgress, useSettings, type Note, type TextSize } from "@/lib/store";
+import { learned } from "@/lib/quiz";
+import { optionKinds, questionIds, type OptionKind } from "@/lib/quizQuestions";
+import { FREE_PACK, useNotes, useProgress, useQuizStore, useSettings, type Note, type TextSize } from "@/lib/store";
 import { relativeDay } from "@/lib/text";
 import { Cover } from "@/components/ui/Cover";
 import { Icon, type IconName } from "@/components/ui/Icon";
@@ -32,6 +34,16 @@ export function useContinue() {
   }, [progress.last, notes]);
 }
 
+/** Questions of a pack (null: of the whole model) and how many were last answered right. */
+export function usePractice(packId: string | null) {
+  const store = useQuizStore();
+  return useMemo(() => {
+    const ids = questionIds(packId ? packEntry(packId)?.pack ?? null : null);
+    const sum = (count: (kind: OptionKind) => number) => optionKinds.reduce((total, kind) => total + count(kind), 0);
+    return { total: sum((kind) => ids[kind].length), known: sum((kind) => learned(kind, ids[kind], store)) };
+  }, [packId, store]);
+}
+
 /** Views seen in a pack and where the user stopped. */
 export function usePackProgress(packId: string) {
   const progress = useProgress();
@@ -51,9 +63,10 @@ export function ViewText({ ctl, clamp, className }: { ctl: ViewerController; cla
   );
 }
 
-/** Previous / title with progress dots / next. */
+/** Previous / title with progress dots / next; after the last view, the self-assessment of the pack. */
 export function ViewNav({ ctl, className }: { ctl: ViewerController; className?: string }) {
   const count = ctl.pack.views.length;
+  const last = ctl.viewIndex >= count - 1;
   return (
     <div className={cx("flex items-center gap-2.5 rounded-[22px] border border-line bg-surface p-2 shadow-card", className)}>
       <Circ icon="chevL" tone="warm" onClick={ctl.prevView} disabled={ctl.viewIndex === 0} label="Vista anterior" />
@@ -63,7 +76,7 @@ export function ViewNav({ ctl, className }: { ctl: ViewerController; className?:
           <Dots count={count} active={ctl.viewIndex} />
         </div>
       </div>
-      <Circ icon="chevR" tone="ink" onClick={ctl.nextView} disabled={ctl.viewIndex >= count - 1} label="Próxima vista" />
+      <Circ icon={last ? "check" : "chevR"} tone="ink" onClick={last ? () => ctl.openTool("quiz") : ctl.nextView} label={last ? "Autoavaliação do pack" : "Próxima vista"} />
     </div>
   );
 }
@@ -155,7 +168,8 @@ type MoreItem = { id: string; icon: IconName; label: string; sub: string; tool?:
 export function moreItems(ctl: ViewerController): MoreItem[] {
   return [
     { id: "palpate", icon: "touch", label: "Palpar", sub: "Toque a pele: osso, marco mais próximo, altura e camadas sob o dedo", on: ctl.study.palpate, toggle: () => ctl.chooseStudy({ ...ctl.study, palpate: !ctl.study.palpate }), closes: true },
-    { id: "study", icon: "study", label: "Estudo", sub: "Régua, autoavaliação, marcos ósseos, fibras e zonas de perfurantes", tool: "study" },
+    { id: "study", icon: "study", label: "Estudo", sub: "Régua, marcos ósseos, fibras, marcação na pele e zonas de perfurantes", tool: "study" },
+    { id: "quiz", icon: "check", label: "Autoavaliação", sub: "Identificar, relacionar, pôr em ordem e palpar, com o seu progresso", tool: "quiz" },
     { id: "dissection", icon: "scalpel", label: "Dissecção", sub: "Profundidade, janelas de pele, rebater estruturas e espaços cirúrgicos", tool: "dissection" },
     { id: "structures", icon: "layers", label: "Estruturas", sub: "Ligar e desligar cada estrutura do modelo", tool: "structures" },
     { id: "skin", icon: "skin", label: "Pele", sub: "Mostrar a pele (nas vistas de lado, sem os braços)", on: Boolean(ctl.visibility.skin), toggle: () => ctl.toggleStructure("skin") },

@@ -28,6 +28,7 @@
     "check:steps": "python3 scripts/hybrid/check_steps.py",
     "check:landmarks": "python3 scripts/hybrid/check_landmarks.py",
     "check:palpation": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/app/check_palpation.mjs",
+    "check:quiz": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/app/check_quiz.mjs",
     "check:views": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/app/check_views.mjs",
     "check": "node scripts/check.mjs"
   },

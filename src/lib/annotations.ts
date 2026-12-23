@@ -15,7 +15,12 @@ export type AnnotationEntry = {
   structure?: string;
   /** heading the entry belongs to (zone title / space name) */
   group?: string;
+  /** shown on the pin in place of the number: the question mark of an exercise */
+  mark?: string;
 };
+
+/** What a question of the self-assessment is about: a hue that no tissue of the model has. */
+export const askedColor = "#16b4dd";
 
 /**
  * Every annotation of a view, numbered once, so the pins drawn on the model and the legend shown in

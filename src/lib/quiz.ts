@@ -39,6 +39,17 @@ export function nextQuestion(kind: QuizKind, ids: string[], store: QuizStore, la
   return oneOf(pool.filter((id) => known(id).n === least), random);
 }
 
+/** Which of these kinds asks next: more often those with more left to answer, by the root of it, so that the few have their turn. */
+export function nextKind(kinds: QuizKind[], ids: Record<QuizKind, string[]>, store: QuizStore, random: () => number = Math.random): QuizKind | null {
+  const open = kinds.filter((kind) => ids[kind].length);
+  if (open.length < 2) return open[0] ?? null;
+  const left = open.map((kind) => ids[kind].length - learned(kind, ids[kind], store));
+  const weights = left.map((count, i) => Math.sqrt(left.some(Boolean) ? count : ids[open[i]].length));
+  let at = random() * weights.reduce((a, b) => a + b, 0);
+  const chosen = weights.findIndex((weight) => (at -= weight) < 0);
+  return open[chosen < 0 ? open.length - 1 : chosen];
+}
+
 export function recorded(store: QuizStore, kind: QuizKind, id: string, { ok, errorMm }: QuizResult): QuizStore {
   const key = questionKey(kind, id);
   const before = store[key];

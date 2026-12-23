@@ -47,16 +47,20 @@ export function MobileViewer({ ctl, nav }: { ctl: ViewerController; nav: AppNav 
   const cardRef = useRef<HTMLDivElement>(null);
   const dockRef = useRef<HTMLDivElement>(null);
   const card = Boolean(ctl.selected || ctl.selectedLandmark) && ctl.tool !== "note";
-  // a tool that waits for taps takes the place of the text at the bottom, over the open panel if there is one
-  const prompting = isPrompting(ctl) && !card;
+  // a tool that waits for taps takes the place of the text at the bottom, over the open panel if there is one; a question
+  // with options has no room there, and waits until the panel is closed
+  const question = Boolean(ctl.quiz?.question);
+  const prompting = isPrompting(ctl) && !card && !(question && ctl.tool);
   const overlay = !ctl.tool && !card && !prompting;
   const top = useElementSize(topRef);
   const bottom = useElementSize(bottomRef, overlay);
   const cardSize = useElementSize(cardRef, card);
+  const promptRef = useRef<HTMLDivElement>(null);
+  const promptSize = useElementSize(promptRef, prompting);
   const dock = useElementSize(dockRef);
   const topInset = (topRef.current?.offsetTop ?? 8) + top.height + 6;
   // (the same with a short prompt and with a long answer, or the body would move from under the finger)
-  const bottomInset = card ? Math.max(0, cardSize.height - dock.height) : prompting ? PROMPT_ROOM : overlay ? bottom.height + 18 : 26;
+  const bottomInset = card ? Math.max(0, cardSize.height - dock.height) : prompting ? (question ? promptSize.height + 18 : PROMPT_ROOM) : overlay ? bottom.height + 18 : 26;
   const meta = toolMeta(ctl);
   const progress = usePackProgress(ctl.pack.id);
   const leave = () => nav.back(ctl.free ? { name: "home" } : { name: "pack", packId: ctl.pack.id });
@@ -86,7 +90,7 @@ export function MobileViewer({ ctl, nav }: { ctl: ViewerController; nav: AppNav 
           <Circ icon="more" tone="glass" onClick={() => setSheet("more")} label="Mais ferramentas" />
         </div>
         {prompting && (
-          <div className={cx("absolute inset-x-3.5 z-30 mx-auto max-w-[560px]", ctl.tool ? "bottom-[36px]" : "bottom-3")}>
+          <div ref={promptRef} className={cx("absolute inset-x-3.5 z-30 mx-auto max-w-[560px]", ctl.tool ? "bottom-[36px]" : "bottom-3")}>
             <ViewerPrompts ctl={ctl} />
           </div>
         )}

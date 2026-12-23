@@ -119,6 +119,10 @@ export function AnatomiaApp() {
       openPack: (packId) => (compact ? router.navigate({ name: "pack", packId }) : openView(packId, resumeIndex(packId), undefined, nav0Replace(route))),
       openView,
       openFree,
+      practice: (packId) => {
+        openView(packId, resumeIndex(packId));
+        ctl.setTool("quiz");
+      },
       continueLast: (present) => {
         const last = readProgress().last;
         const entry = (last && packEntry(last.packId)) || allPacks[0];

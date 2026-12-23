@@ -26,7 +26,7 @@ import { Cover } from "@/components/ui/Cover";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { BackHeader, Btn, Card, Chip, Circ, cx, Empty, Group, H1, Highlight, Lbl, Pick, SearchField, Seg, Switch, Brand } from "@/components/ui/kit";
 import type { AppNav } from "../nav";
-import { AboutContent, NoteCard, useContinue, usePackProgress } from "../shared";
+import { AboutContent, NoteCard, useContinue, usePackProgress, usePractice } from "../shared";
 
 // ---- frame -----------------------------------------------------------------------------------------------
 
@@ -391,6 +391,16 @@ export function MSearch({ nav }: { nav: AppNav }) {
 
 // ---- Pack ------------------------------------------------------------------------------------------------
 
+/** Way to the self-assessment of a pack, with what was learned. */
+function PracticeButton({ nav, packId }: { nav: AppNav; packId: string }) {
+  const { known, total } = usePractice(packId);
+  return (
+    <Btn variant="ghost" leading="check" onClick={() => nav.practice(packId)}>
+      Autoavaliação{known > 0 ? ` · ${known} de ${total}` : ""}
+    </Btn>
+  );
+}
+
 export function MPack({ nav, packId }: { nav: AppNav; packId: string }) {
   const settings = useSettings();
   const entry = packEntry(packId);
@@ -433,6 +443,7 @@ export function MPack({ nav, packId }: { nav: AppNav; packId: string }) {
           <Btn icon="arrowR" onClick={() => nav.openView(pack.id, resume)}>
             {progress.lastIndex >= 0 ? `Continuar na vista ${resume + 1}` : "Começar"}
           </Btn>
+          <PracticeButton nav={nav} packId={pack.id} />
         </div>
       </div>
     </div>
@@ -546,6 +557,7 @@ export function MTechnique({ nav, group, technique }: { nav: AppNav; group: stri
       <Btn icon="arrowR" onClick={() => nav.openView(item.stepPack, resume)}>
         {steps.progress.lastIndex >= 0 ? `Continuar o passo a passo na vista ${resume + 1}` : "Começar o passo a passo"}
       </Btn>
+      <PracticeButton nav={nav} packId={item.stepPack} />
     </Pushed>
   );
 }

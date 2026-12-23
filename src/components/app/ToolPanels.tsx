@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { stretchSummary } from "@/lib/armPoseSummary";
 import { armPoseById, armPoses } from "@/lib/armPoses";
-import { breastStateById, breastStates, habitusOf, measurementsOf } from "@/lib/breastStates";
+import { betweenNipples, breastStateById, breastStates, habitusOf, measurementsOf } from "@/lib/breastStates";
 import { modelStructures } from "@/lib/modelConfig";
 import { deleteNote } from "@/lib/store";
 import { hiddenByLayer } from "@/lib/viewerTypes";
@@ -25,17 +25,23 @@ export function breastStats(state: string | null) {
   ];
 }
 
+/** The same with the two distances across the chest: what the tape is laid for before a mammaplasty. */
+const allStats = (state: string | null) => {
+  const [nipple, notch, fold, volume] = breastStats(state);
+  return [nipple, notch, fold, { label: "Linha média–mamilo", value: cm(measurementsOf(state).nippleToMidlineMm), unit: "cm" }, { label: "Mamilo–mamilo", value: cm(betweenNipples(state)), unit: "cm" }, volume];
+};
+
 /** Short name of a breast state ("Sem ptose", "Ptose II") and of an arm position ("Anatômica", "Abdução 90°"). */
 export const breastShort = (id: string | null) => (id ? breastStateById.get(id)?.short ?? id : "Sem ptose");
 export const poseShort = (id: string | null) => (id ? armPoseById.get(id)?.short ?? id : "Anatômica");
 
 // ---- Forma da mama ---------------------------------------------------------------------------------------
 
-export function ShapePanel({ ctl, columns = 3 }: { ctl: ViewerController; columns?: 2 | 3 | 4 }) {
+export function ShapePanel({ ctl, columns = 3 }: { ctl: ViewerController; columns?: 2 | 3 }) {
   const state = ctl.breast;
   const active = state ? breastStateById.get(state) : undefined;
   const settled = ctl.breastSettled === state;
-  const stats = breastStats(settled ? state : ctl.breastSettled);
+  const stats = allStats(settled ? state : ctl.breastSettled);
   const measured = measurementsOf(settled ? state : ctl.breastSettled);
   const regnault = measured.regnault;
   // what a reduction to the breast this state aims at would remove: the hypertrophy grade (Berrocal Revueltas)
@@ -56,20 +62,15 @@ export function ShapePanel({ ctl, columns = 3 }: { ctl: ViewerController; column
         ))}
       </div>
       {ctl.breastLock && <p className="rounded-2xl bg-rose-bg px-3.5 py-2.5 text-[13px] font-medium leading-snug text-rose-deep">{ctl.breastLock}</p>}
-      <div className={cx("grid gap-x-3 gap-y-3 rounded-2xl bg-surface-alt px-3.5 py-3", columns === 4 ? "grid-cols-4" : columns === 2 ? "grid-cols-2" : "grid-cols-3")}>
-        {(columns === 3 ? stats.slice(0, 3) : stats).map((item) => (
+      <div className={cx("grid gap-x-3 gap-y-3 rounded-2xl bg-surface-alt px-3.5 py-3", columns === 2 ? "grid-cols-2" : "grid-cols-3")}>
+        {stats.map((item) => (
           <Stat key={item.label} label={item.label} value={item.value} unit={item.unit} size={20} />
         ))}
       </div>
       <p className="text-[13.5px] leading-normal text-ink-2">
         {!settled && <span className="font-semibold text-ink">Ajustando a forma… </span>}
         {active ? active.description : "Mama como no exame de origem (Visible Human Female): mamilo acima do sulco inframamário."}
-        {columns === 3 && (
-          <span className="text-muted">
-            {" "}
-            Volume ≈ {stats[3].value} mL · Regnault: {regnault}.
-          </span>
-        )}
+        <span className="text-muted"> Regnault: {regnault}. Fúrcula–mamilo e mamilo–sulco ao longo da pele; as outras distâncias, em linha reta.</span>
         {reduction && <span className="text-muted"> {reduction}</span>}
         {habitusText && <span className="text-muted"> {habitusText}</span>}
       </p>
@@ -292,7 +293,9 @@ export function toolMeta(ctl: ViewerController): { eyebrow: string; title: strin
     case "note":
       return { eyebrow: "Anotação pessoal", title: ctl.draft?.id ? "Editar nota" : "Nova nota nesta vista" };
     case "study":
-      return { eyebrow: "Estudo", title: "Palpar, medir e testar" };
+      return { eyebrow: "Estudo", title: "Palpar, medir e marcar" };
+    case "quiz":
+      return { eyebrow: "Autoavaliação", title: ctl.free ? "Modelo completo" : ctl.pack.title };
     case "dissection":
       return { eyebrow: "Dissecção", title: "Planos e espaços" };
     case "structures":
