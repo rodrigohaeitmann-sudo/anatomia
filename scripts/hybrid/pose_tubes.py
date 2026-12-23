@@ -10,7 +10,9 @@ Real nerves and vessels glide in their sheaths and share that length out over th
 2. the posed place of the sections is the *course*: a section can glide along it at almost no cost, and leaves it only
    against a stiff spring. The lengths between sections at rest, the ends (in a muscle, at the neck, at the wrist) and a
    weak drag of the tissue do the rest (Gauss-Newton on the positions of the sections of the whole network);
-3. the mesh goes with the sections, each one turned as a rigid ring along its new direction: tubes do not open or flatten.
+3. the mesh goes with the sections, each one turned as a rigid ring along its new direction: tubes do not open or flatten;
+4. what the rings leave uneven (a bend, a branching) is evened out: the mesh as rigid as possible, every edge judged by its
+   own length, with the mean of its sections where they were put (NearlyRigid).
 
 `TubeNetwork(meshes, tissue).relax(posed)` takes and returns vertices in millimetres.
 """
@@ -36,6 +38,8 @@ END = 0.5 / 6.0**2  # a free end (per end: against 10% over 50 mm)
 TIE = 0.5 / 0.4**2  # a branch off its parent
 ROUNDS = 40
 SETTLED_MM = 0.02
+HOLD = 0.005  # how firmly the evened mesh keeps the mean of its sections
+EVEN_ROUNDS = 15
 
 
 def weld(pos: np.ndarray, idx: np.ndarray, grid: float = 0.01) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -100,7 +104,7 @@ class Skeleton:
         _, _, face, w = surface.locate(fine)
         to_fine = coo_matrix((w.ravel(), (np.repeat(np.arange(len(fine)), 3), f[face].ravel())), shape=(len(fine), len(v))).tocsr()
         share = diags(1 / np.bincount(section, minlength=count)) @ coo_matrix((np.ones(len(fine)), (section, np.arange(len(fine)))), shape=(count, len(fine))).tocsr()
-        self.rest, self.fine, self.section, self.to_fine = v, fine, section, to_fine
+        self.rest, self.faces, self.fine, self.section, self.to_fine = v, f, fine, section, to_fine
         self.mean = share @ to_fine
         self.pos = self.mean @ v
         self.radius = np.sqrt(share @ ((fine - self.pos[section]) ** 2).sum(1))
@@ -120,10 +124,36 @@ class Skeleton:
         self.skin = (rows, cols, w / total[rows])
 
 
+class NearlyRigid:
+    """The mesh of a skeleton as rigid as possible round the places given to its sections (local and global steps by turns)."""
+
+    def __init__(self, part: Skeleton):
+        self.part, f, n = part, part.faces, len(part.rest)
+        self.i, self.j = np.unique(np.sort(np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]), 1), axis=0).T
+        self.d = part.rest[self.i] - part.rest[self.j]
+        self.w = 1 / np.maximum(np.linalg.norm(self.d, axis=1), 0.3) ** 2  # strain counts, not length
+        i, j, w = self.i, self.j, self.w
+        laplacian = coo_matrix((np.r_[w, w, -w, -w], (np.r_[i, j, i, j], np.r_[i, j, j, i])), shape=(n, n)).tocsr()
+        self.held = part.mean.T @ diags(HOLD * np.asarray((part.mean > 0).sum(1)).ravel())
+        self.lu = splu((laplacian + self.held @ part.mean + 1e-6 * diags(np.ones(n))).tocsc())
+
+    def __call__(self, v: np.ndarray) -> np.ndarray:
+        i, j, place, n = self.i, self.j, self.held @ (self.part.mean @ v), len(v)
+        ends = np.r_[i, j]
+        for _ in range(EVEN_ROUNDS):
+            pull = ((self.w[:, None] * (v[i] - v[j]))[:, :, None] * self.d[:, None, :]).reshape(-1, 9)
+            turn = np.stack([np.bincount(ends, np.r_[pull[:, k], pull[:, k]], n) for k in range(9)], 1).reshape(-1, 3, 3)
+            turn = closest_rotation(turn)
+            half = 0.5 * self.w[:, None] * np.einsum("nij,nj->ni", turn[i] + turn[j], self.d)
+            v = self.lu.solve(np.stack([np.bincount(ends, np.r_[half[:, k], -half[:, k]], n) for k in range(3)], 1) + place + 1e-6 * v)
+        return v
+
+
 class TubeNetwork:
     def __init__(self, meshes: dict[str, tuple[np.ndarray, np.ndarray]], tissue: dict[str, str]):
         self.names = list(meshes)
         self.parts = {name: Skeleton(*meshes[name]) for name in self.names}
+        self.even = {name: NearlyRigid(part) for name, part in self.parts.items()}
         self.start = dict(zip(self.names, np.cumsum([0] + [len(p.pos) for p in self.parts.values()])))
         self.y = np.vstack([p.pos for p in self.parts.values()])
         self.edges = np.vstack([p.edges + self.start[n] for n, p in self.parts.items()])
@@ -258,7 +288,7 @@ class TubeNetwork:
             rows, cols, w = part.skin
             place = y[s:s + n][cols] + np.einsum("nij,nj->ni", turn[s:s + n][cols], part.rest[rows] - part.pos[cols])
             v = np.stack([np.bincount(rows, w * place[:, k], len(part.rest)) for k in range(3)], 1)
-            out[name] = v[part.inverse]
+            out[name] = self.even[name](v)[part.inverse]
             mine = (i >= s) & (i < s + n)
             worst[name] = float(strain[mine].max()) if mine.any() else 1.0
         self.sections, self.course = y, course

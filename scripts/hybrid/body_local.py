@@ -13,6 +13,8 @@ records of build_hybrid_model.MESHES (source frame: mm, +x left, -y anterior, +z
 * `thoracodorsal_hilum`: the end of the thoracodorsal artery reaches the deep face of the latissimus.
 * `pectoral_origin`: the sternocostal head runs inside the sternum in the source; it is brought to its anterior surface.
 * `latissimus_crest`: the lower border of the latissimus reaches the posterior third of the iliac crest.
+* `serratus_posterior`: once in the donor's back, the inferior serratus posterior came out through the latissimus that
+  covers it, by up to 8 mm. It goes back between that muscle and the ribs.
 * `long_thoracic`: the source has the long thoracic nerve 25 to 45 mm in front of the mid-axillary line, before the
   lateral thoracic vessels. It runs in that line or behind it, on the serratus, and that is where it goes.
 * `coracobrachialis`: the source draws the median nerve and the axillary and brachial arteries through this muscle. Its
@@ -30,9 +32,11 @@ import numpy as np
 import trimesh
 from scipy.interpolate import CubicSpline
 from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinates, maximum_filter, maximum_filter1d
+from scipy.sparse import coo_matrix, diags
+from scipy.sparse.linalg import spsolve
 from scipy.spatial import cKDTree
 
-from meshio_utils import sample_surface
+from meshio_utils import sample_surface, weld
 from surface import Surface, slice_segments
 
 STERNUM = {"Manubrium", "Body of sternum", "Xiphoid process"}
@@ -55,6 +59,7 @@ NODES = {"anterior": 5, "posterior": 6, "lateral": 5, "central": 4, "apical": 5}
 NODE_MM = (4.6, 2.9, 2.3)
 SMALL_NODE_MM = {"Left interpectoral nodes": (3.0, 2.1, 1.6), "Left parasternal nodes": (2.6, 1.8, 1.5)}
 NODE_GAP = 0.7  # between a node and what is round it
+UNDER_COVER_MM = (1.0, 0.4)  # a covered muscle: least depth under the outer face of its cover, and wanted under the deep one
 # clearance under the skin by tissue (mm)
 MIN_DEPTH = {"bone": 4.0, "cartilage": 4.0, "muscle": 3.0}
 MIN_DEPTH_OTHER = 2.5
@@ -264,6 +269,56 @@ def latissimus_crest(meshes: list[dict], report: dict) -> None:
     w = np.exp(-0.5 * ((v[:, None] - sources[None]) ** 2).sum(-1) / 22.0**2)
     muscle["verts"] = v + w @ moves / np.maximum(w.sum(1), 1.0)[:, None]
     report["latissimusCrest"] = {"moveMm": round(float(np.linalg.norm(moves, axis=1).max()), 1)}
+
+
+def serratus_posterior(meshes: list[dict], skin: Surface, report: dict) -> None:
+    named = by_name(meshes)
+    muscle, cover = named["Left serratus posterior inferior"], named["Left latissimus dorsi"]
+    cage = [m for m in meshes if m["tissue"] in ("bone", "cartilage") and any(word in m["sourceName"].lower() for word in ("rib", "vertebra", "thoracic", "lumbar"))]
+    start = np.cumsum([0] + [len(m["verts"]) for m in cage])
+    bones = trimesh.Trimesh(np.vstack([m["verts"] for m in cage]), np.vstack([m["faces"] + a for m, a in zip(cage, start)]), process=False)
+    whole = weld(muscle["verts"], muscle["faces"])
+    v = np.asarray(whole.vertices)
+    out = skin.query(v)[2]
+    reach = 25.0
+
+    def crossings(mesh: trimesh.Trimesh, origin: np.ndarray, way: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        at, ray, _ = mesh.ray.intersects_location(origin, way, multiple_hits=True)
+        return ray, np.linalg.norm(at.reshape(-1, 3) - origin[ray], axis=1)
+
+    # on the line to the skin through every vertex: the two faces of the cover, and the first bone under it
+    deep, outer, floor = np.full(len(v), np.inf), np.full(len(v), -np.inf), np.full(len(v), np.inf)
+    ray, d = crossings(trimesh.Trimesh(cover["verts"], cover["faces"], process=False), v - reach * out, out)
+    near = d < 2 * reach
+    np.minimum.at(deep, ray[near], d[near] - reach)
+    np.maximum.at(outer, ray[near], d[near] - reach)
+    ray, d = crossings(bones, v + 2.0 * out, -out)
+    np.minimum.at(floor, ray, np.maximum(d - 2.0, 0.0))
+    # the smoothest way in that takes it under the outer face, not into a bone and, where there is room, under the deep face
+    covered = np.isfinite(deep)
+    must, wanted = np.where(covered, UNDER_COVER_MM[0] - outer, -np.inf), np.where(covered, UNDER_COVER_MM[1] - deep, -np.inf)
+    most = floor - 0.3
+    d, k = cKDTree(v).query(v, k=16, distance_upper_bound=7.0)
+    i = np.repeat(np.arange(len(v)), k.shape[1])
+    d, k = d.ravel(), k.ravel()
+    pair = np.isfinite(d) & (k != i)
+    ties = coo_matrix((np.exp(-0.5 * (d[pair] / 3.0) ** 2), (i[pair], k[pair])), shape=(len(v),) * 2).tocsr()
+    ties = 0.5 * (ties + ties.T)
+    smooth = 6.0 * (diags(np.asarray(ties.sum(1)).ravel()) - ties)
+    push = np.zeros(len(v))
+    for _ in range(30):
+        pulls = [(100.0 * (push < must), must), (3.0 * (push < wanted), wanted), (100.0 * (push > most), most)]
+        new = spsolve((diags(sum(w for w, _ in pulls) + 0.02) + smooth).tocsc(), sum(w * np.where(w > 0, goal, 0.0) for w, goal in pulls))
+        done = np.abs(new - push).max() < 0.02
+        push = new
+        if done:
+            break
+    out_before, out_after = int((covered & (outer < 0)).sum()), int((covered & (outer + push < 0)).sum())
+    if not np.isfinite(push).all() or out_after:
+        raise SystemExit(f"serratus posterior: {out_after} vertices still over the latissimus")
+    back = cKDTree(v).query(muscle["verts"])[1]
+    muscle["verts"] = muscle["verts"] - (push[:, None] * out)[back]
+    report["serratusPosterior"] = {"inMm": round(float(push.max()), 1), "verticesOutside": [out_before, out_after]}
 
 
 # --------------------------------------------------------------------------------------------------
@@ -587,12 +642,13 @@ def clear_skin(meshes: list[dict], skin: Surface, report: dict) -> None:
     report["skinClearance"] = {"largestPushMm": round(worst, 1), "meshes": moved}
 
 
-def correct(meshes: list[dict]) -> dict:
+def correct(meshes: list[dict], skin: Surface) -> dict:
     report: dict = {}
     internal_thoracic(meshes, report)
     pectoral_origin(meshes, report)
     latissimus_crest(meshes, report)
     thoracodorsal_hilum(meshes, report)
+    serratus_posterior(meshes, skin, report)
     long_thoracic(meshes, report)
     coracobrachialis(meshes, report)
     musculocutaneous(meshes, report)

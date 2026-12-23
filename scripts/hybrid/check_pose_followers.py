@@ -10,8 +10,8 @@ the source vertex nearest the root must lie within ROOT_GAP_MAX_MM of it.
 
 Limits: STRETCH_P99_MAX, STRETCH_MAX, no static vertex of the limb beyond the elbow (within LIMB_RADIUS_MM of the
 humeral axis carried past the elbow: the vessels of the trunk wall below that level stay with the thorax on purpose).
-The limits guard against regressions: the plan's target was x1.6 (p99) and x4 (largest), and the elongation across the
-axilla keeps some structures above it (docs/plano-pele-habito-vasos.md, "Resultado medido"). Writes
+The limits guard against regressions. Two targets are reported: x1.6 (p99) and x4 (largest), and the x1.15 (p99) of
+docs/plano-revisao-modelos.md, 2.7, which a few short trunks at the root of the neck and of the arm do not reach. Writes
 assets/build/checks/poses.json and exits 1 when a limit is exceeded, unless --report.
 Usage: npm run poses:hybrid && python3 scripts/hybrid/check_pose_followers.py
 """
@@ -30,9 +30,10 @@ MM = MANIFEST["landmarks"]["unitsPerMm"]
 POSES = json.loads((ROOT / "src/data/armPoses.json").read_text())
 ANATOMY = json.loads((ROOT / "src/data/breastAnatomy.json").read_text())
 OUT = ROOT / "assets/build/checks/poses.json"
-STRETCH_P99_MAX = 4.0
-STRETCH_MAX = 8.0
-TARGET_P99, TARGET_MAX = 1.6, 4.0  # the plan's target, reported
+STRETCH_P99_MAX = 2.0
+STRETCH_MAX = 3.5
+TARGET_P99, TARGET_MAX = 1.6, 4.0  # the first plan's target, reported
+CLOSE_P99 = 1.15  # that of the second
 LIMB_RADIUS_MM = 60.0
 ROOT_GAP_MAX_MM = 3.0
 STATIC_MM = 0.5
@@ -100,7 +101,7 @@ def main() -> None:
         print(f"== {pose['id']}: piores " + "; ".join(f"{r['structure']} ×{r['stretchMax']} (p99 ×{r['stretchP99']}, {r['staticPct']}% parado)" for r in worst))
         p99 = np.array([r["stretchP99"] for r in rows.values()])
         largest = np.array([r["stretchMax"] for r in rows.values()])
-        print(f"   {len(rows)} estruturas: p99 mediana ×{np.median(p99):.2f}, pior ×{p99.max():.2f}; máximo pior ×{largest.max():.2f}; dentro da meta do plano (×{TARGET_P99} / ×{TARGET_MAX}): {int(((p99 <= TARGET_P99) & (largest <= TARGET_MAX)).sum())}")
+        print(f"   {len(rows)} estruturas: p99 mediana ×{np.median(p99):.2f}, pior ×{p99.max():.2f}; máximo pior ×{largest.max():.2f}; dentro da meta do plano (×{TARGET_P99} / ×{TARGET_MAX}): {int(((p99 <= TARGET_P99) & (largest <= TARGET_MAX)).sum())}; acima de ×{CLOSE_P99}: {int((p99 > CLOSE_P99).sum())} de {int(np.sum([r['maxMm'] > STATIC_MM for r in rows.values()]))} que se movem")
     # schematic branches that follow their source vessel
     for item in ANATOMY["meshes"]:
         follow = ANATOMY["geometry"].get(item["name"], {}).get("follow")

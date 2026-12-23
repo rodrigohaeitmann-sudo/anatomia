@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import numpy as np
 import trimesh
+from scipy.sparse import coo_matrix, csr_matrix
 from scipy.spatial import cKDTree
 
 
@@ -57,7 +58,7 @@ class Surface:
         if len(p) > chunk:
             parts = [self.locate(p[i:i + chunk], k) for i in range(0, len(p), chunk)]
             return tuple(np.concatenate(x) for x in zip(*parts))
-        idx = self.tree.query(p, k=k)[1].reshape(len(p), -1)
+        idx = self.tree.query(p, k=k)[1].reshape(len(p), k)
         best = np.full(len(p), np.inf)
         point, face = np.zeros_like(p), np.zeros(len(p), np.int64)
         for column in range(idx.shape[1]):
@@ -85,6 +86,16 @@ class Surface:
         n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
         sign = np.where(np.einsum("ij,ij->i", point - p, n) >= 0, 1.0, -1.0)
         return point, sign * best, n
+
+    def may_hold(self, p: np.ndarray) -> np.ndarray:
+        """Which points may lie inside, cheaply: those not clearly over the plane of their nearest vertex (the length of its
+        longest edge is the margin). The others are certainly outside, and most points of a query are."""
+        if not hasattr(self, "margin"):
+            edge = np.linalg.norm(self.v[self.f] - self.v[self.f[:, [1, 2, 0]]], axis=2).max(1)
+            self.margin = np.zeros(len(self.v))
+            np.maximum.at(self.margin, self.f.ravel(), np.repeat(edge, 3))
+        near = self.tree.query(p)[1]
+        return np.einsum("ij,ij->i", p - self.v[near], self.normals[near]) < self.margin[near]
 
     def depth(self, p: np.ndarray) -> np.ndarray:
         """Depth of the points under the surface (mm; negative outside)."""
@@ -157,3 +168,68 @@ def inside(points: np.ndarray, v: np.ndarray, f: np.ndarray) -> np.ndarray:
     turn *= np.sign(np.linalg.det(turn))
     v, points = v @ turn.T, points @ turn.T
     return sum((crossings(np.roll(points, k, axis=1), np.roll(v, k, axis=1), f) > 0.5).astype(int) for k in range(3)) >= 2
+
+
+def even_weights(v: np.ndarray, f: np.ndarray) -> tuple[csr_matrix, np.ndarray]:
+    """Weights [n, n] between neighbouring vertices and the area of each, to spread a field evenly over a surface whatever its
+    triangles are: the cotangent weights of its Delaunay triangulation, found by turning edges within the surface itself
+    (the vertices stay). None is negative, so nothing spread with them passes the values it comes from, and a field that is
+    linear on a flat piece stays so. Edges of more or fewer than two triangles are not turned."""
+    size = np.linalg.norm(v[f] - v[np.roll(f, -1, 1)], axis=2)  # of side k of a triangle, from its corner k to the next
+    size += max((2 * size.max(1) - size.sum(1)).max(), 0.0) + 1e-5 * size.mean()  # opens the triangles as flat as a line
+    key = np.sort(np.stack([f, np.roll(f, -1, 1)], 2).reshape(-1, 2), 1)
+    order = np.lexsort(key.T)
+    first = np.r_[True, (key[order][1:] != key[order][:-1]).any(1)]
+    group = np.cumsum(first) - 1
+    pairs = order[np.nonzero(first)[0][np.bincount(group) == 2][:, None] + np.arange(2)]
+    pairs = pairs[f.ravel()[pairs[:, 0]] != f.ravel()[pairs[:, 1]]]  # the two run along it in opposite directions
+    twin = np.full(f.size, -1)
+    twin[pairs[:, 0]], twin[pairs[:, 1]] = pairs[:, 1], pairs[:, 0]
+    cot = _cotangents(size)[0].ravel()
+    queue = pairs[cot[pairs].sum(1) < -1e-9, 0].tolist()
+    corner, length, twin = f.ravel().tolist(), size.ravel().tolist(), twin.tolist()  # side k of triangle t is 3 t + k
+
+    def cotangent(side: int) -> float:
+        t = side - side % 3
+        a, b, c = length[side], length[t + (side + 1) % 3], length[t + (side + 2) % 3]
+        return (b * b + c * c - a * a) / max((a + b + c) * (b + c - a) * (a - b + c) * (a + b - c), 1e-24) ** 0.5
+
+    while queue:
+        x = queue.pop()
+        y = twin[x]
+        if y < 0 or cotangent(x) + cotangent(y) >= -1e-9:
+            continue
+        s, t = x - x % 3, y - y % 3
+        x1, x2, y1, y2 = s + (x + 1) % 3, s + (x + 2) % 3, t + (y + 1) % 3, t + (y + 2) % 3
+        a, b, c, d = corner[x], corner[x1], corner[x2], corner[y2]
+        if c == d:
+            continue
+        ab, bc, ca, ad, db = length[x], length[x1], length[x2], length[y1], length[y2]
+        # the two triangles laid flat, a at the origin, b along the axis, c on one side and d on the other
+        xc, xd = (ab * ab + ca * ca - bc * bc) / (2 * ab), (ab * ab + ad * ad - db * db) / (2 * ab)
+        yc, yd = max(ca * ca - xc * xc, 0.0) ** 0.5, max(ad * ad - xd * xd, 0.0) ** 0.5
+        cd = ((xc - xd) ** 2 + (yc + yd) ** 2) ** 0.5
+        outer = [(s + 1, twin[y2]), (s + 2, twin[x1]), (t + 1, twin[x2]), (t + 2, twin[y1])]
+        was = {y2: s + 1, x1: s + 2, x2: t + 1, y1: t + 2}  # two of the four may be the same edge
+        corner[s:s + 3], length[s:s + 3] = [c, d, b], [cd, db, bc]
+        corner[t:t + 3], length[t:t + 3] = [d, c, a], [cd, ca, ad]
+        twin[s], twin[t] = t, s
+        for own, far in outer:
+            far = was.get(far, far)
+            twin[own] = far
+            if far >= 0:
+                twin[far] = own
+                queue.append(own)
+    f, size = np.array(corner).reshape(-1, 3), np.array(length).reshape(-1, 3)
+    cot, area = _cotangents(size)
+    n, i, j, w = len(v), f.ravel(), np.roll(f, -1, 1).ravel(), cot.ravel() / 2
+    weights = coo_matrix((np.r_[w, w], (np.r_[i, j], np.r_[j, i])), shape=(n, n)).tocsr()
+    weights.data = np.maximum(weights.data, 0.0)  # edges that could not be turned
+    return weights, np.bincount(f.ravel(), np.repeat(area / 3, 3), n)
+
+
+def _cotangents(size: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Of the angle across every side of triangles given by the lengths of their sides, and their areas."""
+    a, b, c = size[:, 0], size[:, 1], size[:, 2]
+    four = np.maximum((a + b + c) * (b + c - a) * (a - b + c) * (a + b - c), 1e-24) ** 0.5  # times the area
+    return ((size**2).sum(1)[:, None] - 2 * size**2) / four[:, None], four / 4

@@ -848,9 +848,10 @@ def main() -> None:
     fit_body(fit)
     report["bodyFit"] = {"method": "radial basis displacement field from control points, joint-to-joint map of the arm (body_fit.py)", "controls": len(fit.data["controls"])}
     reduce_heavy()
-    report["localCorrections"] = correct(MESHES)
+    surface = Surface(np.asarray(skin.vertices), np.asarray(skin.faces))
+    report["localCorrections"] = correct(MESHES, surface)
     mirror_side()
-    clear_skin(MESHES, Surface(np.asarray(skin.vertices), np.asarray(skin.faces)), report["localCorrections"])
+    clear_skin(MESHES, surface, report["localCorrections"])
     cut_neck()
     load_hra(t_hra, skin, report)
     records = write_glb(OUT_GLB)
