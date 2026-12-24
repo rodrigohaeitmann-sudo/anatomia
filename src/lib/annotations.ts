@@ -1,8 +1,15 @@
 import type { PackView } from "@/data/packs";
-import type { SurgicalSpace } from "@/data/surgicalSpaces";
+import type { SurgicalSpace, SpaceWall } from "@/data/surgicalSpaces";
 
 export const labelColor = "#221C20";
-export const wallColors = ["#22d3ee", "#a3e635", "#f472b6", "#facc15", "#fb923c", "#a78bfa"];
+/** Of the walls of a space: none of them the red, blue, yellow or green of vessels, nerves and lymph nodes, and apart for colour-blind eyes too. */
+const wallColors = ["#00899b", "#7a5bd0", "#f090b8", "#e08a1f"];
+export const wallColor = (wall: SpaceWall, index: number) => wall.color ?? wallColors[index % wallColors.length];
+
+const linear = (value: number) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+/** The number on a coloured disc: light on the dark colours, dark on the light ones. */
+export const inkOn = (color: string) =>
+  [0.2126, 0.7152, 0.0722].reduce((sum, share, i) => sum + share * linear(parseInt(color.slice(1 + 2 * i, 3 + 2 * i), 16) / 255), 0) > 0.25 ? labelColor : "#FCF9F6";
 
 export type AnnotationEntry = {
   /** stable key shared by the 3D pin and the legend row */
@@ -36,7 +43,7 @@ export function viewAnnotations(view: PackView, space: SurgicalSpace | null): An
   view.zones?.forEach((zone, zoneIndex) =>
     zone.edgeLabels?.forEach((text, edgeIndex) => push({ key: `zone:${zoneIndex}:${edgeIndex}`, text, color: zone.color, kind: "edge", group: zone.label })),
   );
-  space?.walls.forEach((wall, index) => push({ key: `wall:${index}`, text: wall.label, color: wallColors[index % wallColors.length], kind: "wall", structure: wall.structures[0], group: space.label }));
+  space?.walls.forEach((wall, index) => push({ key: `wall:${index}`, text: wall.label, color: wallColor(wall, index), kind: "wall", structure: wall.structures[0], group: space.label }));
   return entries;
 }
 

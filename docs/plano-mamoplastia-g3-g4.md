@@ -20,18 +20,18 @@ A classificação de Berrocal Revueltas gradua a hipertrofia pelo **peso resseca
 
 | Estado | Mamilo × sulco | Contorno inferior × sulco | Fúrcula–mamilo | Mamilo–sulco (pele) | Projeção | Mamilo–linha média | Volume | Regnault | Redução esperada |
 |---|---|---|---|---|---|---|---|---|---|
-| Sem ptose (o modelo) | 51 mm acima | 0 | 22,6 cm | 7,2 cm | 55 mm | 11,2 cm | 427 mL | — | — |
-| Ptose II | 26 mm abaixo | 62 mm abaixo | 32,5 cm | 13,8 cm | 89 mm | 14,1 cm | 641 mL | grau II | a 500 mL: ≈ 130 g (I) |
-| Ptose III | 90 mm abaixo | 101 mm abaixo | 37,6 cm | 15,2 cm | 72 mm | 14,5 cm | 866 mL | grau III | a 500 mL: ≈ 350 g (I) |
-| **G3** | **94 mm abaixo** | **104 mm abaixo** | **42,5 cm** | **19,2 cm** | **120 mm** | **17,4 cm** | **1.684 mL (+295%)** | **grau III** | **a 700 mL: ≈ 940 g (III)** |
-| **G4** | **113 mm abaixo** | **121 mm abaixo** | **44,8 cm** | **19,8 cm** | **114 mm** | **17,1 cm** | **2.105 mL (+393%)** | **grau III** | **a 850 mL: ≈ 1.190 g (IV)** |
+| Sem ptose (o modelo) | 50 mm acima | 0 | 22,7 cm | 7,1 cm | 55 mm | 11,3 cm | 450 mL | — | — |
+| Ptose II | 27 mm abaixo | 62 mm abaixo | 33,3 cm | 15,1 cm | 106 mm | 12,6 cm | 641 mL | grau II | a 500 mL: ≈ 130 g (I) |
+| Ptose III | 92 mm abaixo | 103 mm abaixo | 37,9 cm | 16,1 cm | 83 mm | 13,3 cm | 866 mL | grau III | a 500 mL: ≈ 350 g (I) |
+| **G3** | **96 mm abaixo** | **106 mm abaixo** | **43,4 cm** | **21,0 cm** | **141 mm** | **14,7 cm** | **1.684 mL (+274%)** | **grau III** | **a 700 mL: ≈ 930 g (III)** |
+| **G4** | **114 mm abaixo** | **122 mm abaixo** | **45,6 cm** | **21,5 cm** | **135 mm** | **14,6 cm** | **2.105 mL (+368%)** | **grau III** | **a 850 mL: ≈ 1.190 g (IV)** |
 
 Parâmetros (`scripts/hybrid/build_breast.py`, mm de descida do fluxo; inclinação; fatores de espessura, largura, comprimento abaixo do sulco e afinamento da bolsa):
 
 | | Descida | Inclinação | Espessura | Largura | Comprimento | Bolsa | Volume final alvo |
 |---|---|---|---|---|---|---|---|
-| G3 | 80 | 1,3 | 2,67 | 1,85 | 1,30 | 0,50 | 700 mL |
-| G4 | 84 | 1,4 | 3,23 | 2,00 | 1,40 | 0,60 | 850 mL |
+| G3 | 80 | 1,3 | 3,17 | 1,85 | 1,30 | 0,50 | 700 mL |
+| G4 | 84 | 1,4 | 3,88 | 2,00 | 1,40 | 0,60 | 850 mL |
 
 ![Perfis no meridiano da mama: repouso, ptose II, ptose III, G3 e G4](img/mamoplastia-g3-g4-perfis.jpg)
 
@@ -126,18 +126,18 @@ Na implementação de G3 e G4. Na segunda revisão das técnicas por grau, com a
 
 | Ramo | Ø de desenho | Repouso | Ptose I | Ptose II | Ptose III | G3 | G4 |
 |---|---|---|---|---|---|---|---|
-| Perfurante da torácica interna, 2º espaço | 2,5 → 1,2 mm | 155 | 218 | 253 | 295 | 341 | 362 |
-| Perfurante da torácica interna, 3º | 2,2 → 1,2 | 136 | 197 | 233 | 274 | 315 | 333 |
-| Perfurante da torácica interna, 4º | 2,0 → 1,2 | 125 | 182 | 218 | 258 | 295 | 311 |
-| Ramo mamário lateral superior | 2,4 → 1,2 | 131 | 193 | 238 | 272 | 333 | 341 |
-| Ramo mamário lateral inferior | 2,0 → 1,2 | 123 | 184 | 231 | 258 | 315 | 319 |
-| Perfurante intercostal, 4º | 2,0 → 1,2 | 103 | 165 | 206 | 237 | 279 | 291 |
-| Perfurante intercostal, 5º | 2,2 → 1,2 | 86 | 144 | 186 | 215 | 254 | 265 |
-| Perfurante intercostal, 6º | 2,0 → 1,2 | 88 | 143 | 185 | 214 | 253 | 264 |
-| Ramo mamário da toracoacromial | 2,2 → 1,2 | 142 | 207 | 247 | 277 | 324 | 340 |
-| 4º intercostal, ramo profundo | 1,8 → 1,1 | 196 | 260 | 302 | 332 | 376 | 387 |
-| 4º intercostal, ramo superficial | 1,6 → 1,0 | 159 | 224 | 268 | 305 | 363 | 374 |
-| Ramo cutâneo lateral do 3º | 1,6 → 1,0 | 150 | 204 | 240 | 271 | 310 | 328 |
+| Perfurante da torácica interna, 2º espaço | 2,5 → 1,2 mm | 155 | 217 | 252 | 295 | 340 | 362 |
+| Perfurante da torácica interna, 3º | 2,2 → 1,2 | 136 | 196 | 232 | 274 | 314 | 332 |
+| Perfurante da torácica interna, 4º | 2,0 → 1,2 | 125 | 181 | 217 | 258 | 294 | 311 |
+| Ramo mamário lateral superior | 2,4 → 1,2 | 131 | 192 | 236 | 271 | 331 | 341 |
+| Ramo mamário lateral inferior | 2,0 → 1,2 | 123 | 183 | 229 | 258 | 314 | 319 |
+| Perfurante intercostal, 4º | 2,0 → 1,2 | 103 | 164 | 205 | 236 | 279 | 291 |
+| Perfurante intercostal, 5º | 2,2 → 1,2 | 86 | 143 | 185 | 215 | 254 | 265 |
+| Perfurante intercostal, 6º | 2,0 → 1,2 | 88 | 142 | 184 | 214 | 252 | 264 |
+| Ramo mamário da toracoacromial | 2,2 → 1,2 | 142 | 206 | 246 | 277 | 324 | 340 |
+| 4º intercostal, ramo profundo | 1,8 → 1,1 | 196 | 259 | 301 | 331 | 375 | 387 |
+| 4º intercostal, ramo superficial | 1,6 → 1,0 | 159 | 223 | 266 | 304 | 362 | 374 |
+| Ramo cutâneo lateral do 3º | 1,6 → 1,0 | 150 | 204 | 238 | 270 | 309 | 327 |
 | Ramo cutâneo lateral do 5º | 1,6 → 1,0 | 147 | 207 | 247 | 268 | 301 | 301 |
 | Ramo cutâneo anterior do 3º | 1,6 → 1,0 | 95 | 139 | 164 | 177 | 184 | 192 |
 | Ramo cutâneo anterior do 4º | 1,6 → 1,0 | 119 | 175 | 211 | 252 | 290 | 306 |
@@ -154,12 +154,12 @@ As mesmas etapas da ptose II (11, 10 e 9 vistas), com a aréola do caso, a peça
 | | Ptose II: Pitanguy · Wise · vertical | G3: Pitanguy · Wise · vertical | G4: Pitanguy · Wise · vertical |
 |---|---|---|---|
 | Mamilo × sulco | 1,5 cm acima | 1,5 cm acima | 1,5 cm acima |
-| Fúrcula–mamilo | 25,9 · 26,7 · 26,2 cm | 28,0 · 30,3 · 27,6 cm | 28,9 · 31,6 · 29,1 cm |
-| Mamilo–sulco (pele) | 7,6 · 9,0 · 8,1 cm | 11,0 · 13,2 · 10,4 cm | 12,2 · 14,2 · 12,3 cm |
-| Pilar vertical (cicatriz) | 5,1 · 6,5 · 4,6 cm | 8,4 · 10,3 · 6,9 cm | 9,4 · 11,2 · 8,8 cm |
-| Projeção | 6,4 · 7,4 · 6,8 cm | 8,8 · 11,0 · 8,3 cm | 9,6 · 12,2 · 9,8 cm |
-| Volume | 476 · 587 · 514 mL | 766 · 1.063 · 700 mL | 890 · 1.223 · 909 mL |
-| Pilares ou retalhos (medial / lateral) | 23/56 · 22/64 · 35/49 mL | 44/148 · 47/144 · 14/121 mL | 55/189 · 59/183 · 19/189 mL |
+| Fúrcula–mamilo | 25,8 · 26,6 · 26,0 cm | 27,9 · 30,2 · 27,4 cm | 28,8 · 31,5 · 29,1 cm |
+| Mamilo–sulco (pele) | 7,5 · 8,9 · 8,0 cm | 10,9 · 13,2 · 10,3 cm | 12,1 · 14,2 · 12,4 cm |
+| Pilar vertical (cicatriz) | 5,0 · 6,3 · 4,5 cm | 8,3 · 10,3 · 6,8 cm | 9,4 · 11,2 · 8,8 cm |
+| Projeção | 6,4 · 7,3 · 6,7 cm | 8,7 · 11,0 · 8,2 cm | 9,6 · 12,2 · 9,9 cm |
+| Volume | 479 · 586 · 515 mL | 766 · 1.069 · 700 mL | 895 · 1.237 · 932 mL |
+| Pilares ou retalhos (medial / lateral) | 23/55 · 22/62 · 37/47 mL | 45/148 · 47/143 · 16/116 mL | 59/190 · 61/185 · 21/193 mL |
 | Aréola no resultado | 4,2 · 4,2 · 4,2 cm | 4,2 · 4,2 · 4,2 cm | 4,2 · 4,2 · 4,2 cm |
 
 Números da versão atual (terceira revisão das técnicas por grau); as outras técnicas estão nas tabelas de `docs/plano-mamoplastia-tecnicas.md`. O pilar vertical fica acima dos 5 cm pretendidos: com mamas de 0,7 a 1,1 L, o caminho do mamilo ao sulco contornando um polo inferior redondo é longo. Antes da revisão, o polo inferior era comprimido até o mínimo que o modelo permitia (12% do comprimento do mapa) na tentativa de chegar aos 5 cm, o que o achatava numa base reta na altura do sulco e só encurtava o pilar para 6,6 a 10,0 cm; agora ele é escolhido pela forma (redondo, com altura de 0,72 da projeção).

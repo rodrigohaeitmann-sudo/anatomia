@@ -322,6 +322,22 @@
   },
   {
    "group": "Relações",
+   "item": "Vasos subclávios e axilares e fascículos do plexo sob a clavícula e o subclávio",
+   "measured": "17 secções acima do subclávio",
+   "norm": "todas abaixo ou encostadas nele",
+   "ok": false,
+   "value": 17.0
+  },
+  {
+   "group": "Relações",
+   "item": "Fascículos do plexo por fora do serrátil anterior",
+   "measured": "15 secções entre ele e as costelas",
+   "norm": "todas por fora: é a parede medial da axila",
+   "ok": false,
+   "value": 15.0
+  },
+  {
+   "group": "Relações",
    "item": "Nervo peitoral lateral à frente do peitoral menor",
    "measured": "100 %",
    "norm": "entre os dois peitorais (90 a 100 %)",
@@ -391,6 +407,30 @@
    "norm": "no sulco da costela, abaixo da artéria (90 a 100 %)",
    "ok": false,
    "value": 1.47
+  },
+  {
+   "group": "Relações",
+   "item": "Artérias intercostais posteriores direitas nascem à esquerda da linha mediana",
+   "measured": "-43 mm além da linha",
+   "norm": "aorta à esquerda da linha mediana (2 a 25 mm)",
+   "ok": false,
+   "value": -43.25
+  },
+  {
+   "group": "Relações",
+   "item": "Artérias intercostais posteriores direitas cruzam à frente dos corpos vertebrais",
+   "measured": "100 % à frente, a 7.0 mm do osso (mediana)",
+   "norm": "todas à frente, rentes ao osso (até 8 mm)",
+   "ok": true,
+   "value": 6.99
+  },
+  {
+   "group": "Relações",
+   "item": "Artérias intercostais posteriores esquerdas nascem do seu lado da linha mediana",
+   "measured": "-36 mm da linha",
+   "norm": "aorta à esquerda da linha mediana (-3 a 25 mm)",
+   "ok": false,
+   "value": -35.61
   },
   {
    "group": "Relações",

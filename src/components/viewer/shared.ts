@@ -46,11 +46,14 @@ export function structureNamed(record: ModelMeshRecord) {
  * answer is where that vertex is now, so labels and zones ride on the deformed muscles of an arm pose.
  */
 export type Snapper = {
-  (structureId: string, near: Landmark): Landmark | undefined;
+  /** the place of a structure nearest to a point: on all of its meshes or on some of them */
+  (structureId: string, near: Landmark, parts?: string[]): Landmark | undefined;
   /** where a rest-pose point is carried by the current arm pose (displacement of the nearest sampled vertex) */
   follow: (point: Landmark) => Landmark;
   /** places of the mesh `snap` answers with, thinned out: its answer first, then further and further away, up to `withinMm` */
   around: (structureId: string, near: Landmark, count: number, withinMm?: number) => Landmark[];
+  /** the same over all the meshes (or the ones of `parts`) of several structures, without the places `keep` refuses */
+  over: (structureIds: string[], from: Landmark, count: number, keep: (structureId: string, point: Landmark) => boolean, parts?: string[]) => Landmark[];
   /** the mesh of the structure that `snap` answers with */
   owner: (structureId: string, near: Landmark) => string | undefined;
 };
@@ -58,6 +61,16 @@ export type Snapper = {
 const derived: Record<string, () => Landmark> = {
   breastLateral: () => [L.breastBounds.min[0], L.breastCenter[1], L.breastCenter[2]],
   breastMedial: () => [L.breastBounds.max[0], L.breastCenter[1], L.breastCenter[2]],
+  /** middle of the axilla: of its five groups of lymph nodes, from the base to the apex */
+  axillaCenter: () => {
+    const groups = [L.nodesAnterior, L.nodesPosterior, L.nodesLateral, L.nodesCentral, L.nodesApical];
+    return [0, 1, 2].map((k) => groups.reduce((sum, at) => sum + at[k], 0) / groups.length) as Landmark;
+  },
+  /** where the lower border of the trapezius meets the upper border of the latissimus, medial and cranial to the tip of the scapula */
+  auscultationTriangle: () => {
+    const [x, y, z] = L.scapulaInferiorAngle;
+    return [x + 25 * L.unitsPerMm, y + 45 * L.unitsPerMm, z - 8 * L.unitsPerMm];
+  },
   /** middle of the breast profile: halfway between the fold and the nipple tip, a little above the fold */
   breastProfile: () => [(L.inframammaryFold[0] + L.nipple[0]) / 2, L.inframammaryFold[1] + 15 * L.unitsPerMm, (L.inframammaryFold[2] + L.nipple[2]) / 2],
 };
@@ -118,10 +131,10 @@ export function buildSnapper(root: THREE.Object3D): Snapper {
   });
   const restSamples = new Map([...restLists].map(([id, list]) => [id, new Float32Array(list)]));
   const posedSamples = posedAny ? new Map([...posedLists].map(([id, list]) => [id, new Float32Array(list)])) : restSamples;
-  const nearestIn = (pts: Float32Array, near: Landmark) => {
+  const nearestIn = (pts: Float32Array, near: Landmark, from = 0, to = pts.length) => {
     let best = -1;
     let bestDistance = Infinity;
-    for (let i = 0; i < pts.length; i += 3) {
+    for (let i = from; i < to; i += 3) {
       const d = (pts[i] - near[0]) ** 2 + (pts[i + 1] - near[1]) ** 2 + (pts[i + 2] - near[2]) ** 2;
       if (d < bestDistance) {
         bestDistance = d;
@@ -130,10 +143,17 @@ export function buildSnapper(root: THREE.Object3D): Snapper {
     }
     return { best, bestDistance };
   };
-  const snap = ((structureId: string, near: Landmark) => {
+  /** where the samples of a structure lie in its list: all of them, or those of the meshes asked for if it has any of these */
+  const stretches = (structureId: string, parts?: string[]): [number, number][] => {
+    const all = restSamples.get(structureId)?.length ?? 0;
+    const first = starts.get(structureId) ?? [0];
+    const asked = (names.get(structureId) ?? []).flatMap((name, i): [number, number][] => (parts?.includes(name) ? [[first[i], first[i + 1] ?? all]] : []));
+    return asked.length ? asked : [[0, all]];
+  };
+  const snap = ((structureId: string, near: Landmark, parts?: string[]) => {
     const pts = restSamples.get(structureId);
     if (!pts?.length) return undefined;
-    const { best } = nearestIn(pts, near);
+    const { best } = stretches(structureId, parts).map(([from, to]) => nearestIn(pts, near, from, to)).reduce((a, b) => (b.bestDistance < a.bestDistance ? b : a));
     const posed = posedSamples.get(structureId)!;
     return [posed[best], posed[best + 1], posed[best + 2]] as Landmark;
   }) as Snapper;
@@ -164,23 +184,20 @@ export function buildSnapper(root: THREE.Object3D): Snapper {
     const rest = restSamples.get(structureId);
     return rest?.length ? names.get(structureId)?.[meshAt(structureId, nearestIn(rest, near).best).mesh - 1] : undefined;
   };
-  snap.around = (structureId, near, count, withinMm = Infinity) => {
-    const rest = restSamples.get(structureId);
-    if (!rest?.length) return [];
-    const posed = posedSamples.get(structureId)!;
-    const { best } = nearestIn(rest, near);
-    const { ends, mesh } = meshAt(structureId, best);
-    const at = (i: number): Landmark => [posed[i], posed[i + 1], posed[i + 2]];
-    const from = at(best);
+  /** `from` and up to `count` − 1 of the samples round it, thinned out the more the further away they are */
+  const thinned = (from: Landmark, count: number, withinMm: number, samples: { structure: string; range: [number, number] }[], keep?: (structureId: string, point: Landmark) => boolean) => {
     const apart = (a: Landmark, b: Landmark) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / mm;
     const out = [from];
     if (count < 2) return out;
     const others: { point: Landmark; far: number }[] = [];
-    for (let i = ends[mesh - 1]; i < ends[mesh]; i += 3) {
-      const point = at(i);
-      const far = apart(point, from);
-      if (far <= withinMm) others.push({ point, far });
-    }
+    samples.forEach(({ structure, range: [start, end] }) => {
+      const posed = posedSamples.get(structure)!;
+      for (let i = start; i < end; i += 3) {
+        const point: Landmark = [posed[i], posed[i + 1], posed[i + 2]];
+        const far = apart(point, from);
+        if (far <= withinMm && (!keep || keep(structure, point))) others.push({ point, far });
+      }
+    });
     others.sort((a, b) => a.far - b.far);
     for (const { point, far } of others) {
       if (out.length >= count) break;
@@ -190,7 +207,15 @@ export function buildSnapper(root: THREE.Object3D): Snapper {
     }
     return out;
   };
+  snap.around = (structureId, near, count, withinMm = Infinity) => {
+    const rest = restSamples.get(structureId);
+    if (!rest?.length) return [];
+    const { best } = nearestIn(rest, near);
+    const { ends, mesh } = meshAt(structureId, best);
+    const posed = posedSamples.get(structureId)!;
+    return thinned([posed[best], posed[best + 1], posed[best + 2]], count, withinMm, [{ structure: structureId, range: [ends[mesh - 1], ends[mesh]] }]);
+  };
+  snap.over = (structureIds, from, count, keep, parts) =>
+    thinned(from, count, Infinity, structureIds.filter((id) => restSamples.get(id)?.length).flatMap((structure) => stretches(structure, parts).map((range) => ({ structure, range }))), keep);
   return snap;
 }
-
-export { wallColors } from "@/lib/annotations";

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef } from "react";
-import type { AnnotationEntry } from "@/lib/annotations";
+import { inkOn, type AnnotationEntry } from "@/lib/annotations";
 import { usePins, type PinStore, type ProjectedPin } from "@/lib/pinStore";
 
 const ink = "#221C20";
@@ -254,7 +254,7 @@ export function PinOverlay({ store, entries, activePin, onPin, onOpenDetails, on
               className={`flex min-w-0 items-center gap-1.5 rounded-full border font-semibold shadow-pin ${pin.flip ? "flex-row-reverse" : ""} ${compact ? "py-[3px] text-[12px]" : "py-1 text-[13px]"} ${pin.flip ? (compact ? "pl-[9px] pr-[3px]" : "pl-[11px] pr-1") : compact ? "pl-[3px] pr-[9px]" : "pl-1 pr-[11px]"}`}
               style={{ background: strong ? roseDeep : "#FFFFFF", color: strong ? "#FCF9F6" : "#221C20", borderColor: strong ? "transparent" : "#E3D8CB" }}
             >
-              <span className="grid shrink-0 place-items-center rounded-full text-[11px] font-bold" style={{ width: badge, height: badge, background: strong ? "#FFFFFF" : tone, color: strong ? roseDeep : "#FCF9F6" }}>
+              <span className="grid shrink-0 place-items-center rounded-full text-[11px] font-bold" style={{ width: badge, height: badge, background: strong ? "#FFFFFF" : tone, color: strong ? roseDeep : inkOn(tone) }}>
                 {note ? <PenGlyph size={11} color={roseDeep} /> : entry.mark ?? entry.number}
               </span>
               <span className="truncate" style={{ maxWidth: note ? NOTE_TEXT * letter(compact) : maxText(entry, compact) }}>

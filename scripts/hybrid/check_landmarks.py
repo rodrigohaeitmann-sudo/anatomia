@@ -22,13 +22,15 @@ from pathlib import Path
 
 import numpy as np
 import trimesh
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import body_fit  # noqa: E402
 from body_reference import MANIFEST, MM, ORDINALS, ROOT, SHELL, body  # noqa: E402
 from pose_tubes import Skeleton  # noqa: E402
-from surface import inside, pierced, slice_segments  # noqa: E402
+from surface import Surface, inside, pierced, slice_segments  # noqa: E402
 
 OUT = ROOT / "assets/build/checks/landmarks.json"
 LAYERS = json.loads((ROOT / "src/data/anatomyLayers.json").read_text())
@@ -59,6 +61,7 @@ REFERENCES = {
     "Intercostobraquial": "Nervo intercostobraquial: sai do 2º espaço 34,3 ± 8,5 mm lateral à linha hemiclavicular; em outra série 33,4 ± 12,7 mm",
     "Intercostobraquial-R": "Nervo intercostobraquial: perfura os músculos intercostais e o serrátil anterior na linha axilar média",
     "Peitoral-lateral": "Nervo peitoral lateral: entra no espaço interpeitoral com a artéria toracoacromial e corre na face profunda do peitoral maior (Surg Radiol Anat 2010)",
+    "Intercostais-posteriores": "Radiopaedia, artérias intercostais posteriores: as direitas são mais longas, porque a aorta fica à esquerda, e passam à frente das vértebras",
     "Modelo": "limite do próprio modelo",
 }
 LINKS = {  # (Moore is a book)
@@ -81,7 +84,9 @@ LINKS = {  # (Moore is a book)
     "Intercostobraquial": "https://journals.lww.com/annalsplasticsurgery/Abstract/2014/03000/The_Course_of_the_Intercostobrachial_Nerve_in_the.17.aspx",
     "Intercostobraquial-R": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10123002/",
     "Peitoral-lateral": "https://link.springer.com/article/10.1007/s00276-010-0712-7",
+    "Intercostais-posteriores": "https://radiopaedia.org/articles/posterior-intercostal-arteries",
 }
+POSTERIOR_INTERCOSTALS = {"direitas": "bp43_FJ1975", "esquerdas": "bp43_FJ1961"}  # of the patient: the operated side is her right
 
 AXIS_Z = -36.0  # of the upright axis of the thoracic cage, in the frame of the app
 ANGLE_MM = 50.0  # of the angles of the ribs from the midline of the back, where the intercostal nerves come into the groove
@@ -227,6 +232,14 @@ def relations() -> None:
     sides()
 
 
+def pieces(v: np.ndarray, f: np.ndarray) -> list[np.ndarray]:
+    """The vertices of each connected part of a mesh (one point where the model has several with different normals)."""
+    _, first, same = np.unique(np.round(v, 2), axis=0, return_index=True, return_inverse=True)
+    v, f = v[first], same.reshape(-1)[f]
+    _, label = connected_components(coo_matrix((np.ones(2 * len(f)), (np.r_[f[:, 0], f[:, 1]], np.r_[f[:, 1], f[:, 2]])), shape=(len(v),) * 2), directed=False)
+    return [v[label == k] for k in np.unique(label)]
+
+
 def sides() -> None:
     """On which side of the muscles the vessels and nerves run (body_courses.py puts them there)."""
     b = body()
@@ -240,6 +253,18 @@ def sides() -> None:
         line = course(name)
         behind, before = [front(q, minor) for q in line], [back(q, minor) and not front(q, minor) for q in line]
         record("Relações", f"{item} atrás do tendão do peitoral menor", f"{sum(behind)} secções atrás, {sum(before)} à frente", "atrás", sum(behind) >= 3 and sum(before) == 0, ("Linfonodos",), value=sum(before), marks=("escapula.coracoide",))
+    # the strait under the clavicle: the bundle runs below the bone and the subclavius, and over the first slip of the serratus
+    up, out = np.array([0.0, 1.0, 0.0]), np.array([-1.0, 0.0, 0.0])
+    cords = [f"{part} cord of left brachial nerve plexus" for part in ("Lateral", "Medial", "Posterior")]
+    over_it, under_it = 0, 0
+    for name in ["Trunk of left subclavian artery", "Left subclavian vein", "Left axillary artery", "Left axillary vein", *cords]:
+        met = [pierced(*b.source("Left subclavius"), q, up) for q in course(name)]
+        over_it += sum((t < -2).any() for t in met)  # (they lie against it: nothing more than contact)
+    for name in cords:
+        met = [pierced(*b.source("Left serratus anterior"), q, out) for q in course(name)]
+        under_it += sum((t > 0).any() and not (t < 0).any() for t in met)
+    record("Relações", "Vasos subclávios e axilares e fascículos do plexo sob a clavícula e o subclávio", f"{over_it} secções acima do subclávio", "todas abaixo ou encostadas nele", over_it == 0, ("Moore",), value=over_it, marks=("clavicula.sulco-subclavio", "clavicula.corpo"))
+    record("Relações", "Fascículos do plexo por fora do serrátil anterior", f"{under_it} secções entre ele e as costelas", "todas por fora: é a parede medial da axila", under_it == 0, ("Moore",), value=under_it)
     for item, name in (("Nervo peitoral lateral", "Left lateral pectoral nerve"), ("Ramo peitoral da toracoacromial", "Pectoral branch of left thoraco-acromial artery")):
         line = course(name)
         over = [back(q, minor) for q in line if back(q, minor) or front(q, minor)]
@@ -282,6 +307,20 @@ def sides() -> None:
                 below.append(float(cut[:, 1].min() - q[1]))
     below = np.array(below)
     within("Relações", "Nervos intercostais (3º ao 11º) na borda inferior da costela", 100 * float(np.mean((below > 0) & (below < 8))), 90, 100, ("Moore",), "%", what="do trajeto", norm="no sulco da costela, abaixo da artéria", note=f"mediana {np.median(below):.1f} mm abaixo da borda")
+    # the posterior intercostal arteries at the spine: those of the right side come across it from the aorta
+    spine = [b.source(n) for n in b.sources if "horacic vertebra" in n]
+    for side, mesh in POSTERIOR_INTERCOSTALS.items():
+        own = -1.0 if side == "direitas" else 1.0
+        vessels = [p for p in pieces(*b.mesh(mesh)) if len(p) >= 30]
+        start = np.array([float(((p[:, 0] - b.sternal_line) * own).min()) for p in vessels])  # below 0: beyond the midline
+        if side == "esquerdas":
+            within("Relações", "Artérias intercostais posteriores esquerdas nascem do seu lado da linha mediana", float(start.min()), -3, 25, ("Intercostais-posteriores",), what="da linha", norm="aorta à esquerda da linha mediana", note=f"{len(start)} artérias")
+            continue
+        within("Relações", "Artérias intercostais posteriores direitas nascem à esquerda da linha mediana", float(-start.max()), 2, 25, ("Intercostais-posteriores",), what="além da linha", norm="aorta à esquerda da linha mediana", note=f"{len(start)} artérias")
+        at = np.vstack([p[np.abs(p[:, 0] - b.sternal_line) < 8] for p in vessels])[::7]
+        ahead = [not any((pierced(v, f, q, np.array([0.0, 0.0, 1.0])) > 1).any() for v, f in spine) for q in at]
+        off = np.min([np.abs(Surface(v, f).query(at, k=6)[1]) for v, f in spine], axis=0)
+        record("Relações", "Artérias intercostais posteriores direitas cruzam à frente dos corpos vertebrais", f"{100 * np.mean(ahead):.0f} % à frente, a {np.median(off):.1f} mm do osso (mediana)", "todas à frente, rentes ao osso (até 8 mm)", all(ahead) and np.median(off) <= 8, ("Intercostais-posteriores",), value=np.median(off))
     # the thoracodorsal nerve: how deep it is under the outer face of the latissimus, straight out from the axis of the cage
     v, f = b.source("Left latissimus dorsi")
     cover = []
@@ -339,7 +378,7 @@ def attachments() -> None:
         sources = {names[n] for n in MANIFEST["structures"][a["muscle"].split("#")[0]]["meshNames"]}
         d = np.min([b.surface(s).locate(area, k=6)[1] for s in sources], axis=0)
         all_.append(float(np.median(d)))
-        if all_[-1] > 10:
+        if not all_[-1] <= 10:  # (an undefined distance is out of range too)
             far.append(f"{a['id']} {all_[-1]:.0f} mm")
     record("Fixações", "Músculos sobre as áreas de origem e inserção", f"{len(all_) - len(far)} de {len(all_)} a até 10 mm; mediana {np.median(all_):.1f} mm, pior {max(all_):.1f} mm", "todas a até 10 mm", not far, ("Modelo",), "; ".join(far), value=max(all_))
 

@@ -28,6 +28,7 @@
     "check:steps": "python3 scripts/hybrid/check_steps.py",
     "check:landmarks": "python3 scripts/hybrid/check_landmarks.py",
     "check:courses": "python3 scripts/hybrid/check_courses.py",
+    "check:fasciae": "python3 scripts/hybrid/check_fasciae.py",
     "history:hybrid": "python3 scripts/hybrid/model_history.py",
     "check:history": "python3 scripts/hybrid/model_history.py --check",
     "check:palpation": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/app/check_palpation.mjs",

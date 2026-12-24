@@ -3,10 +3,13 @@
 Each one is a smooth displacement of space with a short reach, applied to the structures it concerns; all work on the
 records of build_hybrid_model.MESHES (source frame: mm, +x left, -y anterior, +z cranial).
 
+* `aorta_on_its_side`: the app shows the mirror image of the source, so what is not the same on both sides of a body has to
+  change sides. That is the intercostal vessels beside the spine: the arteries of the right side cross it to the aorta.
 * `internal_thoracic`: the source has the internal thoracic artery behind the edge of the sternum. Cadaver and CT studies
   put it 10 mm lateral to the edge in the first space and 19 mm in the sixth, and its continuation, the superior
   epigastric artery, about 4 cm from the midline (ITA_LINE). Artery, veins, parasternal nodes and the anterior ends of
-  the intercostal nerves move together along the inner face of the wall.
+  the intercostal nerves move together along the inner face of the wall. Only what lies at the front wall: the same
+  intercostals reach back to the spine, where they stay (ITA_DEEP_MM).
 * `companion_veins`: three veins of the flaps follow their arteries. The source draws its "superior epigastric vein" on
   the superficial one, has no trunk of the internal thoracic vein (its tributaries end 5 mm medial to the artery) and
   leads the thoracodorsal vein over the serratus, 40 mm from the muscle it drains.
@@ -24,7 +27,10 @@ records of build_hybrid_model.MESHES (source frame: mm, +x left, -y anterior, +z
 * `lymph_nodes`: the axillary groups of the source do not lie where their names say (its "apical", "central" and
   "lateral" nodes are together on the posterior wall, its "posterior" ones on the axillary vein beside the humerus), and
   its nodes are spheres 2.4 mm wide. They are laid again along the vessels each group follows.
+* `to_the_tendon` (body_fasciae.py): the pectoral fascia goes on over the muscle up to its tendon.
 * `clear_skin`: nothing deep lies closer to the skin than MIN_DEPTH.
+
+No correction may pull a vessel or a nerve apart: an edge that grows by more than STRETCH_MM stops the build.
 """
 from __future__ import annotations
 
@@ -38,17 +44,21 @@ from scipy.sparse.linalg import spsolve
 from scipy.spatial import cKDTree
 
 from body_courses import Obstacle, clear_courses
+from body_fasciae import to_the_tendon
 from meshio_utils import sample_surface, weld
 from pose_tubes import Skeleton
 from surface import Inside, Surface, slice_segments
 
 STERNUM = {"Manubrium", "Body of sternum", "Xiphoid process"}
+INTERCOSTAL_SETS = [("bp43_FJ1975", "bp43_FJ1961"), ("bp43_FJ1985", "bp43_FJ1994")]  # arteries and veins, left and right
+AORTA_NOTE = "Conjuntos dos dois lados trocados, cada um em espelho: o modelo mostra a fonte espelhada, e quem cruza a coluna, vindo da aorta, são as artérias do lado direito."
 # height -> distance from the midline of the internal thoracic artery and, below the xiphoid, of the superior epigastric
 ITA_LINE = {
     1345: 33.0, 1325: 31.0, 1305: 30.5, 1290: 30.0, 1262: 30.0, 1240: 32.5, 1212: 36.0, 1190: 37.0, 1172: 36.5, 1150: 39.0,
     1100: 41.0, 1050: 38.0, 1020: 33.0, 1000: 31.0,
 }
 ITA_REACH = 78.0  # the shift fades out laterally at this distance from the midline
+ITA_DEEP_MM = (40.0, 80.0)  # and with the depth behind the front wall: the intercostals reach back to the spine, and stay there
 ITA_STRUCTURES = {"internal-thoracic-vessels", "intercostal-vessels", "intercostal-nerves"}
 ITA_NAMES = {"Left parasternal nodes", "Right superior epigastric artery"}
 NERVE_ENTRY_MM = 56.0  # musculocutaneous nerve: mean distance from the coracoid to the coracobrachialis (31 to 82 in 93 cadavers)
@@ -72,7 +82,6 @@ SMALL_NODE_MM = {"Left interpectoral nodes": (3.0, 2.1, 1.6), "Left parasternal 
 NODE_GAP = 0.7  # between a node and what is round it
 LEVEL_MM = 1.5  # of every node from the border of the pectoralis minor that tells its level
 INTERPECTORAL_MM = 3.4  # between the two pectorales: a nerve and an artery run there
-FASCIA_MM = 0.8  # the pectoral fascia over the muscle
 ORIGIN_MM = 0.6  # of the deltoid and the pectoralis major over the clavicle, at their origin
 RIBS = "first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth".split()
 CAGE_AXIS = np.array([0.0, -95.0])  # x, y of the upright axis of the thoracic cage
@@ -84,6 +93,7 @@ UNDER_COVER_MM = (1.0, 0.4)  # a covered muscle: least depth under the outer fac
 MIN_DEPTH = {"bone": 4.0, "cartilage": 4.0, "muscle": 3.0}
 MIN_DEPTH_OTHER = 2.5
 CLEAR_REACH = 9.0
+STRETCH_MM = 12.0  # the most an edge of a vessel or a nerve may grow in all the corrections together
 
 
 def smoothstep(t):
@@ -202,6 +212,20 @@ def thoracodorsal_hilum(meshes: list[dict], report: dict) -> None:
     report["thoracodorsal"] = {"arteryEndMm": round(float(np.linalg.norm(move)), 1), "veinMm": round(float(np.linalg.norm(shift, axis=1).max()), 1)}
 
 
+def aorta_on_its_side(meshes: list[dict], report: dict) -> None:
+    """The sets of intercostal vessels of both sides change places, each as its own mirror image. Lateral to the spine they
+    are the same (median 0.4 mm apart); beside it only those of one side cross the midline."""
+    flip = np.array([-1.0, 1.0, 1.0])
+    named = {m["id"]: m for m in meshes}
+    for pair in INTERCOSTAL_SETS:
+        a, b = (named[k] for k in pair)
+        (va, fa), (vb, fb) = (a["verts"], a["faces"]), (b["verts"], b["faces"])
+        a["verts"], a["faces"], b["verts"], b["faces"] = vb * flip, fb[:, ::-1], va * flip, fa[:, ::-1]
+        a["sourceId"], b["sourceId"] = b["sourceId"], a["sourceId"]
+        a["derived"] = b["derived"] = AORTA_NOTE
+    report["aortaOnItsSide"] = {"swapped": [k for pair in INTERCOSTAL_SETS for k in pair]}
+
+
 def internal_thoracic(meshes: list[dict], report: dict) -> None:
     named = by_name(meshes)
     wall = [m for m in meshes if m["sourceName"] in STERNUM or "costal cartilage" in m["sourceName"] or m["sourceName"] in ("Internal intercostal muscle", "Innermost intercostal muscle") or m["sourceName"].endswith(" rib")]
@@ -224,6 +248,7 @@ def internal_thoracic(meshes: list[dict], report: dict) -> None:
         full = np.interp(z, levels, shift, left=0.0) * smoothstep((1352 - z) / 25)
         at = np.interp(z, levels, axis)
         gain = 1 - smoothstep((x - at) / (ITA_REACH - at))
+        gain = gain * (1 - smoothstep((v[:, 1] - inner(x, z) - ITA_DEEP_MM[0]) / (ITA_DEEP_MM[1] - ITA_DEEP_MM[0])))
         if nerve:  # the lower nerves end in the sheath of the rectus: they stay
             gain = gain * smoothstep((z - 1100) / 50)
         new = x + full * gain
@@ -297,26 +322,6 @@ def interpectoral(meshes: list[dict], report: dict) -> None:
         push = deep(v[:, 0], v[:, 2], field) * smoothstep((v[:, 1] - y1) / np.maximum(0.7 * (y0 - y1), 1.0))
         m["verts"] = v - np.stack([0 * push, push, 0 * push], 1)
     report["interpectoral"] = {"forwardMm": round(float(field.max()), 1), "roomMm": INTERPECTORAL_MM}
-
-
-def pectoral_fascia(meshes: list[dict], skin: Surface, report: dict) -> None:
-    """The fascia over the pectoralis major on its outer face, and not inside the muscle."""
-    fascia = by_name(meshes)["Left pectoral fascia"]
-    heads = [Obstacle(m, skin) for m in meshes if "part of left pectoralis major" in m["sourceName"]]
-    v = fascia["verts"].copy()
-    before = 0
-    for turn in range(6):
-        push = np.zeros(len(v))
-        for head in heads:
-            rows, _, missing = head(v, np.full(len(v), FASCIA_MM), "over", 14.0)
-            np.maximum.at(push, rows, missing)
-        if not turn:
-            before = float((push > FASCIA_MM).mean())
-        if push.max() < 0.1:
-            break
-        v += spread(v, push, 4.0, 3.0)[:, None] * skin.query(v)[2]
-    fascia["verts"] = v
-    report["pectoralFascia"] = {"insideBefore": round(before, 3), "leftMm": round(float(push.max()), 1)}
 
 
 def clavicular_origin(meshes: list[dict], skin: Surface, report: dict) -> None:
@@ -795,13 +800,34 @@ def clear_skin(meshes: list[dict], skin: Surface, report: dict) -> None:
     report["skinClearance"] = {"largestPushMm": round(worst, 1), "meshes": moved}
 
 
+def tubes_of(meshes: list[dict]) -> dict[str, np.ndarray]:
+    return {m["id"]: m["verts"].copy() for m in meshes if m["tissue"] in ("artery", "vein", "nerve")}
+
+
+def not_torn(before: dict[str, np.ndarray], meshes: list[dict], report: dict) -> None:
+    """Stops where a correction has pulled a vessel or a nerve apart. (Those drawn anew have another number of corners.)"""
+    grown = {}
+    for m in meshes:
+        old, v, f = before.get(m["id"]), m["verts"], m["faces"]
+        if old is None or len(old) != len(v):
+            continue
+        length = lambda p: np.linalg.norm(p[f] - p[f[:, [1, 2, 0]]], axis=2)
+        grown[m["sourceName"]] = max(grown.get(m["sourceName"], 0.0), float((length(v) - length(old)).max()))
+    worst = max(grown, key=grown.get)
+    if grown[worst] > STRETCH_MM:
+        raise SystemExit(f"torn by the corrections: {({k: round(x, 1) for k, x in grown.items() if x > STRETCH_MM})} (mm)")
+    report["longestGrowth"] = {"name": worst, "mm": round(grown[worst], 1)}
+
+
 def correct(meshes: list[dict], skin: Surface) -> dict:
     report: dict = {}
+    aorta_on_its_side(meshes, report)
+    before = tubes_of(meshes)
     internal_thoracic(meshes, report)
     pectoral_origin(meshes, report)
     interpectoral(meshes, report)
     clavicular_origin(meshes, skin, report)
-    pectoral_fascia(meshes, skin, report)
+    to_the_tendon(meshes, report)
     latissimus_crest(meshes, report)
     thoracodorsal_hilum(meshes, report)
     serratus_posterior(meshes, skin, report)
@@ -812,4 +838,5 @@ def correct(meshes: list[dict], skin: Surface) -> dict:
     intercostobrachial(meshes, report)
     clear_courses(meshes, skin, report)
     lymph_nodes(meshes, report)
+    not_torn(before, meshes, report)
     return report

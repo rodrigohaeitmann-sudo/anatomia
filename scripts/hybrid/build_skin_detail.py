@@ -15,7 +15,9 @@ numbers below are repeated there. Depths: tens of micrometres, as measured on re
 Veins. Dilated superficial veins show through the skin of the largest breasts. They are trees that gather the blood of the
 circle round the areola and leave towards the axilla, the sternum (perforators of the internal thoracic veins) and the
 clavicle: grown here from those exits towards points scattered over the breast, thick where branches have joined, and drawn
-on the chart of the breast at rest (VEINS_U, VEINS_V about the nipple, lateral +), soft as what lies under the skin. Drawn
+on the chart of the breast at rest (VEINS_U, VEINS_V about the nipple, lateral +), soft as what lies under the skin. They
+grow over the shape that shows them (VEINS_STATE), in its millimetres: grown on the chart itself, where the skin of the
+hanging breast is stretched up to three times down, they came out as straight vertical lines with square corners. Drawn
 veins, not those of a patient.
 
 Outputs: public/models/hybrid/skin-detail.webp, skin-veins.webp
@@ -28,7 +30,9 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
-from scipy.ndimage import gaussian_filter
+from scipy import sparse
+from scipy.ndimage import gaussian_filter, map_coordinates
+from scipy.sparse.csgraph import dijkstra
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "public/models/hybrid/skin-detail.webp"
@@ -80,52 +84,127 @@ def relief() -> tuple[np.ndarray, np.ndarray]:
 
 
 # ---- veins -----------------------------------------------------------------------------------------------------------------
-VEINS_U, VEINS_V, VEINS_SIZE = (-120.0, 136.0), (-116.0, 140.0), 512
+VEINS_U, VEINS_V, VEINS_SIZE = (-120.0, 136.0), (-116.0, 140.0), 1024
 # exits of the blood, on the chart about the nipple (mm; lateral, up), and the way in
-EXITS = [((112, 28), (-1, 0.0)), ((22, 132), (-0.1, -1)), ((-46, 122), (0.3, -1)), ((-104, 58), (1, -0.35)), ((-108, 8), (1, 0.1)), ((-92, -52), (1, 0.4)), ((78, -78), (-0.8, 0.8))]
+EXITS = [((112, 28), (-1, 0.0)), ((22, 132), (-0.1, -1)), ((-46, 122), (0.3, -1)), ((-104, 58), (1, -0.35)), ((-108, 8), (1, 0.1))]
 AREOLA_RING_MM = 24.0
+VEINS_STATE = "g4"
+SHEET_MM = 2.0
 
 
-def grow(gen: np.random.Generator, step: float = 2.5, reach: float = 46.0, enough: float = 11.0) -> tuple[np.ndarray, np.ndarray]:
-    """Trees that grow from EXITS towards scattered points until every one is served (space colonisation): nodes, parents."""
-    goals = gen.uniform(-104, 104, (600, 2)) + [4, 8]
+class Sheet:
+    """The skin of the breast that shows the veins, over the chart at rest: where a point of the chart lies (mm), and how
+    the chart is stretched there."""
+
+    def __init__(self):
+        import build_breast as bb
+
+        breast = bb.Breast("op", bb.trunk_axis())
+        state = next(k for k, s in enumerate(bb.STATES) if s["id"] == VEINS_STATE)
+        self.u, self.v = (np.arange(lo, hi + SHEET_MM, SHEET_MM) for lo, hi in (VEINS_U, VEINS_V))
+        uu, vv = np.meshgrid(self.u + breast.ch.nipple[0], self.v)
+        skin = gaussian_filter(breast.RS, 1.0)
+        r = map_coordinates(skin, [(uu.ravel() - bb.U_RANGE[0]) / bb.CELL, (vv.ravel() - bb.V_RANGE[0]) / bb.CELL], order=1, mode="nearest")
+        moved = bb.deform(breast, np.stack([uu.ravel(), vv.ravel(), r], 1), only=state)[state]
+        self.at = breast.ch.to_model(moved).reshape(*uu.shape, 3)
+        along_v, along_u = np.gradient(self.at, SHEET_MM, axis=(0, 1))
+        self.stretch = np.stack([along_u, along_v], -1)  # (rows, columns, xyz, uv)
+
+    def _sample(self, values: np.ndarray, p: np.ndarray) -> np.ndarray:
+        where = [(p[:, 1] - self.v[0]) / SHEET_MM, (p[:, 0] - self.u[0]) / SHEET_MM]
+        flat = values.reshape(*values.shape[:2], -1)
+        return np.stack([map_coordinates(flat[..., k], where, order=1, mode="nearest") for k in range(flat.shape[-1])], -1).reshape(len(p), *values.shape[2:])
+
+    def place(self, p: np.ndarray) -> np.ndarray:
+        return self._sample(self.at, p)
+
+    def jacobian(self, p: np.ndarray) -> np.ndarray:
+        return self._sample(self.stretch, p)
+
+    def step(self, p: np.ndarray, way: np.ndarray, length: float) -> np.ndarray:
+        """The points of the chart `length` mm away from p on the skin, along the directions `way` (xyz)."""
+        jac = self.jacobian(p)
+        flat = np.einsum("nij,nj->ni", np.linalg.pinv(jac), way)
+        flat /= np.maximum(np.linalg.norm(np.einsum("nij,nj->ni", jac, flat), axis=1, keepdims=True), 1e-9)
+        on_chart = np.linalg.norm(flat, axis=1, keepdims=True)
+        return p + flat * np.minimum(length, length / np.maximum(on_chart, 1e-9))  # where it is gathered, no farther on the chart
+
+    def ways(self, goals: np.ndarray, reach: float) -> tuple[np.ndarray, np.ndarray]:
+        """The way along the skin (mm) from every point of the sheet to each goal, and how it falls over the chart."""
+        rows, columns = len(self.v), len(self.u)
+        index = np.arange(rows * columns).reshape(rows, columns)
+        flat, pairs = self.at.reshape(-1, 3), []
+        for dv, du in ((0, 1), (1, 0), (1, 1), (1, -1), (1, 2), (2, 1), (1, -2), (2, -1)):
+            pairs.append(np.stack([index[: rows - dv, max(0, -du) : columns - max(0, du)].ravel(), index[dv:, max(0, du) : columns - max(0, -du)].ravel()], 1))
+        a, b = np.vstack(pairs).T
+        graph = sparse.coo_matrix((np.linalg.norm(flat[a] - flat[b], axis=1) + 1e-6, (a, b)), shape=(len(flat),) * 2).tocsr()
+        near = np.round((goals - [self.u[0], self.v[0]]) / SHEET_MM).astype(int)
+        far = dijkstra(graph, directed=False, indices=index[near[:, 1], near[:, 0]], limit=reach * 1.3)
+        far = gaussian_filter(np.where(np.isfinite(far), far, reach * 1.3).reshape(-1, rows, columns), (0, 0.8, 0.8))
+        return far, np.stack(np.gradient(far, SHEET_MM, axis=(2, 1)), -1)
+
+
+def grow(gen: np.random.Generator, sheet: Sheet, step: float = 4.0, apart: float = 21.0, reach: float = 85.0, enough: float = 11.0) -> tuple[np.ndarray, np.ndarray]:
+    """Trees that grow from EXITS towards scattered points until every one is served (space colonisation): nodes, on the
+    chart, and parents. Every length is measured on the shape of the sheet."""
+    goals = gen.uniform(-104, 104, (5000, 2)) + [4, 8]
     # none in the corner towards the armpit, where the skin of a large breast folds
     goals = goals[(np.linalg.norm(goals - [4, 8], axis=1) < 102) & (np.linalg.norm(goals, axis=1) > AREOLA_RING_MM) & ~((goals > [34, 30]).all(1))]
-    kept = []
-    for goal in goals:  # not closer than 11 mm to one another
-        if all(np.hypot(*(goal - other)) > 11.0 for other in kept):
+    area = np.linalg.norm(np.cross(*np.moveaxis(sheet.jacobian(goals), 2, 0)), axis=1)
+    goals = goals[gen.uniform(size=len(goals)) < area / np.quantile(area, 0.98)]
+    kept, kept_at = [], []
+    for goal, at in zip(goals, sheet.place(goals)):
+        if all(np.linalg.norm(at - other) > apart for other in kept_at):
             kept.append(goal)
+            kept_at.append(at)
     around = np.radians(np.arange(8, 360, 30))
     goals = np.vstack([kept, AREOLA_RING_MM * np.stack([np.cos(around), np.sin(around)], 1)])
+    far, fall = sheet.ways(goals, reach)
+    cell = lambda p: ((p[:, 1] - sheet.v[0]) / SHEET_MM, (p[:, 0] - sheet.u[0]) / SHEET_MM)  # noqa: E731
+    away_from = lambda p: np.stack([map_coordinates(one, cell(p), order=1, mode="nearest") for one in far])  # noqa: E731
     nodes, parent = [np.array(at, float) for at, _ in EXITS], [-1] * len(EXITS)
     for i, (_, way) in enumerate(EXITS):  # a first stretch in
         last = i
-        for _ in range(5):
-            nodes.append(nodes[last] + step * np.array(way) / np.hypot(*way))
+        for _ in range(4):
+            here = nodes[last][None]
+            nodes.append(sheet.step(here, sheet.jacobian(here) @ (np.array(way) / np.hypot(*way)), step)[0])
             parent.append(last)
             last = len(nodes) - 1
+    away = away_from(np.array(nodes))  # goals x nodes
+    left, best, idle = np.ones(len(goals), bool), away.min(1), np.zeros(len(goals), int)
     for _ in range(400):
-        if not len(goals):
-            break
-        at = np.array(nodes)
-        away = np.linalg.norm(goals[:, None] - at[None], axis=2)
         nearest = away.argmin(1)
-        near = away[np.arange(len(goals)), nearest] < reach
+        near = left & (away[np.arange(len(goals)), nearest] < reach)
         if not near.any():
             break
-        for node in np.unique(nearest[near]):
-            pull = goals[near & (nearest == node)] - at[node]
-            pull = (pull / np.linalg.norm(pull, axis=1, keepdims=True)).sum(0) + 0.35 * (at[node] - at[parent[node]]) / step + gen.normal(0, 0.3, 2)
-            nodes.append(at[node] + step * pull / max(np.linalg.norm(pull), 1e-6))
-            parent.append(int(node))
-        goals = goals[np.linalg.norm(goals[:, None] - np.array(nodes)[None], axis=2).min(1) > enough / 2]
+        starts = np.unique(nearest[near])
+        chart = np.array(nodes)
+        jac = sheet.jacobian(chart[starts])
+        pulls = []
+        for node, j in zip(starts, jac):
+            here = np.nonzero(near & (nearest == node))[0]
+            row, column = (float(x[0]) for x in cell(chart[node][None]))
+            down = -fall[here, min(max(round(row), 0), len(sheet.v) - 1), min(max(round(column), 0), len(sheet.u) - 1)]
+            way = down @ np.linalg.pinv(j.T @ j) @ j.T
+            way = (way / np.maximum(np.linalg.norm(way, axis=1, keepdims=True), 1e-9)).sum(0)
+            come = j @ (chart[node] - chart[parent[node]])
+            pulls.append(way / max(np.linalg.norm(way), 1e-9) + 0.45 * come / max(np.linalg.norm(come), 1e-9) + 0.3 * (j @ np.linalg.pinv(j) @ gen.normal(0, 1, 3)))
+        born = sheet.step(chart[starts], np.array(pulls), step)
+        nodes += list(born)
+        parent += [int(node) for node in starts]
+        away = np.hstack([away, away_from(born)])
+        now = away.min(1)
+        idle = np.where(near & (now > best - 0.2 * step), idle + 1, 0)  # no nearer for a while: a fold is in the way
+        best = now
+        left &= (now > enough) & (idle < 4)
     return np.array(nodes), np.array(parent)
 
 
 def veins() -> np.ndarray:
     """How much of a vein shows at every point of the chart (0 to 1); rows are v, columns u."""
     gen = np.random.default_rng(5)
-    nodes, parent = grow(gen)
+    sheet = Sheet()
+    nodes, parent = grow(gen, sheet)
     # calibre: the squares of the branches add up on the way to the exit
     load = np.zeros(len(nodes))
     leaf = ~np.isin(np.arange(len(nodes)), parent)
@@ -133,32 +212,46 @@ def veins() -> np.ndarray:
     for i in range(len(nodes) - 1, -1, -1):
         if parent[i] >= 0:
             load[parent[i]] += load[i]
-    radius = np.clip(0.34 * np.sqrt(np.maximum(load, 1.0)), 0.34, 1.15)
-    for _ in range(3):  # no elbows
+    radius = np.clip(0.55 * np.sqrt(np.maximum(load, 1.0)), 0.55, 1.9)
+    # a vein under the skin winds a little: the whole net is pushed about by a slow field
+    slow = [gaussian_filter(gen.normal(size=(len(sheet.v), len(sheet.u))), (5, 9)) for _ in range(2)]
+    push = np.stack([field / field.std() for field in slow], -1)
+    squeeze = np.linalg.norm(sheet.jacobian(nodes), axis=1)
+    held = np.clip((np.linalg.norm(nodes, axis=1) - AREOLA_RING_MM) / 20, 0, 1)[:, None]
+    nodes = nodes + held * np.clip(sheet._sample(push, nodes), -2, 2) * 3.2 / squeeze
+    for _ in range(4):  # no elbows
         nodes = np.where((parent >= 0)[:, None], 0.5 * nodes + 0.5 * nodes[np.maximum(parent, 0)], nodes)
     axis_u = VEINS_U[0] + (np.arange(VEINS_SIZE) + 0.5) / VEINS_SIZE * np.ptp(VEINS_U)
     axis_v = VEINS_V[0] + (np.arange(VEINS_SIZE) + 0.5) / VEINS_SIZE * np.ptp(VEINS_V)
+    texel = np.ptp(VEINS_U) / VEINS_SIZE
     out = np.zeros((VEINS_SIZE, VEINS_SIZE))
+    metric = np.einsum("nki,nkj->nij", *[sheet.jacobian((nodes + nodes[np.maximum(parent, 0)]) / 2)] * 2)
     for i, p in enumerate(parent):
         if p < 0:
             continue
-        a, b, r = nodes[i], nodes[p], (radius[i] + radius[p]) / 2
-        wide = max(1.25 * r, 0.85)  # a line thinner than the pixels of the picture (0.5 mm) would come out dashed
-        lo, hi = np.minimum(a, b) - 4 * wide, np.maximum(a, b) + 4 * wide
+        a, b, r, g = nodes[i], nodes[p], (radius[i] + radius[p]) / 2, metric[i]
+        d = b - a
+        across = np.array([-(g @ d)[1], (g @ d)[0]])  # square to the vein on the skin
+        across /= max(np.linalg.norm(across), 1e-9)
+        # a line thinner than the pixels of the picture would come out dashed
+        wide = max(1.25 * r, 1.7 * texel * np.sqrt(across @ g @ across))
+        room = 3.0 * wide * np.sqrt(np.diag(np.linalg.inv(g)))
+        lo, hi = np.minimum(a, b) - room, np.maximum(a, b) + room
         cu, cv = np.searchsorted(axis_u, [lo[0], hi[0]]), np.searchsorted(axis_v, [lo[1], hi[1]])
         if cu[0] == cu[1] or cv[0] == cv[1]:
             continue
-        uu, vv = np.meshgrid(axis_u[cu[0]:cu[1]], axis_v[cv[0]:cv[1]])
-        d = b - a
-        t = np.clip(((uu - a[0]) * d[0] + (vv - a[1]) * d[1]) / max(d @ d, 1e-9), 0, 1)
-        away = np.hypot(uu - a[0] - t * d[0], vv - a[1] - t * d[1])
+        uu, vv = np.meshgrid(axis_u[cu[0]:cu[1]] - a[0], axis_v[cv[0]:cv[1]] - a[1])
+        to = g @ d
+        t = np.clip((uu * to[0] + vv * to[1]) / max(d @ to, 1e-9), 0, 1)
+        eu, ev = uu - t * d[0], vv - t * d[1]
+        away2 = g[0, 0] * eu * eu + 2 * g[0, 1] * eu * ev + g[1, 1] * ev * ev
         window = out[cv[0]:cv[1], cu[0]:cu[1]]
-        np.maximum(window, (0.35 + 0.65 * min(r / 1.0, 1.0)) * np.exp(-((away / wide) ** 2)), out=window)
-    # some stretches lie deeper than others; at the edge of the breast and beside the sternum they go under
+        np.maximum(window, (0.3 + 0.7 * min(r / 1.6, 1.0)) * np.exp(-away2 / wide**2), out=window)
+    # some stretches lie deeper than others; at the edge of the breast, beside the sternum and in the fold towards the armpit they go under
     uu, vv = np.meshgrid(axis_u, axis_v)
-    smooth = gaussian_filter(gen.normal(size=out.shape), 28)
+    smooth = gaussian_filter(gen.normal(size=out.shape), (6.0 / texel, 12.0 / texel))
     depth = np.clip(0.8 + 0.35 * smooth / smooth.std(), 0.25, 1.0)
-    edge = np.clip((128 - np.hypot(uu - 6, vv - 10)) / 45, 0, 1) * np.clip((uu + 98) / 34, 0, 1)
+    edge = np.clip((128 - np.hypot(uu - 6, vv - 10)) / 45, 0, 1) * np.clip((uu + 98) / 34, 0, 1) * np.clip((116 - uu) / 34, 0, 1)
     return gaussian_filter(out, 0.7) * depth * edge * edge * (3 - 2 * edge)
 
 

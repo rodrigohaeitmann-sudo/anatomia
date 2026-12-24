@@ -50,6 +50,7 @@ import build_breast as bb  # noqa: E402
 import build_mammaplasty_steps as bms  # noqa: E402
 import flap_geometry as fg  # noqa: E402
 import mammaplasty_result as mr  # noqa: E402
+from surface import Surface  # noqa: E402
 
 OUT_JSON = bb.ROOT / "src/data/reconstructionSteps.json"
 OUT_BIN = bb.ROOT / "public/models/hybrid/reconstruction-{key}.bin"
@@ -221,6 +222,29 @@ def signed_area_flips(xy: np.ndarray, tri: np.ndarray, rest: np.ndarray) -> int:
     a0 = mr.signed_areas(rest, tri)
     a1 = mr.signed_areas(xy, tri)
     return int(((a0 > 0) != (a1 > 0)).sum())
+
+
+def under_the_skin(pos: np.ndarray, idx: np.ndarray, skin: np.ndarray, tri: np.ndarray, depth: float = 0.9) -> np.ndarray:
+    """What lies under a piece of skin (wound inwards), none of its triangles nearer than `depth` to it."""
+    cover = Surface(skin, tri)
+    pos = pos.copy()
+    weights = np.array([[i, j, 4 - i - j] for i in range(5) for j in range(5 - i)]) / 4  # points spread over a triangle
+    for _ in range(6):
+        points = np.einsum("kc,tcx->tkx", weights, pos[idx]).reshape(-1, 3)
+        point, under, inwards = cover.query(points)  # (wound inwards: under it is over its normals, and negative)
+        near = np.abs(under) < 12.0
+        over = near & (np.abs(((points - point) * inwards).sum(1)) > 0.99 * np.abs(under))  # straight under it, not past its border
+        need = np.where(over, np.maximum(depth + under, 0.0), 0.0).reshape(len(idx), -1)
+        if need.max() < 0.05:
+            break
+        way = inwards.reshape(len(idx), -1, 3)[np.arange(len(idx)), need.argmax(1)]
+        push, amount = np.zeros_like(pos), np.zeros(len(pos))
+        for c in range(3):
+            np.maximum.at(amount, idx[:, c], need.max(1))
+            np.add.at(push, idx[:, c], way * need.max(1)[:, None])
+        length = np.linalg.norm(push, axis=1)
+        pos += push / np.maximum(length, 1e-9)[:, None] * amount[:, None]
+    return pos
 
 
 # --------------------------------------------------------------------------------------------------
@@ -496,14 +520,19 @@ class Mastectomy:
         for name, label, color, tissue, triangles in SPECIMEN_MESHES:
             pos, idx = bb.mesh(name)
             pos, idx = fg.decimate(pos, idx, triangles)
+            if tissue == "fat":
+                pos = under_the_skin(pos, idx, rest_skin, spec_tri)
             # the areola and the nipple are skin: they are seen from the marking on, before the breast itself is
             part = "specimen-skin" if tissue in ("areola", "nipple") else "specimen"
             writer.add(f"recon_mast_{name}", sid(part), label, color, 1.0, tissue, idx, [motion[k](pos) for k in range(n)])
         fascia, fidx = bb.mesh("za_Pectoral_fascial")
-        centre = tr.flat(fascia[fidx].mean(1))
-        inside = shapely.contains_xy(self.limits.buffer(-2.0), centre[:, 0], centre[:, 1])
-        writer.add("recon_mast_fascia_specimen", sid("specimen"), "Fáscia do peitoral maior (sai com a peça)", COLORS["fascia"], 1.0, "fascia", fidx[inside], [motion[k](fascia) for k in range(n)])
-        writer.add("recon_mast_fascia_rest", sid("fascia"), "Fáscia peitoral fora da dissecção", COLORS["fascia"], 1.0, "fascia", fidx[~inside], [fascia] * n)
+        taken = self.limits.buffer(-2.0)
+        at = shapely.points(tr.flat(fascia)[:, :2])
+        inside = np.where(shapely.contains(taken, at), 1.0, -1.0) * shapely.distance(taken.exterior, at)
+        pos, idx = fg.clip(fascia, fidx, inside)
+        writer.add("recon_mast_fascia_specimen", sid("specimen"), "Fáscia do peitoral maior (sai com a peça)", COLORS["fascia"], 1.0, "fascia", idx, [motion[k](pos) for k in range(n)])
+        pos, idx = fg.clip(fascia, fidx, -inside)
+        writer.add("recon_mast_fascia_rest", sid("fascia"), "Fáscia peitoral fora da dissecção", COLORS["fascia"], 1.0, "fascia", idx, [pos] * n)
         # marking: the ellipse and the limits of the dissection, drawn on the skin at rest
         rest_radius = lambda u, v: tr.sample(tr.skin, u, v)  # noqa: E731
         ellipse = np.array(self.ellipse.exterior.coords)

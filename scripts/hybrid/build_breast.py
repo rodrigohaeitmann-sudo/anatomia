@@ -24,7 +24,9 @@ same function also carries labels, markings and surgical pieces to any breast st
                            the fold, where the tissue is tethered and the lower pole stretches;
      w_d =  S W(d) L'(a)   it thins where the descent accelerates (upper pole) and piles up where it
                            slows down (below the fold): the mound empties into a hanging pouch.
-   Being a flow, the map is exactly area-preserving in the chart and cannot fold or cross the wall.
+   Being a flow, the map is exactly area-preserving in the chart and cannot fold or cross the wall. It starts over the
+   upper limit of the breast and comes in gradually, on a base rounded there (UPPER), so the emptied pole runs into the
+   chest without an edge.
    Major ptosis adds a second flow of the same kind, a tilt: below the fold the tissue descends the
    more the farther it is from the wall (the lower pole is tethered to the fold, the rest of the pouch
    overtakes it), so the axis of the breast turns downwards and the nipple reaches the lowest contour.
@@ -91,7 +93,7 @@ V_RANGE = (-230.0, 240.0)
 B_STEP = 0.005  # mm, quantisation of the base surface and of the mound thickness
 
 # Ptosis model parameters (mm, degrees). See the module docstring.
-FLOW = {"shear": 7.0, "shearFold": 20.0, "shearBlend": [5.0, 65.0], "rise": 60.0, "decel": [-55.0, 15.0], "lmin": 0.7, "stepMm": 4.0}
+FLOW = {"shear": 7.0, "shearFold": 20.0, "shearBlend": [5.0, 65.0], "rise": 85.0, "decel": [-55.0, 15.0], "lmin": 0.7, "stepMm": 4.0}
 TILT = {"reach": 60.0, "fade": [0.0, 60.0], "stepMm": 4.0}  # extra descent of the tissue far from the wall, below the fold
 # width/length follow the superficial tissue; length grows below the fold; the depth growth fades where the mound is thinner
 # than fadeMm at rest (its border), so the skin leaves the base with the slope it has at rest (no crease at the border), and
@@ -124,12 +126,17 @@ SKIN_LAYER = {"thinMm": 8.0, "sigmaMm": 4.0, "aboveFoldMm": 10.0, "fadeMm": 20.0
 # `leftLeast` of their depth; the curves are sampled every `stepMm`.
 ROUND = {"depth": 0.9, "length": 0.78, "narrow": 0.55, "most": 0.32, "even": 0.4, "lean": 40.0, "leanMm": 100.0, "outside": 0.8, "wallMm": 14.0, "from": [45.0, -25.0], "easeMm": 25.0, "leftLeast": 0.22, "beyondMm": 16.0, "fadeMm": 24.0, "stepMm": 4.0}
 HINGE_FLAT = 0.5  # the pouch hangs from a flatter curve than the fold (broad U instead of a V)
+# where the breast begins, above: the tissue starts to descend `aboveMm` over the upper limit of the adipose body and comes
+# to its full descent over FLOW.rise, and within `withinMm` of that limit the base is smoothed (Gaussian, sigmaMm; only
+# inwards). So the pole empties into the chest in one long curve: started at the limit itself, over 60 mm and on a base
+# that turned there, it left an edge of 30 degrees in 10 mm across the upper chest of every ptotic breast.
+UPPER = {"aboveMm": 25.0, "sigmaMm": 12.0, "withinMm": 50.0}
 
 # Breast states: flow descent (mm of travel of the tissue), tilt of the pouch (extra descent far from the wall, as a
 # fraction of TILT.reach) and growth of the mound (depth, width about the meridian, length below the fold, and how
 # much thinner the pouch hangs HANG mm below the fold). The depth factors were re-tuned (bisection) when the map was
-# smoothed (docs/plano-pele-habito-vasos.md, phase C) and again with the symmetric chest and the round pouch
-# (docs/plano-revisao-modelos.md), so every state keeps its volume (VOLUMES_ML; main() checks it, --tune finds the factors).
+# smoothed (docs/plano-pele-habito-vasos.md, phase C) and again with the symmetric chest, the round pouch and the gradual
+# upper pole (docs/plano-revisao-modelos.md), so every state keeps its volume (VOLUMES_ML; main() checks it, --tune finds the factors).
 VOLUMES_ML = [527.0, 641.0, 866.0, 1684.0, 2105.0, None]  # None: that of the same breast at rest
 STATES = [
     {
@@ -138,7 +145,7 @@ STATES = [
         "short": "Ptose I",
         "descent": 50.0,
         "tilt": 0.0,
-        "growth": {"depth": 1.424, "width": 1.08, "length": 1.05, "hang": 0.0},
+        "growth": {"depth": 1.397, "width": 1.08, "length": 1.05, "hang": 0.0},
         "description": "Mamilo na altura do sulco inframamário, ainda acima do contorno inferior da mama. O polo superior começa a esvaziar, o polo inferior ultrapassa o sulco e o volume já é maior.",
     },
     {
@@ -147,7 +154,7 @@ STATES = [
         "short": "Ptose II",
         "descent": 77.0,
         "tilt": 0.0,
-        "growth": {"depth": 1.504, "width": 1.16, "length": 1.12, "hang": 0.0},
+        "growth": {"depth": 1.475, "width": 1.16, "length": 1.12, "hang": 0.0},
         "description": "Mamilo abaixo do sulco, mas acima do contorno inferior. Polo superior plano, glândula deslizada sobre a fáscia, polo inferior alongado e mama mais pesada: o caso típico da mamoplastia redutora.",
     },
     {
@@ -156,7 +163,7 @@ STATES = [
         "short": "Ptose III",
         "descent": 77.0,
         "tilt": 1.3,
-        "growth": {"depth": 1.86, "width": 1.4, "length": 1.3, "hang": 0.5},
+        "growth": {"depth": 1.842, "width": 1.4, "length": 1.3, "hang": 0.5},
         "description": "Mamilo no contorno mais baixo da mama, apontando para baixo. A mama, volumosa, pende sobre a parede abdominal e a aréola se alonga. O tronco começa a ganhar peso, como é comum nesse grau.",
     },
     # Hypertrophy graded by the weight a reduction removes (Berrocal Revueltas: III 800-1000 g, IV >= 1000 g per breast),
@@ -167,7 +174,7 @@ STATES = [
         "short": "G3",
         "descent": 80.0,
         "tilt": 1.3,
-        "growth": {"depth": 3.2, "width": 1.85, "length": 1.3, "hang": 0.5},
+        "growth": {"depth": 3.173, "width": 1.85, "length": 1.3, "hang": 0.5},
         "resultMl": 700,
         "description": "Hipertrofia grau III de Berrocal Revueltas: a redução retira de 800 a 1.000 g por mama. Mama larga e pendente, mamilo no contorno mais baixo, fúrcula–mamilo acima de 40 cm. Tronco com obesidade, comum nessas pacientes: abdome, flancos e rolos lateral e dorsal mais espessos.",
     },
@@ -177,7 +184,7 @@ STATES = [
         "short": "G4",
         "descent": 84.0,
         "tilt": 1.4,
-        "growth": {"depth": 3.899, "width": 2.0, "length": 1.4, "hang": 0.6},
+        "growth": {"depth": 3.885, "width": 2.0, "length": 1.4, "hang": 0.6},
         "resultMl": 850,
         "description": "Gigantomastia: hipertrofia grau IV de Berrocal Revueltas, a redução retira mais de 1.000 g por mama. Fúrcula–mamilo de 46 cm, faixa em que muitos autores consideram o enxerto livre do complexo areolopapilar. Tronco com obesidade mais acentuada; a bolsa se apoia no abdome.",
     },
@@ -192,14 +199,14 @@ STATES = [
         "descent": 0.0,
         "tilt": 0.0,
         "growth": {"depth": 1.0, "width": 1.0, "length": 1.0, "hang": 0.0},
-        "shift": {"medialMm": 14.0, "upMm": 26.0, "u": [0.0, 85.0, 172.0, 240.0], "v": [-170.0, -60.0, -20.0, 185.0], "deep": [-20.0, -4.0], "slope": 0.6, "depth": 1.212},
+        "shift": {"medialMm": 14.0, "upMm": 26.0, "u": [0.0, 85.0, 172.0, 240.0], "v": [-170.0, -60.0, -20.0, 185.0], "deep": [-20.0, -4.0], "slope": 0.6, "depth": 1.216},
         "description": "A mesma mama, com o mesmo volume, no lugar em que os livros a descrevem: sulco na 6ª costela, mamilo no 4º espaço intercostal, pouco lateral à linha hemiclavicular, e fúrcula e mamilos num triângulo quase equilátero de cerca de 21 cm. Serve para estudar as relações com o tórax. A mama do modelo, a da doadora, é mais baixa e lateral, uma variação comum.",
     },
 ]
 # Depth factors of the contralateral breast, in place of the state's: tuned (--tune) so that both breasts have the same
 # volume in every state (docs/plano-pele-habito-vasos.md, phase C); its fades are scaled to its width (TAPER_REFERENCE_MM),
 # so the factors stay within 1-3% of the operated side's and the projections within 5 mm.
-SIDE_DEPTH: dict[str, dict[str, float]] = {"contra": {"ptose-1": 1.415, "ptose-2": 1.497, "ptose-3": 1.854, "g3": 3.197, "g4": 3.925, "referencia": 1.214}}
+SIDE_DEPTH: dict[str, dict[str, float]] = {"contra": {"ptose-1": 1.388, "ptose-2": 1.475, "ptose-3": 1.837, "g3": 3.161, "g4": 3.874, "referencia": 1.218}}
 RESULT_ML = 500  # the breast a reduction aims at when a state does not say (for the expected Berrocal grade)
 DENSITY = 0.95  # g/mL, fatty breast tissue
 
@@ -332,7 +339,7 @@ class Breast:
         fat_front = ch.radius_field(*mesh(fat), outer=True)
         self.footprint = binary_fill_holes(~np.isnan(fat_front))
         # base surface: the trunk without the mound (the skin outside the footprint, its harmonic continuation inside)
-        base = membrane_fill(gaussian_filter(self.RS, 1.5), binary_dilation(self.footprint, iterations=2))
+        base = self._eased(membrane_fill(gaussian_filter(self.RS, 1.5), binary_dilation(self.footprint, iterations=2)))
         base = gaussian_filter(base, 3.0)  # smooth across the fold: no crease in the tissue hanging over it
         # fold: strongest vertical concavity of the skin within 2 cm of the lower limit of the adipose body
         curvature = np.gradient(np.gradient(gaussian_filter(self.RS, 1.5), CELL, axis=1), CELL, axis=1)
@@ -354,7 +361,7 @@ class Breast:
         self.reach = (round(self.fold_range[0] - FADE_OUT_MM[0] * scale, 2), round(self.fold_range[1] + FADE_OUT_MM[1] * scale, 2))
         self.fold = gaussian_filter1d(np.interp(np.arange(ch.nu), found, fold[found]), 4.0, mode="nearest")
         has_top = np.nonzero(~np.isnan(top))[0]
-        self.top = gaussian_filter1d(np.interp(np.arange(ch.nu), has_top, top[has_top]), 4.0, mode="nearest")
+        self.top = gaussian_filter1d(np.interp(np.arange(ch.nu), has_top, top[has_top]), 4.0, mode="nearest") + UPPER["aboveMm"]
         self.hinge = self.fold.min() + (self.fold - self.fold.min()) * (1 - HINGE_FLAT)
         # the skin layer of the upper breast: where the skin lies within a few mm of the base, its height over it is
         # smoothed, so the map does not turn the bumps of the skin into creases (it moves a point by its depth). Not at
@@ -381,6 +388,15 @@ class Breast:
         self.v0 = float(ch.vs[self.j0])
         self.curves = {key: np.round(getattr(self, key)[self.i0:self.i1], 3) for key in ("fold", "hinge", "top")}
         self._pouches: list[dict] | None = None
+
+    def _eased(self, base: np.ndarray) -> np.ndarray:
+        """The base without its turn along the upper limit of the breast (see UPPER)."""
+        vs = self.ch.vs
+        columns = self.footprint.any(1)
+        limit = np.interp(np.arange(len(columns)), np.nonzero(columns)[0], [vs[np.nonzero(c)[0].max()] for c in self.footprint[columns]])
+        away = np.abs(vs[None, :] - gaussian_filter1d(limit, 6.0, mode="nearest")[:, None]) / UPPER["withinMm"]
+        near = gaussian_filter1d(columns.astype(float), 6.0)[:, None] * (1 - smootherstep((away - 0.4) / 0.6))
+        return base + near * np.minimum(gaussian_filter(base, UPPER["sigmaMm"] / CELL) - base, 0)
 
     def pouches(self) -> list[dict]:
         """The box of the pouch in every state (as shipped), measured on the skin before it is rounded: middle and half

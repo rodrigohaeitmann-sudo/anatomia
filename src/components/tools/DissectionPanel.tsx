@@ -1,11 +1,11 @@
 "use client";
 
 import { manipulations, surgicalSpaces } from "@/data/surgicalSpaces";
+import { wallColor } from "@/lib/annotations";
 import { modelStructures } from "@/lib/modelConfig";
 import { dissectionLayers, type DissectionState, type SkinWindow } from "@/lib/viewerTypes";
 
 const labelOf = new Map(modelStructures.map((structure) => [structure.id, structure.label]));
-const wallColors = ["#22d3ee", "#a3e635", "#f472b6", "#facc15", "#fb923c", "#a78bfa"];
 const windows: { id: SkinWindow; label: string }[] = [
   { id: "none", label: "Pele íntegra" },
   { id: "anterior", label: "Remover pele anterior" },
@@ -62,7 +62,7 @@ export function DissectionPanel({ dissection, onChange }: { dissection: Dissecti
             <ul className="space-y-1">
               {space.walls.map((wall, index) => (
                 <li key={wall.label}>
-                  <span aria-hidden style={{ color: wallColors[index % wallColors.length] }}>■</span> <b>{wall.label}:</b> {wall.structures.map((id) => labelOf.get(id) ?? id).join(", ")}
+                  <span aria-hidden style={{ color: wallColor(wall, index) }}>■</span> <b>{wall.label}:</b> {wall.structures.map((id) => labelOf.get(id) ?? id).join(", ")}
                 </li>
               ))}
             </ul>

@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { surgicalSpaces } from "@/data/surgicalSpaces";
+import { inkOn } from "@/lib/annotations";
 import { allPacks, packEntry } from "@/lib/catalog";
 import { hybridTorsoModel, modelStructures } from "@/lib/modelConfig";
 import { learned } from "@/lib/quiz";
@@ -100,7 +101,7 @@ export function ViewLegend({ ctl }: { ctl: ViewerController }) {
         const on = ctl.activePin === entry.key;
         return (
           <button key={entry.key} type="button" onClick={() => ctl.pickLegend(entry)} className={cx("flex w-full items-center gap-2.5 border-t border-line-soft py-2 text-left", on && "text-rose-deep")}>
-            <span className="grid h-[22px] w-[22px] shrink-0 place-items-center rounded-full text-[11.5px] font-bold text-on-ink" style={{ background: on ? "#8A5864" : entry.kind === "label" ? "#221C20" : entry.color }}>
+            <span className="grid h-[22px] w-[22px] shrink-0 place-items-center rounded-full text-[11.5px] font-bold" style={on ? { background: "#8A5864", color: inkOn("#8A5864") } : { background: entry.color, color: inkOn(entry.color) }}>
               {entry.number}
             </span>
             <span className="min-w-0 flex-1 text-[14.5px] font-medium leading-snug">

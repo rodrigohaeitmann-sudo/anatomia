@@ -1591,10 +1591,10 @@ def build(kind: str, case: str, item: dict, st, front, inverse, rest, mound_ml: 
     buried = [0.0 if i <= t3 else buried_share(f) for i, f in enumerate(fr)]
     for side, piece in pillar_pieces.items():
         edges = np.unique(np.concatenate([line_track(tech, name)[0] for name in SIDE_LINES[side] if name in LINE_GROUPS[tech.skin]] or [np.zeros(0, int)]))
-        pillar_motion[side] = moves = mf.Motion(mf.inputs(tech, item, side, pillar_pieces, kind in FLAP_TECHNIQUES, skin, stay_final, edges, [f["deep"] for f in fr], buried, (ped.faces, pedicle_frames) if pedicle_frames else None, t3, (disc_at, disc_faces, t2)))
+        pillar_motion[side] = moves = mf.motion(mf.inputs(tech, item, side, pillar_pieces, kind in FLAP_TECHNIQUES, skin, stay_final, edges, [f["deep"] for f in fr], buried, (ped.faces, pedicle_frames) if pedicle_frames else None, t3, (disc_at, disc_faces, t2)))
         k0p, piece_faces = tech.refine_piece(piece, lambda points: moves.frames(points)[-1])
         pillar_frames[side] = covered(moves.frames(k0p), 0.3)
-        print(f"   {pillar_word.lower()} {side}: {len(k0p)} vértices sobre {len(moves.body.rest)} nós; volume da malha {size(k0p, piece_faces):.0f} mL, no fim {size(pillar_frames[side][-1], piece_faces):.0f}")
+        print(f"   {pillar_word.lower()} {side}: {len(k0p)} vértices sobre {len(moves.body.rest)} nós, com a pele até {moves.deep:.0f} mm; volume da malha {size(k0p, piece_faces):.0f} mL, no fim {size(pillar_frames[side][-1], piece_faces):.0f}")
         w.add(f"mamo_{key}_step_pillar_{side}", sid(f"pillar-{side}"), f"{pillar_word} {side}", COLORS[f"pillar-{side}"], 1.0, "piece", piece_faces, pillar_frames[side])
         volumes[side] = round(piece.volume)
 

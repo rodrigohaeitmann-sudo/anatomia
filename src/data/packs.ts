@@ -652,6 +652,7 @@ export const packGroups: PackGroup[] = [
             description: "Peitoral maior rebatido expondo o peitoral menor e a parede costal.",
             structures: ["pectoralis-major", "pectoralis-minor", "serratus-anterior", "intercostal-muscles", ...thoracicCage, "thoracoacromial-vessels", "pectoral-nerves", "internal-thoracic-vessels"],
             orientation: "anterolateral",
+            turn: [35, 0],
             space: "subpectoral",
             ask: [
               { structure: "pectoralis-minor", near: "pectoralis-minor" },
@@ -660,7 +661,7 @@ export const packGroups: PackGroup[] = [
               { structure: "thoracoacromial-vessels", near: "thoracoacromial-vessels" },
               { structure: "pectoral-nerves", near: "pectoral-nerves" },
             ],
-            manipulations: { "pec-major": 0.6 },
+            manipulations: { "pec-major": 1 },
             relations: ["Ramo peitoral da toracoacromial e nervos peitorais na face profunda do peitoral maior", "Liberação das origens inferiores do peitoral maior define o dual-plane"],
           },
         ],
@@ -832,8 +833,10 @@ export const packGroups: PackGroup[] = [
             description: "Peitoral maior rebatido: espaço entre os peitorais com linfonodos e nervos.",
             structures: ["pectoralis-major", "pectoralis-minor", "pectoral-nerves", "thoracoacromial-vessels", "axillary-lymph-nodes", ...thoracicCage],
             orientation: "anterolateral",
+            turn: [35, 0],
+            distance: 0.64,
             space: "rotter",
-            manipulations: { "pec-major": 0.55 },
+            manipulations: { "pec-major": 1 },
             relations: ["Nervo peitoral lateral e ramos peitorais da toracoacromial atravessam o espaço", "Linfonodos interpeitorais: considerados nível II"],
           },
           {
@@ -913,7 +916,7 @@ export const packGroups: PackGroup[] = [
           {
             id: "decubito-lateral",
             title: "Decúbito lateral (braço fletido 90°)",
-            description: "Posição de coleta do retalho: ombro fletido a 90° sobre o apoio. A escápula roda e se protrai; o grande dorsal e o redondo maior alongam-se.",
+            description: "Posição de coleta do retalho: ombro fletido a 90° sobre o apoio. A escápula roda para cima com o braço; o grande dorsal e o redondo maior alongam-se.",
             structures: ["latissimus-dorsi", "teres-major", "trapezius", "rhomboids", "serratus-anterior", "infraspinatus", "teres-minor", "deltoid", "triceps", "axilla", "thoracodorsal-vessels", "thoracodorsal-nerve", "subscapular-vessels", ...thoracicCage],
             focus: ["latissimus-dorsi", "teres-major"],
             orientation: "posterolateral",
@@ -938,6 +941,7 @@ export const packGroups: PackGroup[] = [
             structures: ["latissimus-dorsi", "serratus-anterior", "teres-major", "intercostal-muscles", ...thoracicCage, "thoracodorsal-vessels", "thoracodorsal-nerve", "long-thoracic-nerve"],
             orientation: "posterolateral",
             space: "ld-serratus-plane",
+            translucent: ["latissimus-dorsi"],
             relations: ["Descolar de lateral para medial a partir da borda anterior", "O serrátil (e o torácico longo) ficam no plano profundo"],
           },
           {
@@ -1098,6 +1102,8 @@ export const packGroups: PackGroup[] = [
             structures: ["teres-major", "teres-minor", "triceps", "axilla", "circumflex-humeral-vessels", "subscapular-vessels", "arm-nerves", "infraspinatus"],
             orientation: "posterior",
             space: "quadrangular-space",
+            turn: [25, 0],
+            distance: 0.5,
             ask: [
               { structure: "teres-minor", near: "teres-minor" },
               { structure: "teres-major", near: "teres-major" },

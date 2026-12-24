@@ -4,8 +4,8 @@ import { useEffect, useMemo } from "react";
 import { Html, Line } from "@react-three/drei";
 import * as THREE from "three";
 import type { AnchoredPoint, PackLabel, PackView } from "@/data/packs";
-import type { SurgicalSpace } from "@/data/surgicalSpaces";
-import type { AnnotationEntry, LabelMode } from "@/lib/annotations";
+import type { SpaceWall, SurgicalSpace } from "@/data/surgicalSpaces";
+import { inkOn, type AnnotationEntry, type LabelMode } from "@/lib/annotations";
 import type { Landmark } from "@/lib/modelConfig";
 import type { CutFace } from "@/lib/sectionPlaces";
 import { usePinState, type PinStore } from "@/lib/pinStore";
@@ -35,7 +35,7 @@ function Annotation({ position, entry, stack, annotations }: { position: Landmar
   if (annotations.mode !== "names") return null;
   return (
     <GuideLabel position={position} stack={stack}>
-      <span className="mr-1 inline-grid h-4 w-4 place-items-center rounded-full text-[9px] font-bold text-white" style={{ backgroundColor: entry.color }}>
+      <span className="mr-1 inline-grid h-4 w-4 place-items-center rounded-full text-[9px] font-bold" style={{ backgroundColor: entry.color, color: inkOn(entry.color) }}>
         {entry.number}
       </span>
       {entry.text}
@@ -66,7 +66,7 @@ export function useProbe(store: PinStore | null, key: string, point: Landmark) {
   return usePinState(store, key);
 }
 
-function SpaceWall({ index, centre, nearest, entry, annotations, store }: { index: number; centre: Landmark; nearest: Landmark; entry: AnnotationEntry; annotations: AnnotationProps; store: PinStore }) {
+function WallMark({ index, centre, nearest, entry, annotations, store }: { index: number; centre: Landmark; nearest: Landmark; entry: AnnotationEntry; annotations: AnnotationProps; store: PinStore }) {
   const state = usePinState(store, `wall:${index}`);
   if (state === "far") return null;
   return (
@@ -78,18 +78,22 @@ function SpaceWall({ index, centre, nearest, entry, annotations, store }: { inde
   );
 }
 
+/** the middle of a space that lies on one of its walls is not marked beside the mark of the wall */
+const APART_MM = 15;
+
 /** Marks each wall of the active surgical space at the wall structure's point nearest the space centre. */
 export function SpaceOverlay({ space, snap, sight, annotations, store }: { space: SurgicalSpace; snap: Snapper | null; sight: Sight; annotations: AnnotationProps; store: PinStore }) {
   const centre = resolvePoint(space.centre);
   if (!centre) return null;
+  const walls = space.walls.map((wall) => wallPoint(wall, centre, snap, sight));
   return (
     <group>
-      <Marker position={centre} color="#221C20" />
+      {walls.every((point) => !point || v3(point).distanceTo(v3(centre)) > APART_MM * mm) && <Marker position={centre} color="#221C20" />}
       {space.walls.map((wall, index) => {
         const entry = annotations.entries.get(`wall:${index}`);
-        const nearest = wallPoint(wall.structures, centre, snap, sight);
+        const nearest = walls[index];
         if (!nearest || !entry) return null;
-        return <SpaceWall key={wall.label} index={index} centre={centre} nearest={nearest} entry={entry} annotations={annotations} store={store} />;
+        return <WallMark key={wall.label} index={index} centre={centre} nearest={nearest} entry={entry} annotations={annotations} store={store} />;
       })}
     </group>
   );
@@ -158,7 +162,7 @@ export function annotationAnchors(view: PackView, space: SurgicalSpace | null, s
   const centre = space ? resolvePoint(space.centre) : undefined;
   if (space && centre) {
     space.walls.forEach((wall, index) => {
-      const nearest = wallPoint(wall.structures, centre, snap, sight);
+      const nearest = wallPoint(wall, centre, snap, sight);
       if (nearest) anchors.set(`wall:${index}`, nearest);
     });
   }
@@ -168,23 +172,20 @@ export function annotationAnchors(view: PackView, space: SurgicalSpace | null, s
 /** For each label, where else on its mesh it could point at (viewer/PinSeeker.tsx); the first is its own point. */
 export function labelPlaces(view: PackView, space: SurgicalSpace | null, snap: Snapper, sight: Sight): Map<string, (count: number) => Landmark[]> {
   const places = new Map<string, (count: number) => Landmark[]>();
-  const left = (structure: string) => (point: Landmark) => !sight.away(structure, point);
+  const left = (structure: string, point: Landmark) => !sight.away(structure, point);
   view.labels?.forEach((label, index) => {
     const own = labelPoint(label, snap, sight);
     const near = nearOf(label);
     if (!own || !near || label.behind || label.offsetMm) return;
     const { structure } = label;
-    places.set(`label:${index}`, (count) => (label.onCut ? facePlaces(label, snap, sight, count) : [own, ...snap.around(structure, near, count, roamOf(label)).slice(1).filter(left(structure))]));
+    places.set(`label:${index}`, (count) => (label.onCut ? facePlaces(label, snap, sight, count) : [own, ...snap.around(structure, near, count, roamOf(label)).slice(1).filter((point) => left(structure, point))]));
   });
   const centre = space ? resolvePoint(space.centre) : undefined;
   if (space && centre) {
-    const from = (p: Landmark) => v3(p).distanceTo(v3(centre));
     space.walls.forEach((wall, index) => {
       places.set(`wall:${index}`, (count) => {
-        const own = wallPoint(wall.structures, centre, snap, sight);
-        const shown = wall.structures.filter(sight.visible);
-        const rest = count < 2 ? [] : shown.flatMap((id) => snap.around(id, centre, Math.ceil(count / shown.length)).filter(left(id)));
-        return own ? [own, ...rest.sort((a, b) => from(a) - from(b))] : [];
+        const own = wallPoint(wall, centre, snap, sight);
+        return own ? snap.over(wall.structures.filter(sight.visible), own, count, left, wall.parts) : [];
       });
     });
   }
@@ -198,11 +199,11 @@ export function askedPoint(view: PackView, pin: string, snap: Snapper | null, si
   return point && labelPoint({ text: "", ...point }, snap, sight);
 }
 
-function wallPoint(structures: string[], centre: Landmark, snap: Snapper | null, sight: Sight) {
+function wallPoint({ structures, parts }: SpaceWall, centre: Landmark, snap: Snapper | null, sight: Sight) {
   const points = structures
     .filter(sight.visible)
     .map((id) => {
-      const own = snap ? snap(id, centre) : structureById.get(id)?.labelAnchor;
+      const own = snap ? snap(id, centre, parts) : structureById.get(id)?.labelAnchor;
       return own && sight.away(id, own) ? sight.face?.(id, centre, 1)[0] : own;
     })
     .filter((p): p is Landmark => Boolean(p));

@@ -33,6 +33,14 @@
     },
     "loosePiecesDropped": 501,
     "localCorrections": {
+      "aortaOnItsSide": {
+        "swapped": [
+          "bp43_FJ1975",
+          "bp43_FJ1961",
+          "bp43_FJ1985",
+          "bp43_FJ1994"
+        ]
+      },
       "companionVeins": {
         "internalThoracicMm": 168,
         "medialToArteryMm": 5.2
@@ -59,8 +67,8 @@
         }
       },
       "pectoralFascia": {
-        "insideBefore": 0.591,
-        "leftMm": 0.5
+        "addedCm2": 17.7,
+        "addedFaces": 191
       },
       "latissimusCrest": {
         "moveMm": 21.7
@@ -79,7 +87,7 @@
       "intercostalNerves": {
         "loweredMm": [
           7.1,
-          20.9
+          19.7
         ]
       },
       "longThoracic": {
@@ -104,22 +112,22 @@
       },
       "vesselsAndNerves": {
         "tubes": 108,
-        "moved": 76,
+        "moved": 80,
         "largestMoveMm": 27.1,
-        "insideBeforeMm": 8231,
-        "insideAfterMm": 25,
+        "insideBeforeMm": 8100,
+        "insideAfterMm": 28,
         "deepestAfterMm": 4.3
       },
       "lymphNodes": {
         "nodes": 38,
-        "movedMm": 12.8,
+        "movedMm": 10.5,
         "insideMm": {
-          "apical": 4.3,
+          "apical": 3.1,
           "central": 2.2,
-          "lateral": 0.7,
+          "lateral": 0.1,
           "posterior": 0.0,
-          "anterior": 2.2,
-          "Left interpectoral nodes": 0.9,
+          "anterior": 0.9,
+          "Left interpectoral nodes": 0.0,
           "Left parasternal nodes": 0.0
         },
         "levels": {
@@ -160,6 +168,52 @@
           ]
         }
       },
+      "longestGrowth": {
+        "name": "Left subclavian vein",
+        "mm": 6.9
+      },
+      "fasciae": {
+        "Left investing abdominal fascia": {
+          "movedMm": 21.8,
+          "meanMm": 3.9
+        },
+        "Right investing abdominal fascia": {
+          "movedMm": 22.0,
+          "meanMm": 3.9
+        },
+        "Left deltoid fascia": {
+          "movedMm": 9.9,
+          "meanMm": 3.6
+        },
+        "Right deltoid fascia": {
+          "movedMm": 9.9,
+          "meanMm": 3.6
+        },
+        "Left pectoral fascia": {
+          "movedMm": 10.3,
+          "meanMm": 2.5
+        },
+        "Right pectoral fascia": {
+          "movedMm": 10.5,
+          "meanMm": 2.5
+        },
+        "Left clavipectoral fascia": {
+          "movedMm": 40.7,
+          "meanMm": 8.0
+        },
+        "Right clavipectoral fascia": {
+          "movedMm": 40.6,
+          "meanMm": 7.9
+        },
+        "Posterior layer of left thoracolumbar fascia": {
+          "movedMm": 6.9,
+          "meanMm": 1.6
+        },
+        "Posterior layer of right thoracolumbar fascia": {
+          "movedMm": 6.9,
+          "meanMm": 1.5
+        }
+      },
       "skinClearance": {
         "largestPushMm": 4.2,
         "meshes": {
@@ -171,6 +225,9 @@
           "Left second intercostobrachial nerve": 3.0,
           "Left radial nerve": 3.3,
           "Left latissimus dorsi": 0.1,
+          "Left clavipectoral fascia": 1.7,
+          "Left investing abdominal fascia": 0.3,
+          "Right investing abdominal fascia": 0.5,
           "Left ulna": 1.6,
           "Right cephalic vein": 0.5,
           "Right basilic vein": 2.0,
@@ -178,6 +235,7 @@
           "Right ulnar nerve": 1.7,
           "Right second intercostobrachial nerve": 3.7,
           "Right latissimus dorsi": 0.5,
+          "Right clavipectoral fascia": 2.3,
           "Right ulna": 2.5
         }
       }
@@ -199,7 +257,7 @@
       }
     }
   },
-  "totalTriangles": 2176642,
+  "totalTriangles": 2233126,
   "landmarks": {
     "frame": "viewer (frame.py): y cranial, z anterior; operative side presented as right, at negative x",
     "nipple": [
@@ -279,24 +337,24 @@
       -0.2783
     ],
     "thoracodorsalArteryOrigin": [
-      -0.6186,
-      0.6579,
-      -0.3363
+      -0.6188,
+      0.6586,
+      -0.3414
     ],
     "thoracodorsalArteryDistal": [
-      -0.7415,
-      0.0927,
+      -0.7413,
+      0.0926,
       -0.5403
     ],
     "thoracodorsalNerveDistal": [
-      -0.4619,
-      -0.8067,
-      -0.5849
+      -0.4623,
+      -0.8063,
+      -0.5856
     ],
     "axillaryArteryCenter": [
-      -0.5552,
-      0.8325,
-      -0.3159
+      -0.5539,
+      0.8259,
+      -0.3206
     ],
     "skinPaddleCenter": [
       -0.6913,
@@ -304,39 +362,39 @@
       -0.86
     ],
     "nodesAnterior": [
-      -0.6072,
-      0.3051,
-      -0.0879
+      -0.6145,
+      0.3115,
+      -0.0781
     ],
     "nodesPosterior": [
-      -0.6609,
-      0.5185,
-      -0.3324
+      -0.662,
+      0.518,
+      -0.3313
     ],
     "nodesLateral": [
-      -0.679,
-      0.6281,
-      -0.3254
+      -0.6743,
+      0.6428,
+      -0.3252
     ],
     "nodesCentral": [
-      -0.4982,
-      0.6889,
-      -0.3976
+      -0.4973,
+      0.6907,
+      -0.3973
     ],
     "nodesApical": [
-      -0.3988,
-      0.9114,
-      -0.2499
+      -0.395,
+      0.8969,
+      -0.2523
     ],
     "nodesInterpectoral": [
-      -0.483,
-      0.5436,
-      0.028
+      -0.4816,
+      0.5438,
+      0.029
     ],
     "nodesParasternal": [
       0.037,
-      0.3373,
-      0.2454
+      0.3374,
+      0.2455
     ],
     "unitsPerMm": 0.006953
   },
@@ -860,9 +918,9 @@
       "group": "Fáscias",
       "visible": false,
       "labelAnchor": [
-        -0.2576,
-        0.5075,
-        0.3315
+        -0.3289,
+        0.5295,
+        0.3056
       ],
       "meshNames": [
         "za_Pectoral_fascial"
@@ -873,9 +931,9 @@
       "group": "Fáscias",
       "visible": false,
       "labelAnchor": [
-        -0.5302,
-        0.5874,
-        -0.1553
+        -0.5688,
+        0.5314,
+        -0.1316
       ],
       "meshNames": [
         "za_Clavipectoral_fascial"
@@ -886,9 +944,9 @@
       "group": "Fáscias",
       "visible": false,
       "labelAnchor": [
-        -0.0153,
-        -1.4161,
-        -0.6043
+        0.0817,
+        -1.469,
+        -0.6243
       ],
       "meshNames": [
         "za_Anterior_layer_of_thoracolumbar_fascial",
@@ -901,9 +959,9 @@
       "group": "Fáscias",
       "visible": false,
       "labelAnchor": [
-        -0.9832,
-        0.7317,
-        -0.4573
+        -1.1459,
+        0.8653,
+        -0.6238
       ],
       "meshNames": [
         "za_Deltoid_fascial"
@@ -914,9 +972,9 @@
       "group": "Fáscias",
       "visible": false,
       "labelAnchor": [
-        0.2903,
-        -1.4162,
-        -0.7022
+        0.2904,
+        -1.2121,
+        -0.7326
       ],
       "meshNames": [
         "bp43_FJ7211",
@@ -931,9 +989,9 @@
       "group": "Fáscias",
       "visible": false,
       "labelAnchor": [
-        1.1761,
-        0.4488,
-        -0.1508
+        1.098,
+        0.2832,
+        -0.0331
       ],
       "meshNames": [
         "mirror_za_Pectoral_fascial",
@@ -949,9 +1007,9 @@
       "group": "Vasos",
       "visible": false,
       "labelAnchor": [
-        -0.568,
-        0.8217,
-        -0.2987
+        -0.5695,
+        0.8212,
+        -0.2985
       ],
       "meshNames": [
         "bp43_FJ2217",
@@ -963,9 +1021,9 @@
       "group": "Vasos",
       "visible": false,
       "labelAnchor": [
-        -0.0976,
-        1.0911,
-        -0.2063
+        -0.0974,
+        1.0886,
+        -0.2057
       ],
       "meshNames": [
         "bp43_FJ3479",
@@ -977,9 +1035,9 @@
       "group": "Vasos",
       "visible": false,
       "labelAnchor": [
-        -0.4204,
-        0.7767,
-        -0.1361
+        -0.4185,
+        0.7757,
+        -0.1352
       ],
       "meshNames": [
         "bp43_FJ2330",
@@ -993,9 +1051,9 @@
       "group": "Vasos",
       "visible": false,
       "labelAnchor": [
-        -0.5885,
-        0.2234,
-        -0.0367
+        -0.588,
+        0.2231,
+        -0.0368
       ],
       "meshNames": [
         "bp43_FJ2233",
@@ -1007,9 +1065,9 @@
       "group": "Vasos",
       "visible": false,
       "labelAnchor": [
-        -0.7053,
-        0.7236,
-        -0.3998
+        -0.6979,
+        0.7202,
+        -0.3994
       ],
       "meshNames": [
         "bp43_FJ2222",
@@ -1023,9 +1081,9 @@
       "group": "Vasos",
       "visible": true,
       "labelAnchor": [
-        -0.6662,
-        0.4458,
-        -0.4349
+        -0.666,
+        0.4457,
+        -0.4348
       ],
       "meshNames": [
         "bp43_FJ2253",
@@ -1037,9 +1095,9 @@
       "group": "Vasos",
       "visible": false,
       "labelAnchor": [
-        -0.8841,
-        0.7369,
-        -0.2967
+        -0.8543,
+        0.7418,
+        -0.3178
       ],
       "meshNames": [
         "bp43_FJ2212",
@@ -1070,9 +1128,9 @@
       "group": "Vasos",
       "visible": false,
       "labelAnchor": [
-        -0.044,
-        -0.209,
-        0.3445
+        -0.0486,
+        -0.21,
+        0.3432
       ],
       "meshNames": [
         "bp43_FJ1972",
@@ -1088,9 +1146,9 @@
       "group": "Vasos",
       "visible": false,
       "labelAnchor": [
-        0.1139,
-        -0.1827,
-        -0.4092
+        0.2872,
+        -0.188,
+        -0.3669
       ],
       "meshNames": [
         "bp43_FJ1994",
@@ -1114,9 +1172,9 @@
       "group": "Vasos",
       "visible": false,
       "labelAnchor": [
-        -0.3117,
-        1.0046,
-        -0.7318
+        -0.3112,
+        1.0057,
+        -0.7319
       ],
       "meshNames": [
         "bp43_FJ2232",
@@ -1158,9 +1216,9 @@
       "group": "Vasos",
       "visible": false,
       "labelAnchor": [
-        1.2627,
-        0.0164,
-        -0.0359
+        1.26,
+        0.0205,
+        -0.0382
       ],
       "meshNames": [
         "mirror_bp43_FJ2220",
@@ -1219,9 +1277,9 @@
       "group": "Nervos",
       "visible": true,
       "labelAnchor": [
-        -0.5821,
+        -0.5825,
         -0.2285,
-        -0.7351
+        -0.7353
       ],
       "meshNames": [
         "bp43_FJ4256"
@@ -1232,9 +1290,9 @@
       "group": "Nervos",
       "visible": false,
       "labelAnchor": [
-        -0.5585,
-        0.6087,
-        -0.3487
+        -0.5586,
+        0.6085,
+        -0.3485
       ],
       "meshNames": [
         "bp43_FJ4222"
@@ -1272,9 +1330,9 @@
       "group": "Nervos",
       "visible": false,
       "labelAnchor": [
-        -0.5994,
-        -0.1699,
-        -0.1292
+        -0.6103,
+        -0.154,
+        -0.1574
       ],
       "meshNames": [
         "bp43_FJ4197",
@@ -1300,8 +1358,8 @@
       "group": "Nervos",
       "visible": false,
       "labelAnchor": [
-        -0.2296,
-        1.1841,
+        -0.229,
+        1.1846,
         -0.485
       ],
       "meshNames": [
@@ -1346,9 +1404,9 @@
       "group": "Nervos",
       "visible": false,
       "labelAnchor": [
-        1.1547,
-        0.1522,
-        -0.2546
+        1.1526,
+        0.1489,
+        -0.2614
       ],
       "meshNames": [
         "mirror_bp43_FJ4240",
@@ -1401,9 +1459,9 @@
       "group": "Linfáticos",
       "visible": false,
       "labelAnchor": [
-        -0.5375,
-        0.5866,
-        -0.0417
+        -0.5074,
+        0.5797,
+        -0.0057
       ],
       "meshNames": [
         "za_Anterior_axillary_nodesl",
@@ -1656,9 +1714,9 @@
       "sourceName": "Set of anterior intercostal veins",
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA70839",
-      "sourceId": "FJ1994",
-      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
-      "triangles": 38814
+      "sourceId": "FJ1985",
+      "derived": "Conjuntos dos dois lados trocados, cada um em espelho: o modelo mostra a fonte espelhada, e quem cruza a coluna, vindo da aorta, são as artérias do lado direito.",
+      "triangles": 37864
     },
     {
       "name": "bp43_FJ1961",
@@ -1668,9 +1726,9 @@
       "sourceName": "Set of posterior intercostal arteries",
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA63822",
-      "sourceId": "FJ1961",
-      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
-      "triangles": 37964
+      "sourceId": "FJ1975",
+      "derived": "Conjuntos dos dois lados trocados, cada um em espelho: o modelo mostra a fonte espelhada, e quem cruza a coluna, vindo da aorta, são as artérias do lado direito.",
+      "triangles": 35040
     },
     {
       "name": "bp43_FJ1985",
@@ -1680,9 +1738,9 @@
       "sourceName": "Set of anterior intercostal veins",
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA70839",
-      "sourceId": "FJ1985",
-      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
-      "triangles": 37864
+      "sourceId": "FJ1994",
+      "derived": "Conjuntos dos dois lados trocados, cada um em espelho: o modelo mostra a fonte espelhada, e quem cruza a coluna, vindo da aorta, são as artérias do lado direito.",
+      "triangles": 38814
     },
     {
       "name": "bp43_FJ1975",
@@ -1692,9 +1750,9 @@
       "sourceName": "Set of posterior intercostal arteries",
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA63822",
-      "sourceId": "FJ1975",
-      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
-      "triangles": 35040
+      "sourceId": "FJ1961",
+      "derived": "Conjuntos dos dois lados trocados, cada um em espelho: o modelo mostra a fonte espelhada, e quem cruza a coluna, vindo da aorta, são as artérias do lado direito.",
+      "triangles": 37964
     },
     {
       "name": "bp43_FJ3279",
@@ -3173,7 +3231,6 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA22687",
       "sourceId": "FJ2239",
-      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 974
     },
     {
@@ -3434,6 +3491,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA69319",
       "sourceId": "FJ3479",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 646
     },
     {
@@ -3523,6 +3581,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA79671",
       "sourceId": "FJ4241",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 488
     },
     {
@@ -3580,6 +3639,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA65362",
       "sourceId": "FJ4290",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 428
     },
     {
@@ -3614,6 +3674,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA45239",
       "sourceId": "FJ4274",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 348
     },
     {
@@ -3967,7 +4028,8 @@
       "source": "Z-Anatomy",
       "sourceName": "Left pectoral fascia",
       "license": "CC BY-SA 4.0",
-      "triangles": 2709
+      "derived": "Lâmina assentada de novo sobre os músculos que cobre (na fonte ela acompanha os músculos de outro corpo).",
+      "triangles": 5877
     },
     {
       "name": "za_Clavipectoral_fascial",
@@ -3976,7 +4038,8 @@
       "source": "Z-Anatomy",
       "sourceName": "Left clavipectoral fascia",
       "license": "CC BY-SA 4.0",
-      "triangles": 1280
+      "derived": "Lâmina assentada de novo sobre os músculos que cobre (na fonte ela acompanha os músculos de outro corpo).",
+      "triangles": 5267
     },
     {
       "name": "za_Anterior_layer_of_thoracolumbar_fascial",
@@ -4003,7 +4066,8 @@
       "source": "Z-Anatomy",
       "sourceName": "Posterior layer of left thoracolumbar fascia",
       "license": "CC BY-SA 4.0",
-      "triangles": 313
+      "derived": "Lâmina assentada de novo sobre os músculos que cobre (na fonte ela acompanha os músculos de outro corpo).",
+      "triangles": 3695
     },
     {
       "name": "za_Deltoid_fascial",
@@ -4012,7 +4076,8 @@
       "source": "Z-Anatomy",
       "sourceName": "Left deltoid fascia",
       "license": "CC BY-SA 4.0",
-      "triangles": 3541
+      "derived": "Lâmina assentada de novo sobre os músculos que cobre (na fonte ela acompanha os músculos de outro corpo).",
+      "triangles": 4897
     },
     {
       "name": "za_Anterior_axillary_nodesl",
@@ -4164,7 +4229,8 @@
       "source": "Z-Anatomy",
       "sourceName": "Left investing abdominal fascia",
       "license": "CC BY-SA 4.0",
-      "triangles": 11106
+      "derived": "Lâmina assentada de novo sobre os músculos que cobre (na fonte ela acompanha os músculos de outro corpo).",
+      "triangles": 25910
     },
     {
       "name": "za_Investing_abdominal_fasciar",
@@ -4173,7 +4239,8 @@
       "source": "Z-Anatomy",
       "sourceName": "Right investing abdominal fascia",
       "license": "CC BY-SA 4.0",
-      "triangles": 11106
+      "derived": "Lâmina assentada de novo sobre os músculos que cobre (na fonte ela acompanha os músculos de outro corpo).",
+      "triangles": 25902
     },
     {
       "name": "za_Sternocleidomastoid_musclel",
@@ -4265,7 +4332,7 @@
       "sourceName": "Trunk of left fourth intercostal nerve",
       "license": "CC BY-SA 4.0",
       "derived": "Trajeto levado ao sulco da sua costela, abaixo da artéria intercostal (na fonte, com outras costelas, ele corria pela borda superior).",
-      "triangles": 2880
+      "triangles": 2952
     },
     {
       "name": "za_Intercostal_nerve_5l",
@@ -4275,7 +4342,7 @@
       "sourceName": "Trunk of left fifth intercostal nerve",
       "license": "CC BY-SA 4.0",
       "derived": "Trajeto levado ao sulco da sua costela, abaixo da artéria intercostal (na fonte, com outras costelas, ele corria pela borda superior).",
-      "triangles": 3192
+      "triangles": 3336
     },
     {
       "name": "za_Intercostal_nerve_6l",
@@ -4285,7 +4352,7 @@
       "sourceName": "Trunk of left sixth intercostal nerve",
       "license": "CC BY-SA 4.0",
       "derived": "Trajeto levado ao sulco da sua costela, abaixo da artéria intercostal (na fonte, com outras costelas, ele corria pela borda superior).",
-      "triangles": 3240
+      "triangles": 3456
     },
     {
       "name": "za_Intercostal_nerve_7l",
@@ -4295,7 +4362,7 @@
       "sourceName": "Trunk of left seventh intercostal nerve",
       "license": "CC BY-SA 4.0",
       "derived": "Trajeto levado ao sulco da sua costela, abaixo da artéria intercostal (na fonte, com outras costelas, ele corria pela borda superior).",
-      "triangles": 3552
+      "triangles": 3816
     },
     {
       "name": "za_Intercostal_nerve_8l",
@@ -4305,7 +4372,7 @@
       "sourceName": "Trunk of left eighth intercostal nerve",
       "license": "CC BY-SA 4.0",
       "derived": "Trajeto levado ao sulco da sua costela, abaixo da artéria intercostal (na fonte, com outras costelas, ele corria pela borda superior).",
-      "triangles": 3408
+      "triangles": 3744
     },
     {
       "name": "za_Intercostal_nerve_9l",
@@ -4315,7 +4382,7 @@
       "sourceName": "Trunk of left ninth intercostal nerve",
       "license": "CC BY-SA 4.0",
       "derived": "Trajeto levado ao sulco da sua costela, abaixo da artéria intercostal (na fonte, com outras costelas, ele corria pela borda superior).",
-      "triangles": 3168
+      "triangles": 3672
     },
     {
       "name": "za_Intercostal_nerve_10l",
@@ -4325,7 +4392,7 @@
       "sourceName": "Trunk of left tenth intercostal nerve",
       "license": "CC BY-SA 4.0",
       "derived": "Trajeto levado ao sulco da sua costela, abaixo da artéria intercostal (na fonte, com outras costelas, ele corria pela borda superior).",
-      "triangles": 2976
+      "triangles": 3648
     },
     {
       "name": "za_Intercostal_nerve_11l",
@@ -4335,7 +4402,7 @@
       "sourceName": "Trunk of left eleventh intercostal nerve",
       "license": "CC BY-SA 4.0",
       "derived": "Trajeto levado ao sulco da sua costela, abaixo da artéria intercostal (na fonte, com outras costelas, ele corria pela borda superior).",
-      "triangles": 3408
+      "triangles": 3480
     },
     {
       "name": "za_Suprascapular_nervel",
@@ -4838,7 +4905,7 @@
       "side": "right",
       "mirrored": true,
       "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
-      "triangles": 790
+      "triangles": 800
     },
     {
       "name": "mirror_bp43_FJ1513M",
@@ -5091,7 +5158,6 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
-      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 292
     },
     {
@@ -5286,6 +5352,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 192
     },
     {
@@ -5342,6 +5409,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 194
     },
     {
@@ -5354,7 +5422,7 @@
       "side": "right",
       "mirrored": true,
       "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
-      "triangles": 314
+      "triangles": 210
     },
     {
       "name": "mirror_bp43_FJ4163",
@@ -5399,6 +5467,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 170
     },
     {
@@ -5433,6 +5502,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 138
     },
     {
@@ -5514,7 +5584,8 @@
       "license": "CC BY-SA 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 2709
+      "derived": "Lâmina assentada de novo sobre os músculos que cobre (na fonte ela acompanha os músculos de outro corpo).",
+      "triangles": 5877
     },
     {
       "name": "mirror_za_Clavipectoral_fascial",
@@ -5525,7 +5596,8 @@
       "license": "CC BY-SA 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 1280
+      "derived": "Lâmina assentada de novo sobre os músculos que cobre (na fonte ela acompanha os músculos de outro corpo).",
+      "triangles": 5267
     },
     {
       "name": "mirror_za_Anterior_layer_of_thoracolumbar_fascial",
@@ -5558,7 +5630,8 @@
       "license": "CC BY-SA 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 313
+      "derived": "Lâmina assentada de novo sobre os músculos que cobre (na fonte ela acompanha os músculos de outro corpo).",
+      "triangles": 3695
     },
     {
       "name": "mirror_za_Deltoid_fascial",
@@ -5569,7 +5642,8 @@
       "license": "CC BY-SA 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 3541
+      "derived": "Lâmina assentada de novo sobre os músculos que cobre (na fonte ela acompanha os músculos de outro corpo).",
+      "triangles": 4897
     },
     {
       "name": "mirror_za_Anterior_axillary_nodesl",
@@ -5777,7 +5851,7 @@
       "side": "right",
       "mirrored": true,
       "derived": "Trajeto levado ao sulco da sua costela, abaixo da artéria intercostal (na fonte, com outras costelas, ele corria pela borda superior).",
-      "triangles": 1152
+      "triangles": 1180
     },
     {
       "name": "mirror_za_Intercostal_nerve_5l",
@@ -5789,7 +5863,7 @@
       "side": "right",
       "mirrored": true,
       "derived": "Trajeto levado ao sulco da sua costela, abaixo da artéria intercostal (na fonte, com outras costelas, ele corria pela borda superior).",
-      "triangles": 1276
+      "triangles": 1334
     },
     {
       "name": "mirror_za_Intercostal_nerve_6l",
@@ -5801,7 +5875,7 @@
       "side": "right",
       "mirrored": true,
       "derived": "Trajeto levado ao sulco da sua costela, abaixo da artéria intercostal (na fonte, com outras costelas, ele corria pela borda superior).",
-      "triangles": 1296
+      "triangles": 1382
     },
     {
       "name": "mirror_za_Intercostal_nerve_7l",
@@ -5813,7 +5887,7 @@
       "side": "right",
       "mirrored": true,
       "derived": "Trajeto levado ao sulco da sua costela, abaixo da artéria intercostal (na fonte, com outras costelas, ele corria pela borda superior).",
-      "triangles": 1420
+      "triangles": 1526
     },
     {
       "name": "mirror_za_Intercostal_nerve_8l",
@@ -5825,7 +5899,7 @@
       "side": "right",
       "mirrored": true,
       "derived": "Trajeto levado ao sulco da sua costela, abaixo da artéria intercostal (na fonte, com outras costelas, ele corria pela borda superior).",
-      "triangles": 1362
+      "triangles": 1496
     },
     {
       "name": "mirror_za_Intercostal_nerve_9l",
@@ -5837,7 +5911,7 @@
       "side": "right",
       "mirrored": true,
       "derived": "Trajeto levado ao sulco da sua costela, abaixo da artéria intercostal (na fonte, com outras costelas, ele corria pela borda superior).",
-      "triangles": 1266
+      "triangles": 1468
     },
     {
       "name": "mirror_za_Intercostal_nerve_10l",
@@ -5849,7 +5923,7 @@
       "side": "right",
       "mirrored": true,
       "derived": "Trajeto levado ao sulco da sua costela, abaixo da artéria intercostal (na fonte, com outras costelas, ele corria pela borda superior).",
-      "triangles": 1190
+      "triangles": 1458
     },
     {
       "name": "mirror_za_Intercostal_nerve_11l",
@@ -5861,7 +5935,7 @@
       "side": "right",
       "mirrored": true,
       "derived": "Trajeto levado ao sulco da sua costela, abaixo da artéria intercostal (na fonte, com outras costelas, ele corria pela borda superior).",
-      "triangles": 1362
+      "triangles": 1392
     },
     {
       "name": "mirror_za_Suprascapular_nervel",
@@ -5873,7 +5947,7 @@
       "side": "right",
       "mirrored": true,
       "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
-      "triangles": 1957
+      "triangles": 1958
     },
     {
       "name": "mirror_za_Axillary_nervel",
@@ -5885,7 +5959,7 @@
       "side": "right",
       "mirrored": true,
       "derived": "Trajeto levado para a frente do subescapular e sob a sua borda inferior (na fonte o nervo atravessa o músculo).",
-      "triangles": 460
+      "triangles": 459
     },
     {
       "name": "mirror_za_Muscular_branches_of_axillary_nervel",

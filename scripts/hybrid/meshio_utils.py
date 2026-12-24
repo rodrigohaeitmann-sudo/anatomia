@@ -69,6 +69,54 @@ def weld(verts: np.ndarray, faces: np.ndarray) -> trimesh.Trimesh:
     return mesh
 
 
+def unique_edges(tri: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Edges of a triangle mesh (sorted pairs of vertices, each once) and, per triangle, the index of its edges ab, bc, ca."""
+    directed = np.asarray(tri)[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2)
+    edges, inverse = np.unique(np.sort(directed, 1), axis=0, return_inverse=True)
+    return edges, inverse.reshape(-1, 3)
+
+
+def halve_edges(tri: np.ndarray, of_tri: np.ndarray, marked: np.ndarray, size: np.ndarray, first: int) -> tuple[np.ndarray, np.ndarray]:
+    """The triangles once every marked edge is halved, and the triangle each one comes from. The mesh stays conforming:
+    the two triangles of an edge are split at the same vertex. `first` is the index of the middle of the first marked
+    edge (the others follow in the order of the edges); `size`: how long each edge is (the longer of two is cut first)."""
+    tri = np.asarray(tri)
+    middle = np.full(len(marked), -1)
+    middle[marked] = first + np.arange(int(marked.sum()))
+    m, length = middle[of_tri], size[of_tri]
+    count = (m >= 0).sum(1)
+    rows = np.arange(len(tri))
+    out, parent = [tri[count == 0]], [rows[count == 0]]
+
+    def turned(which: np.ndarray, start: np.ndarray):
+        """Corners a, b, c and middles of ab, bc, ca, starting from the corner `start`."""
+        k = (start[:, None] + np.arange(3)) % 3
+        return *np.take_along_axis(tri[which], k, 1).T, *np.take_along_axis(m[which], k, 1).T, np.take_along_axis(length[which], k, 1)
+
+    def add(which: np.ndarray, *faces) -> None:
+        for face in faces:
+            out.append(np.stack(face, 1))
+            parent.append(which)
+
+    one = rows[count == 1]
+    if len(one):
+        a, b, c, ab, _, _, _ = turned(one, np.argmax(m[one] >= 0, 1))
+        add(one, (a, ab, c), (ab, b, c))
+    two = rows[count == 2]
+    if len(two):
+        a, b, c, ab, bc, _, long = turned(two, (np.argmax(m[two] < 0, 1) + 1) % 3)  # ca is the edge that stays whole
+        add(two, (ab, b, bc))
+        first_ab = long[:, 0] >= long[:, 1]
+        add(two[first_ab], (a[first_ab], ab[first_ab], c[first_ab]), (ab[first_ab], bc[first_ab], c[first_ab]))
+        rest = ~first_ab
+        add(two[rest], (a[rest], ab[rest], bc[rest]), (a[rest], bc[rest], c[rest]))
+    three = rows[count == 3]
+    if len(three):
+        a, b, c, ab, bc, ca, _ = turned(three, np.zeros(len(three), int))
+        add(three, (a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca))
+    return np.vstack(out), np.concatenate(parent)
+
+
 def apply(transform: np.ndarray, points: np.ndarray) -> np.ndarray:
     return points @ transform[:3, :3].T + transform[:3, 3]
 

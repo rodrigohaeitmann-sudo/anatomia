@@ -379,6 +379,24 @@ O que segue substitui o que está acima sobre a passagem pelos túneis, o reto d
 - **Umbigo.** A abertura é cortada na posição que, depois do fechamento, forma um anel de 14 mm em volta dele.
 - **Conferência** (`npm run check:flaps`), além do que já havia: nenhum tecido do retalho fora da pele em nenhum quadro, do túnel ao resultado; nenhum triângulo esticado mais de 6 vezes; sem lascas nem vincos na pele deitada no corpo; implante coberto pelo músculo; ilha do dorso fora da linha média e sobre o músculo; anel do umbigo; bainha fora do leito; abertura do tronco sempre dentro da peça de pele que a preenche, com a borda da peça rente ao tronco e sem degrau. A versão anterior falha em todas elas (135 falhas).
 
+### 7.4 Medidas do modelo atual (24/12/2026)
+
+Depois de as fáscias, os vasos do tórax e o alto da mama serem refeitos ([plano de revisão dos modelos](plano-revisao-modelos.md), seção 11), as três sequências foram reconstruídas. Estes são os números gravados em `src/data/reconstructionSteps.json` e substituem os da seção 6:
+
+| Medida | Valor |
+|---|---|
+| Elipse da mastectomia | 17,7 × 6,1 cm, inclinada 14° para a axila; 78 cm² de pele |
+| Mama retirada | 450 mL, com a fáscia do peitoral maior; retalhos com 6 mm de subcutâneo; cicatriz de 14,6 cm sem reconstrução |
+| Fuso do dorso | 17,7 × 6,1 cm, 6,6 cm abaixo da ponta da escápula e a 3,0 cm da linha média |
+| Rotação do grande dorsal | 92° até a loja; o fuso chega inclinado 88° e gira 74° sobre o músculo |
+| Pedículo toracodorsal | 98 mm livres, sem estiramento (×1,0) |
+| Músculo levado | 67% do grande dorsal: 518 cm², 298 mL, 5,7 mm de espessura média |
+| Implante e gordura sob a ilha | 206 mL e 23 mm |
+| Cicatriz do dorso | 19,6 cm, horizontal |
+| Lente do TRAM | 37,2 × 14,0 cm, com 5,7 cm de gordura |
+| Retalho do TRAM | 1.399 mL: zona I 678, zona II 602, zona III 44 (mais a ponta de 10, aparada) e zona IV 65 mL, descartada; restam 1.324 mL |
+| Reto entre o rebordo e a ilha | 148 mm; transposição de 180°; avanço do retalho abdominal superior de 14,0 cm |
+
 ## 8. Referências
 
 - Hartrampf CR, Scheflan M, Black PW. Breast reconstruction with a transverse abdominal island flap. *Plast Reconstr Surg* 1982;69:216–225.

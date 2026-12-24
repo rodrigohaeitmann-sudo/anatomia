@@ -33,6 +33,7 @@ const SUITES = {
   habito: { what: "hábito corporal: mapa do app e pele", model: true, commands: [[...node, hybrid("check_habitus_map.mjs")], [...python, hybrid("check_habitus.py")]] },
   marcos: { what: "marcos anatômicos dentro das faixas da literatura", model: true, commands: [[...python, hybrid("check_landmarks.py")]] },
   vasos: { what: "vasos e nervos fora dos músculos e ossos que não atravessam", model: true, commands: [[...python, hybrid("check_courses.py")]] },
+  fascias: { what: "fáscias sobre os músculos que cobrem, nos dois lados, no computador e no celular", model: true, commands: [[...python, hybrid("check_fasciae.py")]] },
   pele: { what: "pele: dobras, frestas e formas da mama", model: true, commands: [[...python, hybrid("check_skin.py")], [...node, hybrid("check_skin_app.mjs")]] },
   palpacao: { what: "palpação e régua na pele: superfícies conhecidas, marcos palpáveis, costelas em ordem", model: true, commands: [[...node, "scripts/app/check_palpation.mjs"]] },
   desenho: { what: "desenho na pele: comparação em mm, marcações das cirurgias, pele operada sem emendas", model: true, commands: [[...node, "scripts/app/check_drawing.mjs"]] },

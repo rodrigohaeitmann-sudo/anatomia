@@ -50,6 +50,7 @@ from scipy.spatial import cKDTree
 
 sys.path.insert(0, str(Path(__file__).parent))
 import nipple_areola  # noqa: E402
+from body_fasciae import lay_fasciae  # noqa: E402
 from body_fit import BodyFit  # noqa: E402
 from body_local import clear_skin, correct  # noqa: E402
 from body_skin import border_edges, clip_mesh, neck_field, push_off, skin_pieces  # noqa: E402
@@ -261,7 +262,16 @@ def decimate(verts: np.ndarray, faces: np.ndarray, keep: float) -> tuple[np.ndar
     return v.astype(np.float64), f.astype(np.int64)
 
 
-def decimate_bounded(verts: np.ndarray, faces: np.ndarray, keep: float, max_error: tuple[float, float] = MOBILE_MAX_ERROR) -> tuple[np.ndarray, np.ndarray]:
+def decimate_sheet(verts: np.ndarray, faces: np.ndarray, keep: float) -> tuple[np.ndarray, np.ndarray]:
+    """For an open sheet, whose border has to stay where it is (`decimate` eats into it)."""
+    engine = pyfqmr.Simplify()
+    engine.setMesh(verts, faces)
+    engine.simplify_mesh(target_count=int(keep * len(faces)), aggressiveness=5, preserve_border=True, verbose=False)
+    v, f, _ = engine.getMesh()
+    return np.asarray(v, float), np.asarray(f, np.int64)
+
+
+def decimate_bounded(verts: np.ndarray, faces: np.ndarray, keep: float, max_error: tuple[float, float] = MOBILE_MAX_ERROR, by=decimate) -> tuple[np.ndarray, np.ndarray]:
     """Decimation that keeps the shape: the share is raised by half while any source vertex lies farther from the
     simplified surface than `max_error` (relative to the diagonal, capped in mm)."""
     if keep >= 1 or len(faces) < 200:
@@ -269,7 +279,7 @@ def decimate_bounded(verts: np.ndarray, faces: np.ndarray, keep: float, max_erro
     diagonal = float(np.linalg.norm(verts.max(0) - verts.min(0)))
     limit = min(max_error[0] * diagonal, max_error[1])
     while keep < 0.9:
-        v, f = decimate(verts, faces, keep)
+        v, f = by(verts, faces, keep)
         if len(f) >= 4:
             samples = sample_surface(v, f, max(2000, int(trimesh.Trimesh(v, f, process=False).area / 0.25)))
             error = float(cKDTree(np.vstack([samples, v])).query(verts)[0].max())
@@ -819,7 +829,7 @@ def write_glb(path: Path, keep: dict[str, float] | None = None) -> list[dict]:
             share = 1.0 if m.get("mirrored") else keep.get(m["tissue"], 1.0)  # the mirrored side is already reduced
             if (m.get("mirrored") or m["structure"] == "contralateral-breast") and m["tissue"] not in ("nipple", "areola"):
                 share *= MOBILE_CONTEXT_KEEP
-            source_verts, source_faces = decimate_bounded(source_verts, source_faces, share, MOBILE_LOOSE.get(m["structure"], MOBILE_MAX_ERROR))
+            source_verts, source_faces = decimate_bounded(source_verts, source_faces, share, MOBILE_LOOSE.get(m["structure"], MOBILE_MAX_ERROR), decimate_sheet if m["tissue"] == "fascia" else decimate)
         verts = to_view(source_verts).astype(np.float32)
         faces = source_faces[:, ::-1].astype(np.uint32)  # reflection flips winding
         mesh = trimesh.Trimesh(verts, faces, process=False)
@@ -880,6 +890,7 @@ def main() -> None:
     surface = Surface(np.asarray(skin.vertices), np.asarray(skin.faces))
     report["localCorrections"] = correct(MESHES, surface)
     mirror_side()
+    lay_fasciae(MESHES, surface, report["localCorrections"])
     clear_skin(MESHES, surface, report["localCorrections"])
     cut_neck()
     load_hra(t_hra, skin, report)

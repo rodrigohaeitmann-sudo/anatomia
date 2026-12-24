@@ -6,7 +6,8 @@ into the line where the skin is sutured.
 What moves them:
   * the tissue at the edges that are sutured goes with the edge of the skin, and turns with it;
   * the tissue just under the skin that stays goes with it, loosely, as deep under it as it was: a flap at every stage; a pillar,
-    which is brought to the middle before the skin is closed over it, towards where that skin will be;
+    which is brought to the middle before the skin is closed over it, towards where that skin will be. Where the skin is
+    gathered so much that the piece would lose too much of its volume with it, less of its depth goes along (`motion`);
   * the cut face is drawn to the middle of the breast, where it meets that of the other side;
   * a small pillar that lies wholly under skin that leaves hangs from the edge of the skin beside it, and turns inwards on it like a
     page, as one block: its cut face comes to stand along the middle of the breast, behind the suture;
@@ -16,7 +17,7 @@ What moves them:
     and out of the pedicle;
   * where the areola comes by on its way up, it makes room: beside it or behind it, whichever is nearer.
 
-`inputs` gathers all of that as plain arrays; `Motion` solves the frames and carries any points of the piece along.
+`inputs` gathers all of that as plain arrays; `motion` solves the frames, as a `Motion` that carries any points of the piece along.
 """
 from __future__ import annotations
 
@@ -34,6 +35,7 @@ CELL, SMALL_CELL, SMALL_ML = 8.0, 6.0, 120.0  # mm, the cells of the soft body (
 FLAP_CELL = 5.0  # mm, those of a flap: three through its thickness
 BASE = 10.0  # mm over which the hold of the tissue that stays fades into the piece
 WITH_SKIN = (3.0, 14.0)  # mm under the skin that go with it (fully, not at all)
+KEEPS, SHALLOWER = 0.7, (10.0, 7.0)  # share of its volume below which a piece follows its skin only down to these mm
 EDGE = (3.0, 11.0)  # mm from the edge of the skin that is sutured (fully led by it, not at all)
 CUT = (3.0, 9.0)  # mm from the resection: the cut face
 FIRM = {"base": 200.0, "edge": 60.0, "skin": 15.0}  # firmness of the handles (that of a node of the tissue is about 40)
@@ -253,9 +255,21 @@ def inputs(tech, item: dict, side: str, pieces: dict, flap: bool, skin: list, sk
     return out
 
 
+def motion(data: dict) -> Motion:
+    """The motion of a piece. One that would lose too much of its volume following the skin follows less of it."""
+    best = None
+    for deep in (WITH_SKIN[1], *SHALLOWER):
+        one = Motion(data, deep)
+        if best is None or one.kept > best.kept:
+            best = one
+        if best.kept >= KEEPS or one.block:
+            break
+    return best
+
+
 class Motion:
-    def __init__(self, data: dict) -> None:
-        self.data = data
+    def __init__(self, data: dict, deep: float = WITH_SKIN[1]) -> None:
+        self.data, self.deep = data, deep
         step = FLAP_CELL if data["flap"] else SMALL_CELL if data["ml"] < SMALL_ML else CELL
         body = self.body = SoftPiece(data["tissue"], data["sample"], data["surface"], step, VOLUME, INSIST)
         rest = body.rest
@@ -272,7 +286,7 @@ class Motion:
             return ((there - data["spots"])[index] * w[..., None]).sum(1) / w.sum(1)[:, None]
 
         covered = data["covered"].astype(float)
-        with_skin = 1 - smooth01((data["under"] - WITH_SKIN[0]) / (WITH_SKIN[1] - WITH_SKIN[0]))
+        with_skin = 1 - smooth01((data["under"] - WITH_SKIN[0]) / (deep - WITH_SKIN[0]))
         # the edges that are sutured
         by_edge = 1 - smooth01((data["fromEdge"] - EDGE[0]) / (EDGE[1] - EDGE[0]))
         with_skin = np.maximum(with_skin, by_edge)
@@ -311,6 +325,8 @@ class Motion:
             based = FIRM["base"] * (1 - smooth01(self.wall(rest) / BASE))
             self.firm_open = np.maximum(np.where(through, np.maximum(self.hold, based), self.firm), 0.05)
         self.solve()
+        sizes = [abs(np.einsum("ij,ij->", p[data["faces"][:, 0]], np.cross(p[data["faces"][:, 1]], p[data["faces"][:, 2]]))) for p in self.frames(data["surface"])]
+        self.kept = min(sizes) / sizes[0]
 
     def _block(self) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """The motion of a pillar that hangs from the edge of the skin, as one block (`as_block`). Its cut face comes against the

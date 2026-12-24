@@ -53,36 +53,36 @@ Por que cada técnica está onde está:
 
 ## Peças e o que cada técnica conserva
 
-Valores do modelo atual (terceira revisão, no fim deste documento). Volumes medidos na mama em pé; peso a 0,95 g/mL; o pedículo inclui a haste até a entrada das suas artérias. Em G3 e G4 os pedículos são afinados e os retalhos ficam com 12 mm ou mais para a mama chegar a 700 e 850 mL (`docs/plano-mamoplastia-g3-g4.md`); um resultado a menos de 10% do alvo é aceito sem afinar. Nas ptoses I a III as dimensões são as aceitas na revisão, sem alvo de volume. TI: perfurante da torácica interna (2º a 4º espaço); IC: perfurante intercostal (4º a 6º); TA: ramo da toracoacromial; ML: ramo mamário lateral; CA e CL: ramos cutâneos anteriores e laterais; "4º prof" e "4º sup": ramos profundo e superficial do 4º intercostal.
+Valores do modelo atual (terceira revisão, no fim deste documento, com o alto da mama refeito em 24/12/2026: a forma mudou alguns milímetros e as peças, até 3%). Volumes medidos na mama em pé; peso a 0,95 g/mL; o pedículo inclui a haste até a entrada das suas artérias. Em G3 e G4 os pedículos são afinados e os retalhos ficam com 12 mm ou mais para a mama chegar a 700 e 850 mL (`docs/plano-mamoplastia-g3-g4.md`); um resultado a menos de 10% do alvo é aceito sem afinar. Nas ptoses I a III as dimensões são as aceitas na revisão, sem alvo de volume. TI: perfurante da torácica interna (2º a 4º espaço); IC: perfurante intercostal (4º a 6º); TA: ramo da toracoacromial; ML: ramo mamário lateral; CA e CL: ramos cutâneos anteriores e laterais; "4º prof" e "4º sup": ramos profundo e superficial do 4º intercostal.
 
 | Mama | Técnica | Subida do CAP | Pedículo | Peça | % do monte | Fica | Artérias que chegam ao mamilo | Nervos conservados |
 |---|---|---|---|---|---|---|---|---|
-| Ptose I (527 mL) | Periareolar de Benelli (round block) | 2,0 cm | 239 mL (140 de haste) | 78 mL ≈ 74 g | 12% | 463 mL | TI 2, TI 3, TI 4, ML sup | CA 3, CA 4, CA 5, 4º sup, CL 3, CL 5 |
-| Ptose I (527 mL) | Lejour (vertical com pedículo superior) | 2,0 cm | 173 mL (86 de haste) | 63 mL ≈ 60 g | 10% | 473 mL | TI 2, TI 3, TI 4, IC 4, ML sup, ML inf | CA 3, CA 4, CA 5, 4º sup, CL 3 |
-| Ptose II (644 mL) | Pitanguy | 4,5 cm | 201 mL (87 de haste) | 169 mL ≈ 161 g | 26% | 476 mL | TI 2, TI 3, TI 4 | CA 3, CA 4, CA 5, CL 3 |
-| Ptose II (644 mL) | Wise com pedículo inferior | 4,5 cm | 322 mL | 57 mL ≈ 54 g | 9% | 587 mL | IC 4, IC 5, IC 6, TA | CA 3, CA 5, 4º prof, CL 3 |
-| Ptose II (644 mL) | Vertical com pedículo superomedial | 4,5 cm | 282 mL (118 de haste) | 134 mL ≈ 128 g | 20% | 513 mL | TI 2, TI 3, TI 4, IC 4, IC 5, IC 6 | CA 3, CA 4, CA 5, 4º prof, CL 3 |
-| Ptose II (644 mL) | Lejour (vertical com pedículo superior) | 4,5 cm | 180 mL (83 de haste) | 98 mL ≈ 93 g | 15% | 548 mL | TI 2, TI 3, TI 4, ML sup | CA 3, CA 4, CA 5, 4º sup, CL 3 |
-| Ptose III (863 mL) | Pitanguy | 10,5 cm | 175 mL | 305 mL ≈ 289 g | 35% | 561 mL | nenhuma | CA 3, CL 3 |
-| Ptose III (863 mL) | Wise com pedículo inferior | 10,5 cm | 387 mL | 188 mL ≈ 179 g | 22% | 675 mL | IC 4, IC 5, IC 6, TA | CA 3, CA 5, 4º prof, CL 3 |
-| Ptose III (863 mL) | Vertical com pedículo superomedial | 10,5 cm | 396 mL (105 de haste) | 249 mL ≈ 236 g | 28% | 619 mL | TI 2, TI 3, TI 4, IC 4, IC 5, IC 6 | CA 3, CA 4 |
-| Ptose III (863 mL) | Wise com pedículo superomedial | 10,5 cm | 395 mL (117 de haste) | 206 mL ≈ 196 g | 23% | 661 mL | TI 2, TI 3, TI 4, IC 4, IC 5, IC 6 | CA 3, CA 4, CA 5, CL 3 |
-| G3 (1.679 mL) | Pitanguy | 12,9 cm | 237 mL | 962 mL ≈ 914 g, III | 54% | 766 mL | nenhuma | CA 3, CA 5, CL 3 |
-| G3 (1.679 mL) | Wise com pedículo inferior | 12,9 cm | 604 mL | 624 mL ≈ 593 g, II | 37% | 1.063 mL | IC 4, IC 5, IC 6, TA | CA 3, CA 5, 4º prof, CL 3 |
-| G3 (1.679 mL) | Vertical com pedículo superomedial | 12,9 cm | 315 mL (89 de haste) | 1.026 mL ≈ 975 g, III | 58% | 700 mL | TI 2, TI 3, TI 4 | CA 3, CA 4, CA 5, CL 3 |
-| G3 (1.679 mL) | Wise com pedículo superomedial | 12,9 cm | 358 mL (131 de haste) | 947 mL ≈ 899 g, III | 54% | 781 mL | TI 2, TI 3, TI 4 | CA 3, CA 4, CA 5, CL 3 |
-| G4 (2.085 mL) | Pitanguy | 15,0 cm | 280 mL | 1.245 mL ≈ 1.182 g, IV | 57% | 889 mL | nenhuma | CA 3, CA 5, CL 3 |
-| G4 (2.085 mL) | Wise com pedículo inferior | 15,0 cm | 678 mL | 870 mL ≈ 827 g, III | 41% | 1.221 mL | IC 4, IC 5, IC 6, TA | CA 3, CA 5, 4º prof, CL 3 |
-| G4 (2.085 mL) | Vertical com pedículo superomedial | 15,0 cm | 386 mL (111 de haste) | 1.176 mL ≈ 1.117 g, IV | 56% | 909 mL | TI 2, TI 3 | CA 3, CA 5, CL 3 |
-| G4 (2.085 mL) | Wise com pedículo superomedial | 15,0 cm | 414 mL (140 de haste) | 1.213 mL ≈ 1.153 g, IV | 56% | 920 mL | TI 2, TI 3, TI 4 | CA 3, CA 4, CA 5, CL 3 |
-| G4 (2.085 mL) | Thorek (enxerto livre do complexo areolopapilar) | 15,0 cm | sem pedículo | 1.298 mL ≈ 1.233 g, IV | 62% | 787 mL | nenhuma | nenhum |
+| Ptose I (527 mL) | Periareolar de Benelli (round block) | 2,0 cm | 236 mL (137 de haste) | 77 mL ≈ 73 g | 12% | 465 mL | TI 2, TI 3, TI 4, ML sup | CA 3, CA 4, CA 5, 4º sup, CL 3, CL 5 |
+| Ptose I (527 mL) | Lejour (vertical com pedículo superior) | 2,0 cm | 173 mL (87 de haste) | 62 mL ≈ 59 g | 10% | 474 mL | TI 2, TI 3, TI 4, IC 4, ML sup, ML inf | CA 3, CA 4, CA 5, 4º sup, CL 3 |
+| Ptose II (641 mL) | Pitanguy | 4,5 cm | 200 mL (88 de haste) | 164 mL ≈ 156 g | 25% | 479 mL | TI 2, TI 3, TI 4 | CA 3, CA 4, CA 5, CL 3 |
+| Ptose II (641 mL) | Wise com pedículo inferior | 4,5 cm | 320 mL | 55 mL ≈ 52 g | 9% | 586 mL | IC 4, IC 5, IC 6, TA | CA 3, CA 5, 4º prof, CL 3 |
+| Ptose II (641 mL) | Vertical com pedículo superomedial | 4,5 cm | 278 mL (118 de haste) | 130 mL ≈ 124 g | 20% | 515 mL | TI 2, TI 3, TI 4, IC 4, IC 5, IC 6 | CA 3, CA 4, CA 5, 4º prof, CL 3 |
+| Ptose II (641 mL) | Lejour (vertical com pedículo superior) | 4,5 cm | 176 mL (82 de haste) | 95 mL ≈ 90 g | 14% | 549 mL | TI 2, TI 3, TI 4, ML sup | CA 3, CA 4, CA 5, 4º sup, CL 3 |
+| Ptose III (866 mL) | Pitanguy | 10,5 cm | 173 mL | 301 mL ≈ 286 g | 34% | 568 mL | nenhuma | CA 3, CL 3 |
+| Ptose III (866 mL) | Wise com pedículo inferior | 10,5 cm | 388 mL | 186 mL ≈ 177 g | 21% | 680 mL | IC 4, IC 5, IC 6, TA | CA 3, CA 5, 4º prof, CL 3 |
+| Ptose III (866 mL) | Vertical com pedículo superomedial | 10,5 cm | 395 mL (105 de haste) | 247 mL ≈ 235 g | 28% | 625 mL | TI 2, TI 3, TI 4, IC 4, IC 5, IC 6 | CA 3, CA 4 |
+| Ptose III (866 mL) | Wise com pedículo superomedial | 10,5 cm | 394 mL (117 de haste) | 203 mL ≈ 193 g | 23% | 667 mL | TI 2, TI 3, TI 4, IC 4, IC 5, IC 6 | CA 3, CA 4, CA 5, CL 3 |
+| G3 (1.684 mL) | Pitanguy | 12,7 cm | 233 mL | 969 mL ≈ 920 g, III | 54% | 766 mL | nenhuma | CA 3, CA 5, CL 3 |
+| G3 (1.684 mL) | Wise com pedículo inferior | 12,7 cm | 602 mL | 623 mL ≈ 592 g, II | 37% | 1.069 mL | IC 4, IC 5, IC 6, TA | CA 3, CA 5, 4º prof, CL 3 |
+| G3 (1.684 mL) | Vertical com pedículo superomedial | 12,7 cm | 313 mL (87 de haste) | 1.034 mL ≈ 982 g, III | 58% | 701 mL | TI 2, TI 3, TI 4 | CA 3, CA 4, CA 5, CL 3 |
+| G3 (1.684 mL) | Wise com pedículo superomedial | 12,7 cm | 358 mL (131 de haste) | 949 mL ≈ 901 g, III | 53% | 786 mL | TI 2, TI 3, TI 4 | CA 3, CA 4, CA 5, CL 3 |
+| G4 (2.105 mL) | Pitanguy | 14,7 cm | 276 mL | 1.262 mL ≈ 1.199 g, IV | 57% | 895 mL | nenhuma | CA 3, CA 5, CL 3 |
+| G4 (2.105 mL) | Wise com pedículo inferior | 14,7 cm | 678 mL | 875 mL ≈ 831 g, III | 41% | 1.237 mL | IC 4, IC 5, IC 6, TA | CA 3, CA 5, 4º prof, CL 3 |
+| G4 (2.105 mL) | Vertical com pedículo superomedial | 14,7 cm | 386 mL (113 de haste) | 1.173 mL ≈ 1.114 g, IV | 56% | 932 mL | TI 2, TI 3 | CA 3, CA 5, CL 3 |
+| G4 (2.105 mL) | Wise com pedículo superomedial | 14,7 cm | 418 mL (144 de haste) | 1.222 mL ≈ 1.161 g, IV | 56% | 935 mL | TI 2, TI 3, TI 4 | CA 3, CA 4, CA 5, CL 3 |
+| G4 (2.105 mL) | Thorek (enxerto livre do complexo areolopapilar) | 14,7 cm | sem pedículo | 1.293 mL ≈ 1.228 g, IV | 61% | 812 mL | nenhuma | nenhum |
 
 O que os números mostram:
 
-- **Ptose I.** As duas técnicas tiram pouco (74 e 60 g, 12% e 10% do monte) e conservam as perfurantes da torácica interna e o ramo mamário lateral superior, que chegam por cima e pelos lados. As perfurantes intercostais, que sobem pelo septo, atravessam a cunha da periareolar; no Lejour fica só a do 4º espaço.
-- **Ptose II.** O Lejour tira menos que a vertical superomedial (93 g contra 128 g) e conserva menos: as perfurantes da torácica interna e o ramo mamário lateral superior, sem as intercostais. Na vertical também sai a metade lateral da cúpula, acima do complexo areolopapilar, como na técnica de Hall-Findlay.
-- **Ptose III.** O pedículo superior de Pitanguy não conserva nenhuma artéria da camada esquemática. O Wise superomedial, como a vertical superomedial, conserva tanto as perfurantes da torácica interna quanto as intercostais, e tira menos (196 g contra 236 g).
-- **G3 e G4.** Com o mesmo pedículo superomedial, a vertical e o Wise conservam as perfurantes altas da torácica interna (TI 2 a 4 em G3; em G4, TI 2 e 3 na vertical e TI 2 a 4 no Wise) e tiram quase o mesmo peso (975 e 1.117 g contra 899 e 1.153 g). O Wise de pedículo inferior é o que mais deixa, acima do alvo nas duas mamas. Em G4 o Thorek é o que mais tira (1,2 kg), ao custo de todos os vasos e nervos do complexo areolopapilar.
+- **Ptose I.** As duas técnicas tiram pouco (73 e 59 g, 12% e 10% do monte) e conservam as perfurantes da torácica interna e o ramo mamário lateral superior, que chegam por cima e pelos lados. As perfurantes intercostais, que sobem pelo septo, atravessam a cunha da periareolar; no Lejour fica só a do 4º espaço.
+- **Ptose II.** O Lejour tira menos que a vertical superomedial (90 g contra 124 g) e conserva menos: as perfurantes da torácica interna e o ramo mamário lateral superior, sem as intercostais. Na vertical também sai a metade lateral da cúpula, acima do complexo areolopapilar, como na técnica de Hall-Findlay.
+- **Ptose III.** O pedículo superior de Pitanguy não conserva nenhuma artéria da camada esquemática. O Wise superomedial, como a vertical superomedial, conserva tanto as perfurantes da torácica interna quanto as intercostais, e tira menos (193 g contra 235 g).
+- **G3 e G4.** Com o mesmo pedículo superomedial, a vertical e o Wise conservam as perfurantes altas da torácica interna (TI 2 a 4 em G3; em G4, TI 2 e 3 na vertical e TI 2 a 4 no Wise) e tiram quase o mesmo peso (982 e 1.114 g contra 901 e 1.161 g). O Wise de pedículo inferior é o que mais deixa, acima do alvo nas duas mamas. Em G4 o Thorek é o que mais tira (1,2 kg), ao custo de todos os vasos e nervos do complexo areolopapilar.
 
 ## Passo a passo e resultado
 
@@ -97,25 +97,25 @@ Medidas no modelo, antes → depois (mamilo × sulco, fúrcula–mamilo e mamilo
 
 | Mama | Técnica | Quadros | Mamilo × sulco | Fúrcula–mamilo | Mamilo–sulco (pele) | Projeção | Volume | Cicatriz vertical | Aréola |
 |---|---|---|---|---|---|---|---|---|---|
-| Ptose I | Periareolar | 6 | na altura do sulco → 15 mm acima | 29,2 → 25,8 cm | 11,6 → 7,4 cm | 86 → 63 mm | 527 → 463 mL | — | 5,0 → 4,2 cm |
-| Ptose I | Lejour | 7 | na altura do sulco → 15 mm acima | 29,2 → 25,9 cm | 11,6 → 7,5 cm | 86 → 64 mm | 527 → 473 mL | 3,7 cm | 5,0 → 4,2 cm |
-| Ptose II | Pitanguy | 9 | 27 mm abaixo → 15 mm acima | 33,5 → 25,9 cm | 15,3 → 7,6 cm | 108 → 64 mm | 644 → 476 mL | 5,1 cm | 5,6 → 4,2 cm |
-| Ptose II | Wise | 8 | 27 mm abaixo → 15 mm acima | 33,5 → 26,7 cm | 15,3 → 9,0 cm | 108 → 74 mm | 644 → 587 mL | 6,5 cm | 5,6 → 4,2 cm |
-| Ptose II | Vertical | 7 | 27 mm abaixo → 15 mm acima | 33,5 → 26,2 cm | 15,3 → 8,1 cm | 108 → 68 mm | 644 → 514 mL | 4,6 cm | 5,6 → 4,2 cm |
-| Ptose II | Lejour | 7 | 27 mm abaixo → 15 mm acima | 33,5 → 26,5 cm | 15,3 → 8,5 cm | 108 → 71 mm | 644 → 550 mL | 5,0 cm | 5,6 → 4,2 cm |
-| Ptose III | Pitanguy | 9 | 92 mm abaixo → 15 mm acima | 38,0 → 26,6 cm | 16,1 → 8,7 cm | 84 → 72 mm | 863 → 561 mL | 6,1 cm | 6,5 → 4,2 cm |
-| Ptose III | Wise | 8 | 92 mm abaixo → 15 mm acima | 38,0 → 27,4 cm | 16,1 → 10,1 cm | 84 → 81 mm | 863 → 675 mL | 7,4 cm | 6,5 → 4,2 cm |
-| Ptose III | Vertical | 7 | 92 mm abaixo → 15 mm acima | 38,0 → 27,0 cm | 16,1 → 9,4 cm | 84 → 77 mm | 863 → 619 mL | 5,9 cm | 6,5 → 4,2 cm |
-| Ptose III | Wise superomedial | 8 | 92 mm abaixo → 15 mm acima | 38,0 → 27,3 cm | 16,1 → 9,9 cm | 84 → 80 mm | 863 → 662 mL | 7,3 cm | 6,5 → 4,2 cm |
-| G3 | Pitanguy | 9 | 96 mm abaixo → 15 mm acima | 43,5 → 28,0 cm | 21,1 → 11,0 cm | 142 → 88 mm | 1.679 → 766 mL | 8,4 cm | 7,5 → 4,2 cm |
-| G3 | Wise | 8 | 96 mm abaixo → 15 mm acima | 43,5 → 30,3 cm | 21,1 → 13,2 cm | 142 → 110 mm | 1.679 → 1.063 mL | 10,3 cm | 7,5 → 4,2 cm |
-| G3 | Vertical | 7 | 96 mm abaixo → 15 mm acima | 43,5 → 27,6 cm | 21,1 → 10,4 cm | 142 → 83 mm | 1.679 → 700 mL | 6,9 cm | 7,5 → 4,2 cm |
-| G3 | Wise superomedial | 8 | 96 mm abaixo → 15 mm acima | 43,5 → 28,1 cm | 21,1 → 11,2 cm | 142 → 88 mm | 1.679 → 780 mL | 8,5 cm | 7,5 → 4,2 cm |
-| G4 | Pitanguy | 9 | 114 mm abaixo → 15 mm acima | 45,7 → 28,9 cm | 21,6 → 12,2 cm | 136 → 96 mm | 2.085 → 890 mL | 9,4 cm | 9,0 → 4,2 cm |
-| G4 | Wise | 8 | 114 mm abaixo → 15 mm acima | 45,7 → 31,6 cm | 21,6 → 14,2 cm | 136 → 122 mm | 2.085 → 1.223 mL | 11,2 cm | 9,0 → 4,2 cm |
-| G4 | Vertical | 7 | 114 mm abaixo → 15 mm acima | 45,7 → 29,1 cm | 21,6 → 12,3 cm | 136 → 98 mm | 2.085 → 909 mL | 8,8 cm | 9,0 → 4,2 cm |
-| G4 | Wise superomedial | 8 | 114 mm abaixo → 15 mm acima | 45,7 → 29,2 cm | 21,6 → 12,4 cm | 136 → 99 mm | 2.085 → 921 mL | 9,6 cm | 9,0 → 4,2 cm |
-| G4 | Thorek | 8 | 114 mm abaixo → 15 mm acima | 45,7 → 28,2 cm | 21,6 → 11,3 cm | 136 → 89 mm | 2.085 → 788 mL | 8,6 cm | 9,0 → 4,2 cm |
+| Ptose I | Periareolar | 6 | na altura do sulco → 15 mm acima | 29,0 → 25,7 cm | 11,5 → 7,3 cm | 84 → 62 mm | 527 → 465 mL | — | 5,0 → 4,2 cm |
+| Ptose I | Lejour | 7 | na altura do sulco → 15 mm acima | 29,0 → 25,7 cm | 11,5 → 7,4 cm | 84 → 63 mm | 527 → 474 mL | 3,6 cm | 5,0 → 4,2 cm |
+| Ptose II | Pitanguy | 9 | 27 mm abaixo → 15 mm acima | 33,3 → 25,8 cm | 15,1 → 7,5 cm | 106 → 64 mm | 641 → 479 mL | 5,0 cm | 5,6 → 4,2 cm |
+| Ptose II | Wise | 8 | 27 mm abaixo → 15 mm acima | 33,3 → 26,6 cm | 15,1 → 8,9 cm | 106 → 73 mm | 641 → 586 mL | 6,3 cm | 5,6 → 4,2 cm |
+| Ptose II | Vertical | 7 | 27 mm abaixo → 15 mm acima | 33,3 → 26,0 cm | 15,1 → 8,0 cm | 106 → 67 mm | 641 → 515 mL | 4,5 cm | 5,6 → 4,2 cm |
+| Ptose II | Lejour | 7 | 27 mm abaixo → 15 mm acima | 33,3 → 26,3 cm | 15,1 → 8,4 cm | 106 → 70 mm | 641 → 549 mL | 4,9 cm | 5,6 → 4,2 cm |
+| Ptose III | Pitanguy | 9 | 92 mm abaixo → 15 mm acima | 37,9 → 26,5 cm | 16,1 → 8,7 cm | 83 → 72 mm | 866 → 568 mL | 6,1 cm | 6,5 → 4,2 cm |
+| Ptose III | Wise | 8 | 92 mm abaixo → 15 mm acima | 37,9 → 27,3 cm | 16,1 → 10,0 cm | 83 → 81 mm | 866 → 680 mL | 7,4 cm | 6,5 → 4,2 cm |
+| Ptose III | Vertical | 7 | 92 mm abaixo → 15 mm acima | 37,9 → 26,9 cm | 16,1 → 9,4 cm | 83 → 76 mm | 866 → 625 mL | 5,9 cm | 6,5 → 4,2 cm |
+| Ptose III | Wise superomedial | 8 | 92 mm abaixo → 15 mm acima | 37,9 → 27,2 cm | 16,1 → 9,9 cm | 83 → 80 mm | 866 → 667 mL | 7,3 cm | 6,5 → 4,2 cm |
+| G3 | Pitanguy | 9 | 96 mm abaixo → 15 mm acima | 43,4 → 27,9 cm | 21,0 → 10,9 cm | 141 → 87 mm | 1.684 → 766 mL | 8,3 cm | 7,5 → 4,2 cm |
+| G3 | Wise | 8 | 96 mm abaixo → 15 mm acima | 43,4 → 30,2 cm | 21,0 → 13,2 cm | 141 → 110 mm | 1.684 → 1.069 mL | 10,3 cm | 7,5 → 4,2 cm |
+| G3 | Vertical | 7 | 96 mm abaixo → 15 mm acima | 43,4 → 27,4 cm | 21,0 → 10,3 cm | 141 → 82 mm | 1.684 → 700 mL | 6,8 cm | 7,5 → 4,2 cm |
+| G3 | Wise superomedial | 8 | 96 mm abaixo → 15 mm acima | 43,4 → 28,0 cm | 21,0 → 11,2 cm | 141 → 88 mm | 1.684 → 786 mL | 8,5 cm | 7,5 → 4,2 cm |
+| G4 | Pitanguy | 9 | 114 mm abaixo → 15 mm acima | 45,6 → 28,8 cm | 21,5 → 12,1 cm | 135 → 96 mm | 2.105 → 895 mL | 9,4 cm | 9,0 → 4,2 cm |
+| G4 | Wise | 8 | 114 mm abaixo → 15 mm acima | 45,6 → 31,5 cm | 21,5 → 14,2 cm | 135 → 122 mm | 2.105 → 1.237 mL | 11,2 cm | 9,0 → 4,2 cm |
+| G4 | Vertical | 7 | 114 mm abaixo → 15 mm acima | 45,6 → 29,1 cm | 21,5 → 12,4 cm | 135 → 99 mm | 2.105 → 932 mL | 8,8 cm | 9,0 → 4,2 cm |
+| G4 | Wise superomedial | 8 | 114 mm abaixo → 15 mm acima | 45,6 → 29,1 cm | 21,5 → 12,4 cm | 135 → 99 mm | 2.105 → 935 mL | 9,6 cm | 9,0 → 4,2 cm |
+| G4 | Thorek | 8 | 114 mm abaixo → 15 mm acima | 45,6 → 28,2 cm | 21,5 → 11,4 cm | 135 → 90 mm | 2.105 → 812 mL | 8,7 cm | 9,0 → 4,2 cm |
 
 ## Revisão: menus, forma do resultado, aréola e transições
 

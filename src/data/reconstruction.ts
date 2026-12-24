@@ -59,7 +59,7 @@ const mastectomyViews: PackView[] = [
       "Mastectomia total (simples) com incisão elíptica transversa, do tipo Stewart: tira a pele do complexo areolopapilar e a cicatriz de biópsia, se houver",
       "A elipse é oblíqua para a axila: a cicatriz fica sob o sutiã e dá acesso à cauda axilar",
       "Limites da dissecção: clavícula (2 cm abaixo), borda lateral do esterno, sulco inframamário (até a bainha do reto) e borda anterior do grande dorsal",
-      "A paciente é a mama do modelo como escaneada: sem ptose, 443 mL. A contralateral fica para comparar",
+      `A paciente é a mama do modelo como escaneada: sem ptose, ${ml(mm.breastMl ?? 0)}. A contralateral fica para comparar`,
       "Variantes não modeladas: poupadora de pele (incisão periareolar), poupadora do complexo areolopapilar e radical modificada (com esvaziamento axilar)",
     ],
   },

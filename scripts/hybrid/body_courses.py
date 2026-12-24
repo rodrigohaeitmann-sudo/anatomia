@@ -10,7 +10,12 @@ the intercostal nerves inside the ribs. Here:
    between the deltoid and the pectoralis major, the axillary nerve in front of the subscapularis and round its lower border,
    the radial nerve in front of the teres major and the latissimus and round the lower border of their tendons;
 2. `Courses` moves every vessel and nerve out of what it does not cross, to the side it belongs to (SIDES), as a smooth
-   displacement along its course. What supplies a muscle or pierces it may enter it (ENTERS).
+   displacement along its course. What supplies a muscle or pierces it may enter it (ENTERS). The great vessels and the
+   cords, which the fit to the donor left inside the clavicle and under the first slip of the serratus anterior, pass
+   between the two, over the rib and under the bone.
+
+The arm poses use the same `Courses` (`laid`) to keep every tube on the side it has at rest. There, what runs side by side
+gives way together (TOGETHER): the clavicle comes down on the bundle and would part the cords from the artery.
 
 All in the source frame of build_hybrid_model.MESHES (mm, +x left, -y anterior, +z cranial).
 """
@@ -26,7 +31,7 @@ from scipy.sparse.csgraph import dijkstra
 from scipy.sparse.linalg import splu
 from scipy.spatial import cKDTree
 
-from pose_tubes import STEP_MM, NearlyRigid, Skeleton
+from pose_tubes import STEP_MM, NearlyRigid, Skeleton, shortest_turn
 from surface import Inside, Surface, pierced
 
 TUBES = {"artery", "vein", "nerve"}
@@ -36,7 +41,7 @@ WALL = r"intercostal muscle|abdominis|oblique|pyramidalis"
 INTERCOSTAL = r"intercostal (nerve|vein|arter)|Left subcostal|intercostal veins|intercostal arteries"
 # tube -> its course where it is given, and which of its ends is free to go to the first point (0: none)
 ROUTES: dict[str, tuple[list[tuple[float, float, float]], bool]] = {
-    "Left axillary vein": ([(76, -107, 1334), (84, -105, 1332), (92, -102.5, 1329.5), (99, -98.5, 1325), (105, -94.5, 1319.5), (111, -89, 1314.5), (117, -86, 1311.5),
+    "Left axillary vein": ([(76, -103, 1332.7), (84, -103.4, 1330.4), (92, -102, 1328.9), (99, -98.5, 1325), (105, -94.5, 1319.5), (111, -89, 1314.5), (117, -86, 1311.5),
                             (123, -86, 1309), (129, -88.5, 1306.5), (134, -91.5, 1302.5), (138, -93.5, 1296.5), (141, -94.5, 1290)], False),
     "Left axillary artery": ([(105, -90, 1328), (111, -85.5, 1326), (117, -80.5, 1323), (122, -81, 1320), (127, -83.5, 1316), (131, -86, 1312), (135, -86.5, 1307),
                               (138, -85, 1302), (141, -83, 1297)], False),
@@ -68,15 +73,20 @@ REACH_MM = 24.0  # farther than this from a face, a tube does not belong to it
 DEEPEST_MM = 16.0  # no tube is farther than this inside a muscle
 SMOOTH_MM, BEND_MM = 14.0, 4.0  # a push spreads this far along the tube, and what it bends is rounded over this
 TIE_MM = 2.0  # an end this near another tube of its tissue goes with it
+BESIDE_MM, TOGETHER = 12.0, 2.0  # in the poses what runs side by side at rest gives way together, the more the nearer
 CURL_MM = 15.0  # which way a flat muscle looks is told over this distance: its border may be rolled up
 FIRM = 3e4  # of an obstacle, against the smoothness
 # at rest the great vessels and the plexus are right as they are but for these
+STRAIT = r"clavicle|subclavius|first rib|serratus anterior"  # what the bundle passes between on its way to the arm
 ONLY = [
-    (r"subclavian (artery|vein)|Superior trunk|Middle trunk|cervical nerve", r"^$"),
-    (r"axillary (artery|vein)", r"pectoralis minor|coracobrachialis"),
-    (r"brachial nerve plexus|subclavian nerve", r"pectoralis minor|first rib"),
+    (r"Superior trunk|Middle trunk|cervical nerve", r"^$"),
+    (r"subclavian (artery|vein)", rf"{STRAIT}|pectoralis major"),
+    (r"axillary (artery|vein)", rf"{STRAIT}|pectoralis|coracobrachialis"),
+    (r"brachial nerve plexus|subclavian nerve", rf"{STRAIT}|pectoralis minor"),
     (r"iliac", r"hip bone"),
 ]
+# the end of one lies inside the end of the other: they are brought onto one axis, or the joint shows as a step
+CONTINUES = [(r"subclavian (artery|vein)", r"axillary (artery|vein)"), (r"axillary (artery|vein)", r"brachial (artery|vein)")]
 ROUNDS = 14
 SETTLED_MM = 0.05
 
@@ -88,6 +98,7 @@ ENTERS: list[tuple[str, str]] = [
     (r"Trunk of left (first|second) intercostal nerve", MAJOR),
     (r"(Acromial|Deltoid) branch of left thoraco|axillary nerve|circumflex humeral", DELTOID),
     (r"axillary nerve", r"teres minor"),
+    (r"subclavian nerve", r"subclavius"),
     (r"suprascapular|circumflex scapular", r"supraspinatus|infraspinatus|teres minor"),
     (r"radial nerve|deep brachial artery", r"triceps"),
     (r"superior subscapular nerve", r"teres major|subscapularis"),
@@ -102,7 +113,7 @@ ENTERS: list[tuple[str, str]] = [
 SIDES: list[tuple[str, str, str]] = [
     (r"supraclavicular nerve", r"clavicle|pectoralis", "over"),
     (r"axillary|subclavian|plexus|cervical nerve|scapular|thoraco-acromial|median|ulnar|musculocutaneous|pectoral nerve", r"clavicle|subclavius", "under"),
-    (r"axillary|subclavian|plexus|cervical nerve|median|ulnar", r"Left first rib|first intercostal", "outside"),
+    (r"axillary|subclavian|plexus|cervical nerve|median|ulnar", r"Left first rib|first intercostal|serratus anterior", "outside"),
     (INTERCOSTAL, r" rib$|costal cartilage", "groove"),
     (r"internal thoracic|superior epigastric|musculophrenic", r" rib$|costal cartilage|rectus|sternum|Manubrium", "inside"),
     (r"long thoracic", r" rib$|serratus anterior", "outside"),
@@ -111,7 +122,7 @@ SIDES: list[tuple[str, str, str]] = [
     (r"thoraco-acromial|pectoral nerve", MAJOR, "under"),
     (r"thoraco-acromial|lateral pectoral", r"pectoralis minor", "over"),
     (r"axillary|plexus|musculocutaneous|median nerve|ulnar nerve|radial nerve|subscapular", r"pectoralis minor", "under"),
-    (r"lateral thoracic|circumflex humeral", MAJOR, "under"),
+    (r"lateral thoracic|circumflex humeral|(axillary|subclavian) (artery|vein)", MAJOR, "under"),
     (r"circumflex humeral|thoraco-acromial", DELTOID, "under"),
     (r"anterior circumflex humeral", r"coracobrachialis|biceps", "under"),
     (r"thoracodorsal nerve", r"latissimus", "deep"),  # its branches run in the muscle
@@ -121,6 +132,7 @@ SIDES: list[tuple[str, str, str]] = [
 ]
 # how much of the radius is kept clear, where a tube lies sunk between muscles
 SOFT = [
+    (r"(axillary|subclavian) (vein|artery)", r"subclavius|serratus anterior", 0.0),  # the strait is narrower than they are
     (r"cephalic", rf"{MAJOR}|{DELTOID}", 0.6),
     (r"lateral pectoral nerve|Pectoral branch", MAJOR, -1.0),  # they end in the muscle, and there is no room beside it
     (r"thoracodorsal nerve", r"latissimus", 5.0),  # below the outer face
@@ -348,10 +360,30 @@ class Courses:
         together = 10 * FIRM * self._pairs(self.ties, np.ones(len(self.ties)))
         self.base = self.base + together
         apart = np.where((moved[self.ties[:, 0]] | moved[self.ties[:, 1]])[:, None], self.guess[self.ties[:, 0]] - self.guess[self.ties[:, 1]], 0.0)
+        if not laid:  # what goes on inside the end of another comes onto its axis
+            names = [m["sourceName"] for m in self.tubes]
+            axis = np.vstack([p.axis for p in self.parts])
+            for k in np.nonzero(sleeve)[0]:
+                i, j = a[k], b[k]
+                if matches(CONTINUES, names[self.owner[i]], names[self.owner[j]]) or matches(CONTINUES, names[self.owner[j]], names[self.owner[i]]):
+                    way = axis[i if self.radius[i] > self.radius[j] else j]
+                    off = self.rest[i] - self.rest[j]
+                    apart[len(apart) - sleeve.sum() + sleeve[:k].sum()] = (off @ way) * way - off
         self.aim = np.zeros((n, 3))  # what the ties ask for: the two ends of one move alike, but for those that go elsewhere
         np.add.at(self.aim, self.ties[:, 0], 10 * FIRM * apart)
         np.add.at(self.aim, self.ties[:, 1], -10 * FIRM * apart)
         self.joined = {tuple(sorted((self.owner[a], self.owner[b]))) for a, b in self.ties}
+        if laid:  # in one sheath: or the clavicle, that comes down on the bundle, would send its cords one way and the artery another
+            i, j = cKDTree(self.rest).query_pairs(BESIDE_MM, output_type="ndarray").T
+            low, high = np.minimum(self.owner[i], self.owner[j]), np.maximum(self.owner[i], self.owner[j])
+            loose = np.array([x != y and (x, y) not in self.joined for x, y in zip(low, high)], bool)
+            i, j = i[loose], j[loose]
+            i, j = np.where(self.owner[i] < self.owner[j], i, j), np.where(self.owner[i] < self.owner[j], j, i)
+            gap = np.linalg.norm(self.rest[i] - self.rest[j], axis=1)
+            order = np.lexsort((gap, self.owner[j], i))
+            first = order[np.r_[True, (np.diff(i[order]) != 0) | (np.diff(self.owner[j][order]) != 0)]]  # each to the nearest of the other
+            i, j, gap = i[first], j[first], gap[first]
+            self.base = self.base + TOGETHER * self._pairs(np.c_[i, j], (1 - (gap / BESIDE_MM) ** 2) ** 2 * np.minimum(share[i], share[j]))
         self.obstacles = []
         for m in meshes:
             if m["tissue"] not in ("muscle", "bone", "cartilage"):
@@ -472,18 +504,32 @@ class Courses:
         return self.settle(at, start)
 
     def place(self, d: np.ndarray) -> list[np.ndarray]:
-        """The vertices of every tube once its sections have moved by `d`: each ring turned with its neighbours, then the
-        whole evened out as nearly rigid."""
+        """The vertices of every tube once its sections have moved by `d`: each ring turned with the course, then the whole
+        evened out as nearly rigid."""
         out = []
         for part, start in zip(self.parts, self.start):
-            move = d[start:start + len(part.pos)]
+            move, n = d[start:start + len(part.pos)], len(part.pos)
             if np.linalg.norm(move, axis=1).max(initial=0) < 0.05:
                 out.append(None)
                 continue
+            i, j = part.edges.T
+            put = part.pos + move
+            was, now = part.pos[j] - part.pos[i], put[j] - put[i]
+            run = np.zeros((n, 3, 3))
+            for side in (i, j):
+                np.add.at(run, side, now[:, :, None] * now[:, None, :])
+            axis = np.linalg.eigh(run)[1][:, :, 2]
+            axis *= np.where((axis * part.axis).sum(1) < 0, -1.0, 1.0)[:, None]
+            links = np.bincount(part.edges.ravel(), minlength=n)
+            axis[links == 0] = part.axis[links == 0]
+            strain = np.linalg.norm(now, axis=1) / np.maximum(np.linalg.norm(was, axis=1), 0.3)
+            length = np.where(links > 0, (np.bincount(i, strain, n) + np.bincount(j, strain, n)) / np.maximum(links, 1), 1.0)
             rows, cols, w = part.skin
-            v = part.rest + np.stack([np.bincount(rows, w * move[cols, k], len(part.rest)) for k in range(3)], 1)
-            # (the bends made here are slight: the rings need nothing else to keep their calibre)
-            out.append(NearlyRigid(part, keep=0)(v, part.pos + move)[part.inverse])
+            off = part.rest[rows] - part.pos[cols]
+            off += ((length[cols] - 1) * (off * part.axis[cols]).sum(1))[:, None] * part.axis[cols]
+            at = put[cols] + np.einsum("nij,nj->ni", shortest_turn(part.axis, axis)[cols], off)
+            v = np.stack([np.bincount(rows, w * at[:, k], len(part.rest)) for k in range(3)], 1)
+            out.append(NearlyRigid(part)(v, put, length)[part.inverse])
         return out
 
 

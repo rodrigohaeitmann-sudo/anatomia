@@ -35,7 +35,7 @@ import type { DrawingReference } from "@/lib/drawingReferences";
 import { AttachmentAreas, FibreLines, LandmarkDots, PerforatorZones, QuizFeedback, RegionHighlight, SkinMarkings, skinMarkNames, useLayerBuffers } from "./viewer/StudyLayers";
 import { typing } from "@/components/ui/focus";
 import { Circ } from "@/components/ui/kit";
-import { askedColor, viewAnnotations, type AnnotationEntry, type LabelMode } from "@/lib/annotations";
+import { askedColor, viewAnnotations, wallColor, type AnnotationEntry, type LabelMode } from "@/lib/annotations";
 import { annotationAnchors, askedPoint, labelPlaces, PackOverlay, SelectionMarker, SpaceOverlay, type AnnotationProps, type Sight } from "./viewer/Guides";
 import { ArStage, heading, type ArCopy } from "./viewer/ArStage";
 import { forward, StillPass, type Beside, type StillModel } from "./viewer/Beside";
@@ -53,7 +53,7 @@ import { FingerMark, lensMm, PalpateFeedback, SkinLens, TapeMark } from "./viewe
 import { DrawnMark, SkinPen } from "./viewer/SkinPen";
 import { useSkinTools, type DrawingTold, type DrawnInput } from "./viewer/useSkinTools";
 import type { Presence, WayOnSkin } from "./viewer/bodyNow";
-import { isMesh, meshRecordByName, mm, resolvePoint, structureById, v3, wallColors } from "./viewer/shared";
+import { isMesh, meshRecordByName, mm, resolvePoint, structureById, v3 } from "./viewer/shared";
 
 /** the section and its plane: a place of the model, and how far along it (0 to 1) */
 export type SectionReport = { result: SectionResult; axis: SectionAxis; positionModel: number; at: number } | null;
@@ -659,7 +659,12 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
     // one colour for what is asked, and no other beside it
     if (asked) return new Map(asked.about.map((id) => [id, askedColor]));
     const map = new Map<string, string>(Object.entries({ ...space?.tint, ...view.tint }));
-    space?.walls.forEach((wall, index) => wall.structures.forEach((id) => map.set(id, wallColors[index % wallColors.length])));
+    space?.walls.forEach((wall, index) =>
+      wall.structures.forEach((id) => {
+        const parts = wall.parts?.filter((name) => meshRecordByName.get(name)?.structure === id);
+        (parts?.length ? parts : [id]).forEach((key) => map.set(key, wallColor(wall, index)));
+      }),
+    );
     return map;
   }, [space, view.tint, closed, asked]);
   const emphasised = useMemo(() => (closed || asked ? none : new Set([...(space?.contents ?? []), ...(view.focus ?? [])])), [space, view.focus, closed, asked]);

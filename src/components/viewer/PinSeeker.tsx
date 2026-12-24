@@ -10,6 +10,8 @@ import { mm } from "./shared";
 
 /** a point whose neighbours are hidden is only seen through a gap: it counts as this much further away (mm) */
 const GAP_MM = 15;
+/** for the wall of a space, told anywhere on it, a place in the open is worth a longer way */
+const WALL_GAP_MM = 50;
 const NEIGHBOURS = 4;
 /** places a covered label looks at */
 const PLACES = 100;
@@ -17,7 +19,7 @@ const PLACES = 100;
 const WAIT = 200;
 
 /** The nearest of the points that are seen; the first is the one that was asked for. */
-export function nearestSeen(points: Landmark[], seen: boolean[]): number {
+export function nearestSeen(points: Landmark[], seen: boolean[], gapMm = GAP_MM): number {
   const apart = (a: Landmark, b: Landmark) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / mm;
   let best = -1;
   let least = Infinity;
@@ -27,7 +29,7 @@ export function nearestSeen(points: Landmark[], seen: boolean[]): number {
       .map((other, k) => [k === i ? Infinity : apart(point, other), k] as const)
       .sort((a, b) => a[0] - b[0])
       .slice(0, NEIGHBOURS);
-    const score = apart(points[0], point) + (GAP_MM * near.filter(([, k]) => !seen[k]).length) / (near.length || 1);
+    const score = apart(points[0], point) + (gapMm * near.filter(([, k]) => !seen[k]).length) / (near.length || 1);
     if (score < least) [least, best] = [score, i];
   });
   return best;
@@ -91,7 +93,7 @@ export function PinSeeker({ places, rotation, store, onFound }: { places: Map<st
         return finish(new Map());
       }
       finish(new Map(told.flatMap(({ key, points, seen }) => {
-        const at = nearestSeen(points, seen);
+        const at = nearestSeen(points, seen, key.startsWith("wall:") ? WALL_GAP_MM : GAP_MM);
         return at > 0 ? [[key, points[at]] as const] : [];
       })));
     };
