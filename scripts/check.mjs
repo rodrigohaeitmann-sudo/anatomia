@@ -28,7 +28,7 @@ const SUITES = {
   codigo: { what: "lint e tipos", model: false, commands: [["npx", "next", "lint"], ["npx", "tsc", "--noEmit"]] },
   vistas: { what: "vistas: estruturas, rótulos, âncoras, poses e estados que existem", model: false, commands: [[...node, "scripts/app/check_views.mjs"]] },
   perguntas: { what: "autoavaliação: respostas iguais às das fichas, estruturas à vista, textos que cabem", model: false, commands: [[...node, "scripts/app/check_quiz.mjs"]] },
-  historico: { what: "o modelo publicado é a última versão do histórico; o arquivo da revisão por especialista vai e volta inteiro", model: false, commands: [[...python, hybrid("model_history.py"), "--check"], [...node, "scripts/app/check_review.mjs"]] },
+  historico: { what: "o modelo publicado é a última versão do histórico; cada malha do BodyParts3D 4.3 tem a sua regra; o arquivo da revisão por especialista vai e volta inteiro", model: false, commands: [[...python, hybrid("model_history.py"), "--check"], [...python, hybrid("select_bp3d43.py"), "--check"], [...node, "scripts/app/check_review.mjs"]] },
   mama: { what: "mapa da mama: o app contra o Python; mamilo e aréola sobre a pele", model: true, commands: [[...node, hybrid("check_breast_map.mjs")], [...python, hybrid("check_nipple_areola.py")]] },
   habito: { what: "hábito corporal: mapa do app e pele", model: true, commands: [[...node, hybrid("check_habitus_map.mjs")], [...python, hybrid("check_habitus.py")]] },
   marcos: { what: "marcos anatômicos dentro das faixas da literatura", model: true, commands: [[...python, hybrid("check_landmarks.py")]] },

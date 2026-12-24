@@ -1310,7 +1310,8 @@ def neurovascular_tracks(tech: Technique, item: dict, pillar_pieces: dict, anato
         in_pattern = shapely.contains_xy(item["pattern"], uv[:, 0], uv[:, 1])
         on_pedicle = shapely.contains_xy(item["footprint"].buffer(1.0), uv[:, 0], uv[:, 1])
         superficial = standing[:, 2] >= front.below(uv, bm.FLAP_THICKNESS)
-        removed = item["resection"].contains(standing) | (in_pattern & superficial & ~on_pedicle)
+        # (what the pedicle keeps is whole: it only grazes the piece, or runs under the skin of the pattern beside the pedicle)
+        removed = np.zeros(len(pts), bool) if kept else item["resection"].contains(standing) | (in_pattern & superficial & ~on_pedicle)
         m_ped = smooth(item["pedicle"].contains(standing).astype(float))
         m_pil = {side: smooth(piece.contains(standing).astype(float)) for side, piece in pillar_pieces.items()}
         total = m_ped + sum(m_pil.values())

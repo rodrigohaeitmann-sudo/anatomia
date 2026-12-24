@@ -44,7 +44,7 @@ Ordem completa, depois de mudar o modelo: `build:hybrid` → `layers:hybrid` →
 
 **Dentro ou fora de uma malha** (`surface.py`). `Surface` acha o ponto mais próximo da superfície e a distância com sinal; `Inside` diz se um ponto está dentro de um músculo ou osso mesmo quando a malha é aberta ou dobrada (número de voltas, com os triângulos distantes somados em grupos e a conta exata só onde a soma fica em dúvida).
 
-`select_bp3d43.py` regenera `bp3d43-selection.json`, a lista curada de malhas do 4.3 com regras explícitas por nome. Rode-o só para mudar a seleção. O arquivo versionado garante builds idênticos.
+`select_bp3d43.py` regenera `bp3d43-selection.json`, a lista curada de malhas do 4.3 com regras explícitas por nome. Rode-o só para mudar a seleção. O arquivo versionado garante builds idênticos; `--check` confere, sem rede, que cada malha dele tem a sua regra (faz parte da suíte `historico`).
 
 ## Camadas de estudo (marcos, fixações, fibras, marcação, zonas)
 

@@ -602,6 +602,9 @@ function stepViews(key: string): PackView[] {
   const common = { orientation: "frontal" as const, anchor: `step:${key}:centre`, distance: (ringSkin ? 0.48 : 0.55) * zoom, breast: t.state, follow: false };
   // the lower pole is seen from below; the periareolar ring, on the front of the breast, from the front
   const below = (distance: number) => (ringSkin ? {} : { orientation: "inferior" as const, distance: distance * zoom });
+  // the pattern on the skin: in a breast that hangs far down it climbs over its front, and is seen level and from a little
+  // nearer the midline; in the others its limbs go under the breast
+  const pattern = (distance: number) => (["ptose-3", "g3", "g4"].includes(t.state) ? { distance: distance * zoom, turn: [10, 0] as [number, number] } : below(distance));
   // the views stop at the stages; the in-between frames ("transposicao:1") only shape the way from one to the next, and
   // "Rever" replays from the stage before
   const stageBefore = (frame: number) => {
@@ -634,7 +637,7 @@ function stepViews(key: string): PackView[] {
   const views: PackView[] = [
     {
       ...common,
-      ...below(0.5),
+      ...pattern(0.5),
       id: `${key}-passo-marcacao`,
       title: "1. Marcação",
       description: `${words.markingSummary} As medidas estão sobre a pele, em pé; cada passo seguinte é animado a partir do anterior.`,
@@ -646,7 +649,7 @@ function stepViews(key: string): PackView[] {
     },
     {
       ...common,
-      ...below(0.5),
+      ...pattern(0.5),
       id: `${key}-passo-areolotomo`,
       title: "2. Areolótomo",
       description: `A aréola deste caso tem ${cm(sizes.areolaNowMm)} cm: a hipertrofia e a ptose a alargam. O areolótomo de ${cm(sizes.areolaNewMm)} cm, centrado no mamilo com a pele sob tensão, marca a nova aréola; ${outerRing}.`,
@@ -663,7 +666,7 @@ function stepViews(key: string): PackView[] {
     },
     {
       ...common,
-      ...below(0.5),
+      ...pattern(0.5),
       id: `${key}-passo-incisao`,
       title: graft ? "3. Enxerto e incisão" : ringSkin ? "3. Desepitelização" : "3. Incisão",
       description: s.incision,
