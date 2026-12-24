@@ -743,6 +743,8 @@ function stepViews(key: string): PackView[] {
       views.push({
         ...common,
         ...below(0.42),
+        // the breast hangs over the suture of the fold: it is seen from further below
+        ...(frame.id === "sulco" ? { turn: [10, -35] as [number, number] } : {}),
         id: `${key}-passo-${frame.id}`,
         title: `${views.length + 1}. ${stage.title}`,
         description: stage.text,

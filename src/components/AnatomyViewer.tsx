@@ -757,7 +757,7 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
   const rotationMatrix = useMemo(() => new THREE.Matrix4().makeRotationFromEuler(frame.rotation), [frame.rotation]);
   // the steps of one surgical technique seen from the same side share the camera: the tissue moves, the point of view
   // the user chose stays
-  const cameraSignature = `${view.surgery ? `passos:${view.surgery.technique}:${view.orientation}` : viewKey}|${space?.id ?? ""}|${focus?.nonce ?? ""}|${frameSignal}|${split ?? ""}|${facing?.join() ?? ""}`;
+  const cameraSignature = `${view.surgery ? `passos:${view.surgery.technique}:${view.orientation}:${view.turn ?? ""}` : viewKey}|${space?.id ?? ""}|${focus?.nonce ?? ""}|${frameSignal}|${split ?? ""}|${facing?.join() ?? ""}`;
 
   // ---- clipping planes (defined in model space, applied in world space) --------------------------
   const cutWorld = useRef(new THREE.Plane()).current;

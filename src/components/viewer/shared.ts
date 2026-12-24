@@ -187,8 +187,7 @@ export function buildSnapper(root: THREE.Object3D): Snapper {
   /** `from` and up to `count` − 1 of the samples round it, thinned out the more the further away they are */
   const thinned = (from: Landmark, count: number, withinMm: number, samples: { structure: string; range: [number, number] }[], keep?: (structureId: string, point: Landmark) => boolean) => {
     const apart = (a: Landmark, b: Landmark) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / mm;
-    const out = [from];
-    if (count < 2) return out;
+    if (count < 2) return [from];
     const others: { point: Landmark; far: number }[] = [];
     samples.forEach(({ structure, range: [start, end] }) => {
       const posed = posedSamples.get(structure)!;
@@ -199,11 +198,17 @@ export function buildSnapper(root: THREE.Object3D): Snapper {
       }
     });
     others.sort((a, b) => a.far - b.far);
-    for (const { point, far } of others) {
-      if (out.length >= count) break;
-      // (some 100 places reach about 10 cm: a wide part of the body may lie before the point)
-      const spacing = Math.max(4, 0.35 * far);
-      if (out.every((kept) => apart(kept, point) >= spacing)) out.push(point);
+    // as close together as still lets them reach all there is: a line is followed from end to end, and on a wide surface
+    // some 100 places reach about 10 cm (a wide part of the body may lie before the point)
+    let out = [from];
+    for (const looser of [0, 0.15, 0.35]) {
+      out = [from];
+      for (const { point, far } of others) {
+        if (out.length >= count) break;
+        const spacing = Math.max(4, looser * far);
+        if (out.every((kept) => apart(kept, point) >= spacing)) out.push(point);
+      }
+      if (out.length < count) break;
     }
     return out;
   };

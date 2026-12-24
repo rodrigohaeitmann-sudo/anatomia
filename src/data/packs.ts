@@ -457,7 +457,7 @@ export const packGroups: PackGroup[] = [
             labels: [
               { structure: "internal-thoracic-perforators", near: "breastMedial", nearOffsetMm: [0, 40, 0], text: "Perfurantes da torácica interna (2º–4º EIC)" },
               { structure: "lateral-mammary-branches", near: "breastLateral", nearOffsetMm: [-20, -10, -30], text: "Ramos mamários laterais" },
-              { structure: "intercostal-perforators", near: "inframammaryFold", nearOffsetMm: [10, 0, -30], text: "Perfurantes intercostais (4º–6º EIC)" },
+              { structure: "intercostal-perforators", near: "inframammaryFold", nearOffsetMm: [35, 55, -9], text: "Perfurantes intercostais (4º–6º EIC)" },
               { structure: "thoracoacromial-mammary-branch", near: "breastLateral", nearOffsetMm: [-20, 60, -30], text: "Ramo da toracoacromial" },
             ],
             relations: [
@@ -792,16 +792,18 @@ export const packGroups: PackGroup[] = [
             id: "axila-aberta",
             title: "Mão atrás da cabeça",
             description: "Abdução de 130° com rotação externa: a axila fica mais rasa e o feixe neurovascular é estirado em torno do coracoide e do peitoral menor.",
-            structures: [...axillaryNerves, "brachial-plexus", ...axillaryVessels, "pectoralis-minor", "pectoralis-major", "latissimus-dorsi", "serratus-anterior", "subscapularis", "teres-major", "axilla", ...thoracicCage],
-            focus: ["brachial-plexus", "axillary-vessels", "pectoralis-minor"],
+            structures: [...axillaryNerves, "brachial-plexus", "arm-nerves", ...axillaryVessels, "brachial-vessels", "pectoralis-minor", "pectoralis-major", "latissimus-dorsi", "serratus-anterior", "subscapularis", "teres-major", "axilla", ...thoracicCage],
+            focus: ["brachial-plexus", "arm-nerves", "axillary-vessels", "pectoralis-minor"],
             orientation: "axillary",
             anchor: "axillaryArteryCenter",
-            distance: 0.9,
+            distance: 0.8,
+            turn: [30, 0],
             pose: "abducao-130",
+            translucent: ["pectoralis-major"],
             labels: [
-              { structure: "pectoralis-minor", near: "axillaryArteryCenter", text: "Peitoral menor (fulcro)", roamMm: 25 },
-              { structure: "brachial-plexus", near: "axillaryArteryCenter", nearOffsetMm: [-20, 10, 0], text: "Plexo braquial estirado" },
-              { structure: "long-thoracic-nerve", near: "thoracodorsalArteryDistal", text: "Torácico longo" },
+              { structure: "pectoralis-minor", near: "axillaryArteryCenter", nearOffsetMm: [2, -30, 28], text: "Peitoral menor (fulcro)", roamMm: 25 },
+              { structure: "brachial-plexus", near: "axillaryArteryCenter", nearOffsetMm: [37, 38, 1], text: "Plexo braquial estirado", roamMm: 40 },
+              { structure: "long-thoracic-nerve", near: "thoracodorsalArteryOrigin", nearOffsetMm: [-8, -32, 0], text: "Torácico longo", roamMm: 60 },
               { structure: "thoracodorsal-nerve", near: "thoracodorsalArteryOrigin", text: "Toracodorsal" },
             ],
             relations: [
@@ -923,9 +925,9 @@ export const packGroups: PackGroup[] = [
             anchor: "latissimusCenter",
             pose: "flexao-90",
             labels: [
-              { structure: "latissimus-dorsi", near: "latissimusAnteriorBorder.0", text: "Borda anterior do GD", roamMm: 40 },
+              { structure: "latissimus-dorsi", near: "latissimusAnteriorBorder.1", nearOffsetMm: [0, 0, -16], text: "Borda anterior do GD", roamMm: 40 },
               { structure: "latissimus-dorsi", near: "scapulaInferiorAngle", text: "Sobre a ponta da escápula", roamMm: 25 },
-              { structure: "teres-major", near: "scapulaInferiorAngle", text: "Redondo maior" },
+              { structure: "teres-major", near: "scapulaInferiorAngle", nearOffsetMm: [-41, 48, 28], text: "Redondo maior" },
               { structure: "trapezius", near: "trapeziusInferiorBorder", text: "Trapézio" },
             ],
             relations: [
