@@ -4,7 +4,7 @@ binaries of public/models/hybrid (build_mammaplasty_steps.py).
 
   * skin: standing and in the result, no edge of the skin longer than `edgeMm` (one row of long triangles would cut the
     lower pole into a saw) and little of it folded over: length of the edges whose two triangles, of more than 1 mm2, look
-    more than 110 degrees apart;
+    more than 110 degrees apart; and its upper third, over the collarbone, smooth: hardly an edge bends more than 20 degrees;
   * border: the outer edge of the patch, where it meets the trunk, stays where it is in every frame, and the opening of
     the trunk skin (`hole`, in the chart of the breast) lies inside it all round: a slit would show what is behind;
   * tissue: in the result, nothing of the pillars and of the pedicle more than `outsideMm` out of the closed skin with
@@ -41,6 +41,7 @@ from surface import Surface  # noqa: E402
 LIMITS = {
     "edgeMm": 20.0,
     "foldedMm": 400.0,
+    "roughPct": 0.5,  # of the length of the edges of the upper third: 8 to 12 made a dotted border there
     "borderMm": 0.2,
     "openingMm": 0.0,  # how far inside that edge the opening of the trunk stays, at least
     "outsideMm": 2.5,  # pieces out of the closed skin: the furthest is 1.7 mm out
@@ -113,6 +114,16 @@ def skin_shape(p: np.ndarray, faces: np.ndarray, edges: np.ndarray, pair: np.nda
     a, b = pair[inner].T
     folded = (np.einsum("ij,ij->i", n[a], n[b]) < np.cos(np.radians(110.0))) & (np.minimum(twice[a], twice[b]) > 2.0)
     return float(length.max()), float(length[inner][folded].sum())
+
+
+def roughness(p: np.ndarray, faces: np.ndarray, edges: np.ndarray, pair: np.ndarray) -> float:
+    """Share (%) of the length of the edges of the upper third of the skin that bend more than 20 degrees."""
+    n = np.cross(p[faces[:, 1]] - p[faces[:, 0]], p[faces[:, 2]] - p[faces[:, 0]])
+    n /= np.maximum(np.linalg.norm(n, axis=1), 1e-12)[:, None]
+    inner = (pair[:, 1] >= 0) & (p[edges].mean(1)[:, 1] > p[:, 1].max() - np.ptp(p[:, 1]) / 3)
+    a, b = pair[inner].T
+    length = np.linalg.norm(p[edges[inner, 0]] - p[edges[inner, 1]], axis=1)
+    return 100 * float(length[np.einsum("ij,ij->i", n[a], n[b]) < np.cos(np.radians(20.0))].sum() / length.sum())
 
 
 def soft_shape(frames: list, faces: np.ndarray) -> tuple[float, float]:
@@ -284,6 +295,7 @@ def check(key: str, technique: dict, opening: np.ndarray, units: float, vessels:
     room = opening_room(opening, frames[0], open_edges[border[open_edges].all(1)])
     shapes = [skin_shape(f, faces, edges, pair) for f in (frames[0], frames[-1])]
     longest, folded = max(s[0] for s in shapes), max(s[1] for s in shapes)
+    rough = max(roughness(f, faces, edges, pair) for f in (frames[0], frames[-1]))
     # the closed skin: that of the flaps, which faces forwards, and the areola in its opening
     disc, disc_faces = meshes["areola"][0][-1], meshes["areola"][1]
     whole, parts = np.vstack([frames[-1], disc]), []
@@ -332,6 +344,8 @@ def check(key: str, technique: dict, opening: np.ndarray, units: float, vessels:
         failed.append(f"{key}: aresta da pele de {longest:.0f} mm")
     if folded > LIMITS["foldedMm"]:
         failed.append(f"{key}: {folded:.0f} mm de pele dobrada sobre si")
+    if rough > LIMITS["roughPct"]:
+        failed.append(f"{key}: pele áspera no terço de cima ({rough:.1f}% das arestas dobram mais de 20°)")
     if moved > LIMITS["borderMm"]:
         failed.append(f"{key}: a borda da pele operada sai {moved:.1f} mm do tronco")
     if room < LIMITS["openingMm"]:
@@ -368,7 +382,7 @@ def check(key: str, technique: dict, opening: np.ndarray, units: float, vessels:
         failed.append(f"{key}: volume de {after['volumeMl']} mL depois da operação")
     pieces = "; ".join(f"{name} até {far:.1f} mm ({share:.1f}%)" for name, (far, share) in out.items())
     pieces += "; peças moles: " + "; ".join(f"{name} dobras até {crumpled:.1f}%, volume no mínimo {kept:.0f}%" for name, (crumpled, kept) in soft.items())
-    lines = [f"{key}: {len(frames[0])} vértices de pele, maior aresta {longest:.0f} mm, dobrada {folded:.0f} mm; {within:.0f} mm² dentro da aréola; borda {moved:.2f} mm, abertura {room:.1f} mm para dentro dela; fora da pele: {pieces}; {len(tubes)} trechos de vasos e nervos, anel até {max(u for u, _ in tubes.values()):.1f}% fora do redondo, entre quadros no mínimo {min(k for _, k in tubes.values()):.0f}% do raio, saem com a peça até {beyond:.1f} mm fora dela; polo inferior: razão {pole:.2f}"]
+    lines = [f"{key}: {len(frames[0])} vértices de pele, maior aresta {longest:.0f} mm, dobrada {folded:.0f} mm, áspera {rough:.2f}%; {within:.0f} mm² dentro da aréola; borda {moved:.2f} mm, abertura {room:.1f} mm para dentro dela; fora da pele: {pieces}; {len(tubes)} trechos de vasos e nervos, anel até {max(u for u, _ in tubes.values()):.1f}% fora do redondo, entre quadros no mínimo {min(k for _, k in tubes.values()):.0f}% do raio, saem com a peça até {beyond:.1f} mm fora dela; polo inferior: razão {pole:.2f}"]
     return lines, failed
 
 

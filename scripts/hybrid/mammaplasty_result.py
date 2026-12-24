@@ -24,7 +24,7 @@ import numpy as np
 import shapely
 from scipy import sparse
 from scipy.ndimage import map_coordinates
-from scipy.optimize import brentq
+from scipy.optimize import brentq, linprog
 from scipy.sparse.linalg import spsolve
 from scipy.spatial import Delaunay
 from shapely.geometry import LineString, Point, Polygon
@@ -626,6 +626,54 @@ def relax(rest: np.ndarray, tri: np.ndarray, fixed: np.ndarray, slide: np.ndarra
     return target, int(first or 0), float(moved[slide].max()) if slide.any() else 0.0
 
 
+def turned_back(rest: np.ndarray, tri: np.ndarray, fixed: np.ndarray, target: np.ndarray, areola: "Rim", rounds: int = 120) -> np.ndarray:
+    """What `relax` leaves turned over: in a strip of skin a few millimetres wide that becomes the whole lower pole, a vertex
+    between two slanting rays has the mean of its neighbours on the wrong side of one of them. The free vertices of these
+    triangles and of those round them move together, as little as they can, until each triangle keeps a share of its area:
+    a linear programme at every step, as long as the areas (Rim.areas) are nearly linear over it. A step that leaves more to
+    be opened is halved."""
+    TINY, WANTED, ENOUGH = 1e-4, 0.15, 0.05
+    target, reference = target.copy(), signed_areas(rest, tri)
+    share, step = areola.areas(target, tri) / reference, 1.0  # mm
+    for _ in range(rounds):
+        if share.min() >= ENOUGH:
+            break
+        ring = np.unique(tri[share < WANTED])
+        for _ in range(2):
+            ring = np.unique(tri[np.isin(tri, ring).any(1)])
+        free = ring[~fixed[ring]]
+        own = np.nonzero(np.isin(tri, free).any(1))[0]
+        corners, alone = target[tri[own]], np.arange(3 * len(own)).reshape(-1, 3)
+        column = np.full(len(rest), -1)
+        column[free] = np.arange(len(free))
+
+        def shares(places: np.ndarray) -> np.ndarray:
+            return areola.areas(places.reshape(-1, 2), alone) / reference[own]
+
+        slope = np.zeros((len(own), 2 * len(free)))
+        for k in range(3):
+            of = column[tri[own, k]]
+            for axis in range(2):
+                moved = corners.copy()
+                moved[:, k, axis] += TINY
+                slope[np.nonzero(of >= 0)[0], 2 * of[of >= 0] + axis] = ((shares(moved) - share[own]) / TINY)[of >= 0]
+        # how far short of WANTED the triangles stay, all together, and the steps, forth and back
+        n, m = slope.shape[1], len(own)
+        best = linprog(np.r_[np.full(2 * n, 1e-3), np.ones(m)], A_ub=np.c_[-slope, slope, -np.eye(m)], b_ub=share[own] - WANTED, bounds=[(0, step)] * (2 * n) + [(0, None)] * m)
+        place = target.copy()
+        if best.success:
+            place[free] += (best.x[:n] - best.x[n : 2 * n]).reshape(-1, 2)
+        then = areola.areas(place, tri) / reference
+        lacking = lambda x: np.maximum(WANTED - x, 0).sum()  # noqa: E731
+        if lacking(then) < lacking(share) - 1e-3:
+            target, share, step = place, then, min(1.5 * step, 2.0)
+        elif step > 0.05:
+            step /= 2
+        else:  # at the end of a suture two triangles between its edges have nowhere to open: a point of the skin
+            break
+    return target
+
+
 class Rim:
     """The border of the new areola in the isotropic rest chart: its radius at every angle about the nipple (0 up,
     + lateral, +-pi down). The skin that stays closes round it and never goes into it."""
@@ -633,7 +681,9 @@ class Rim:
     # mm beyond the border: ways that come as near as the first go round it, those farther than the second straight. (Tried
     # with the distance of the ends in place of that of the way: thin triangles beside the vertical suture turned over.)
     ROUND = (4.0, 16.0)
-    NEAR = 12.0  # mm beyond the border: triangles as near as this are judged round it
+    # mm beyond the border: triangles that lie whole within this are judged round it. (One that only starts there and goes on
+    # to the fold is judged in the plane: round the areola, turned over ones passed for good, a crease beside the scar.)
+    NEAR = 12.0
 
     def __init__(self, theta: np.ndarray, radius: np.ndarray) -> None:
         order = np.argsort(theta)
@@ -672,7 +722,7 @@ class Rim:
         than its border bends looks turned over in the plane when it is not."""
         out = signed_areas(points, tri)
         beyond = self.beyond(points)
-        near = beyond[tri].min(1) < self.NEAR
+        near = beyond[tri].max(1) < self.NEAR
         corners = tri[near]
         theta = np.arctan2(points[:, 0], points[:, 1])[corners]
         turn = (theta - theta[:, :1] + np.pi) % (2 * np.pi) - np.pi
@@ -776,6 +826,7 @@ class Closure:
         reference = np.sign(signed_areas(self.iso, self.tri))
         self.flipped_before = int((areola.areas(target, self.tri) * reference <= 0).sum())
         target, self.relaxed, _ = relax(self.iso, self.tri, fixed, np.zeros(len(used), bool), curve_of, curves, target, areola, threshold=0.05)
+        target = turned_back(self.iso, self.tri, fixed, target, areola)
         self.flipped = int((areola.areas(target, self.tri) * reference <= 0).sum())
         self.target_iso = target
         self.target_uv = patch.rest.uv(target)
