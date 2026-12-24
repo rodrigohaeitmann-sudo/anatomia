@@ -252,7 +252,10 @@ def veins() -> np.ndarray:
     smooth = gaussian_filter(gen.normal(size=out.shape), (6.0 / texel, 12.0 / texel))
     depth = np.clip(0.8 + 0.35 * smooth / smooth.std(), 0.25, 1.0)
     edge = np.clip((128 - np.hypot(uu - 6, vv - 10)) / 45, 0, 1) * np.clip((uu + 98) / 34, 0, 1) * np.clip((116 - uu) / 34, 0, 1)
-    return gaussian_filter(out, 0.7) * depth * edge * edge * (3 - 2 * edge)
+    # and wherever the skin is gathered: across a fold a vein would show as a patch as wide as the fold
+    narrow = gaussian_filter(np.linalg.svd(sheet.stretch, compute_uv=False)[..., 1], 1.0)
+    spread_out = np.clip((sheet._sample(narrow, np.stack([uu.ravel(), vv.ravel()], 1)).reshape(uu.shape) - 0.3) / 0.4, 0, 1)
+    return gaussian_filter(out, 0.7) * depth * edge * edge * (3 - 2 * edge) * spread_out * spread_out * (3 - 2 * spread_out)
 
 
 def main() -> None:

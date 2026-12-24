@@ -8,6 +8,8 @@ For every pose (last keyframe, desktop variant) and every vessel and nerve of th
 For the nerves of the arm and the cords, where they lie within SHEATH_MM of the axillary or brachial artery at rest: how much
 farther from it the pose takes them (AWAY_MAX_MM). In the body they share its sheath; shared between the bones of the chest
 and of the arm, they would hang in loops across the axilla (36 mm away, before they were carried by the artery).
+For every joint of two vessels or of two nerves (their surfaces meet at rest, within JOINED_MM): how far it opens in the pose
+(OPENED_MAX_MM). A cord must not come off its trunk, nor a branch off its vessel.
 And, for the schematic branches of the breast that follow their source vessel (`follow` in breastAnatomy.json):
 the source vertex nearest the root must lie within ROOT_GAP_MAX_MM of it.
 
@@ -28,6 +30,8 @@ from pathlib import Path
 import numpy as np
 from scipy.spatial import cKDTree
 
+from pose_tubes import TubeNetwork, strangers
+
 ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = json.loads((ROOT / "src/data/hybridTorsoManifest.json").read_text())
 MM = MANIFEST["landmarks"]["unitsPerMm"]
@@ -46,12 +50,49 @@ ARTERY = re.compile(r"^Left (axillary|brachial) artery")
 BUNDLE = re.compile(r"cord of left brachial|^Left (median|ulnar|radial|musculocutaneous) nerve")
 SHEATH_MM = 30.0
 AWAY_MAX_MM = 15.0
+JOINED_MM = 1.0
+OPENED_MAX_MM = 1.5
 
 
 def mesh(name: str) -> tuple[np.ndarray, np.ndarray]:
     pos = np.fromfile(ROOT / f"assets/build/model-meshes/{name}.pos.bin", dtype=np.float32).reshape(-1, 3).astype(np.float64) / MM
     idx = np.fromfile(ROOT / f"assets/build/model-meshes/{name}.idx.bin", dtype=np.uint32).reshape(-1, 3).astype(np.int64)
     return pos, idx
+
+
+class Joints:
+    """Where the vessels, or the nerves, meet at rest: pairs of sections (pose_tubes.py) whose surfaces touch."""
+
+    def __init__(self, geometry: dict[str, tuple[np.ndarray, np.ndarray]], tissue: dict[str, str], called: dict[str, str]):
+        self.network = TubeNetwork(geometry, tissue)
+        names = self.network.names
+        owner = np.concatenate([np.full(len(self.network.parts[n].pos), i) for i, n in enumerate(names)])
+        near = {k: {k} for k in range(len(owner))}
+        for a, b in self.network.edges:
+            near[a].add(b)
+            near[b].add(a)
+        self.pairs = []
+        for a, b in self.network.ties:
+            first, second = names[owner[a]], names[owner[b]]
+            if strangers(called[first], called[second]):
+                continue
+            rows = [np.nonzero(np.isin(self.network.parts[n].section + self.network.start[n], list(near[k])))[0] for n, k in ((first, a), (second, b))]
+            self.pairs.append((first, second, *rows))
+        self.rest = self.gaps({n: geometry[n][0] for n in names})
+        self.met = self.rest < JOINED_MM
+
+    def gaps(self, places: dict[str, np.ndarray]) -> np.ndarray:
+        """Between the two surfaces of every pair, with the vertices at `places`."""
+        fine = {}
+        for name, part in self.network.parts.items():
+            at = np.zeros_like(part.rest)
+            at[part.inverse] = places[name]
+            fine[name] = part.to_fine @ at
+        return np.array([cKDTree(fine[b][rb]).query(fine[a][ra])[0].min() for a, b, ra, rb in self.pairs])
+
+    def opened(self, places: dict[str, np.ndarray]) -> list[tuple[float, str, str]]:
+        more = np.where(self.met, self.gaps(places) - self.rest, 0.0)
+        return [(float(more[k]), *self.pairs[k][:2]) for k in np.argsort(-more)]
 
 
 def main() -> None:
@@ -65,6 +106,8 @@ def main() -> None:
     reach = float(np.linalg.norm(elbow - gh)) if axis is not None else np.inf
     followers = [m for m in MANIFEST["meshes"] if m["tissue"] in ("artery", "vein", "nerve") and not m["sourceName"].startswith("Right")]
     geometry = {m["name"]: mesh(m["name"]) for m in followers}
+    called = {m["name"]: m["sourceName"] for m in followers}
+    meetings = Joints(geometry, {m["name"]: m["tissue"] for m in followers}, called)
     report: dict = {"poses": {}, "roots": {}}
     failures = []
     for pose in POSES["poses"]:
@@ -119,6 +162,8 @@ def main() -> None:
                 apart.append((away, m["sourceName"]))
                 if away > AWAY_MAX_MM:
                     failures.append(f"{pose['id']}: {m['sourceName']} afasta-se {away:.0f} mm da artéria, além do que já estava em repouso")
+        opened = meetings.opened(places)
+        failures += [f"{pose['id']}: a junção de {called[a]} com {called[b]} abre {mm:.1f} mm" for mm, a, b in opened if mm > OPENED_MAX_MM]
         report["poses"][pose["id"]] = rows
         worst = sorted(rows.values(), key=lambda r: -r["stretchMax"])[:5]
         print(f"== {pose['id']}: piores " + "; ".join(f"{r['structure']} ×{r['stretchMax']} (p99 ×{r['stretchP99']}, {r['staticPct']}% parado)" for r in worst))
@@ -126,6 +171,7 @@ def main() -> None:
         largest = np.array([r["stretchMax"] for r in rows.values()])
         print(f"   {len(rows)} estruturas: p99 mediana ×{np.median(p99):.2f}, pior ×{p99.max():.2f}; máximo pior ×{largest.max():.2f}; dentro da meta do plano (×{TARGET_P99} / ×{TARGET_MAX}): {int(((p99 <= TARGET_P99) & (largest <= TARGET_MAX)).sum())}; acima de ×{CLOSE_P99}: {int((p99 > CLOSE_P99).sum())} de {int(np.sum([r['maxMm'] > STATIC_MM for r in rows.values()]))} que se movem")
         print("   quanto os nervos do braço se afastam da artéria: " + "; ".join(f"{name} {away:.0f} mm" for away, name in sorted(apart, reverse=True)[:3]))
+        print(f"   {int(meetings.met.sum())} junções; as que mais abrem: " + "; ".join(f"{called[a]} com {called[b]} {mm:.1f} mm" for mm, a, b in opened[:3]))
     # schematic branches that follow their source vessel
     for item in ANATOMY["meshes"]:
         follow = ANATOMY["geometry"].get(item["name"], {}).get("follow")

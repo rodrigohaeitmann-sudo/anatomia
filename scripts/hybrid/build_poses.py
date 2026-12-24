@@ -77,7 +77,7 @@ from body_courses import Courses  # noqa: E402
 from build_anatomy_layers import cotan_laplacian  # noqa: E402
 from frame import from_view, to_view  # noqa: E402
 from pose_skin import PoseSkin  # noqa: E402
-from pose_tubes import TubeNetwork  # noqa: E402
+from pose_tubes import TubeNetwork, strangers  # noqa: E402
 from surface import Surface  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -1620,10 +1620,12 @@ class CorrectionSpread:
     def __init__(self, variant: str, colliders: "BoneColliders"):
         self.variant, self.colliders = variant, colliders
 
-    def __call__(self, name: str, rest: np.ndarray, idx: np.ndarray, w: np.ndarray, posed: np.ndarray, sel: np.ndarray, mats) -> tuple[np.ndarray, int, int]:
+    def __call__(self, name: str, rest: np.ndarray, idx: np.ndarray, w: np.ndarray, posed: np.ndarray, sel: np.ndarray, mats, over_thorax: bool = True) -> tuple[np.ndarray, int, int]:
+        """`over_thorax`: also at its distance from the thorax. What already runs on its side of every rib and muscle
+        (SidesKept) has no need of that, and the smooth envelope of the thorax would lift the plexus off the first rib."""
         out = posed.copy()
         slid = pushed = 0
-        kept = clearance_kept((self.variant, name), rest, w, mats)
+        kept = clearance_kept((self.variant, name), rest, w, mats) if over_thorax else np.zeros(len(rest))
         for k in range(SPREAD_ROUNDS):
             fixed, n_slid = thorax_layering(kept, out, sel)
             fixed, n_pushed = self.colliders.push_out(name, rest, fixed, sel, mats)
@@ -1905,7 +1907,10 @@ def pose_meshes(pose: dict, frames: list, weights: dict[str, np.ndarray]) -> tup
     order = sorted(moving, key=lambda n: 0 if BY_NAME[n]["tissue"] in ("bone", "cartilage") else rank.get(BY_NAME[n]["sourceName"], 99))
     first_follower = next(n for n in order if BY_NAME[n]["tissue"] in FOLLOWER_TISSUES)
     tubes = [n for n in order if BY_NAME[n]["tissue"] in TUBE_TISSUES]
-    network = TubeNetwork({n: (raw_mesh(variant, n)[0] / MM, raw_mesh(variant, n)[1]) for n in tubes}, {n: BY_NAME[n]["tissue"] for n in tubes})
+    every = {rec["name"]: rec["tissue"] for rec in MANIFEST["meshes"] if rec["tissue"] in TUBE_TISSUES}
+    in_mm = lambda names: {n: (raw_mesh(variant, n)[0] / MM, raw_mesh(variant, n)[1]) for n in names}
+    called = lambda n: BY_NAME[n]["sourceName"]
+    network = TubeNetwork(in_mm(tubes), every, in_mm(set(every) - set(tubes)), lambda a, b: strangers(called(a), called(b)))
     sides = SidesKept(variant, network)
     for k, mats in enumerate(frames):
         qr, qd = dual_quaternions(mats)
@@ -1961,8 +1966,9 @@ def pose_meshes(pose: dict, frames: list, weights: dict[str, np.ndarray]) -> tup
         solid = {n: v for n, v in under.items() if BY_NAME[n]["tissue"] in ("muscle", "bone", "cartilage")}
         doubt = {n: doubt_of(raw_mesh(variant, n)[0], weights[n], mats) for n in tubes if BUNDLE.search(BY_NAME[n]["sourceName"])}
         artery = [n for n in doubt if ARTERY.search(BY_NAME[n]["sourceName"])]
-        for name, posed in network.relax({n: under[n] / MM for n in tubes}, doubt, artery, lambda course, again: sides(course, solid, again))[0].items():
-            under[name] = spread(name, *raw_mesh(variant, name), weights[name], posed * MM, moving[name], mats)[0]
+        glided = network.relax({n: under[n] / MM for n in tubes}, doubt, artery, lambda course, again: sides(course, solid, again))[0]
+        cleared = {n: spread(n, *raw_mesh(variant, n), weights[n], v * MM, moving[n], mats, over_thorax=False)[0] / MM for n, v in glided.items()}
+        under.update({n: v * MM for n, v in network.joined(glided, cleared).items()})
         # the skin goes with them and is lifted over them; what it cannot give way to goes back under it, first the muscles
         # and then, carried by their corrections, the vessels, nerves and fasciae
         skin = rig.pose(qr, qd, under, corrected)
@@ -1978,6 +1984,8 @@ def pose_meshes(pose: dict, frames: list, weights: dict[str, np.ndarray]) -> tup
                 most = float(np.linalg.norm(after[name] - before[name], axis=1).max() / MM)
                 if most > 1:
                     tucked[BY_NAME[name]["sourceName"]] = max(tucked.get(BY_NAME[name]["sourceName"], 0.0), round(most, 1))
+            if tubes[0] in after:
+                after.update({n: v * MM for n, v in network.joined({n: before[n] / MM for n in tubes}, {n: after[n] / MM for n in tubes}).items()})
             under.update(after)
         skin = rig.give({name: under[name] for name in soft}, skin)
         for name, posed in {**under, **rig.parts(skin)}.items():

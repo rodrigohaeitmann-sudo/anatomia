@@ -30,6 +30,8 @@ Real nerves and vessels glide in their sheaths and share that length out over th
 """
 from __future__ import annotations
 
+import re
+
 import numpy as np
 import trimesh
 from scipy.sparse import coo_matrix, csr_matrix, diags
@@ -65,6 +67,12 @@ HOLD = 0.005  # how firmly the evened mesh keeps the mean of its sections
 KEEP = 0.03  # and how firmly every vertex keeps to its ring, of the stiffness of its edges: by its edges alone a bent tube
 # with long triangles cuts the corner and loses up to half its calibre
 EVEN_ROUNDS = 15
+JOINT_ROUNDS = 6  # times that the turns of tied sections are shared among them
+# corrections made mesh by mesh are shared where the meshes join: a joint goes with the piece that was moved most (LED: what a
+# move of 1 mm weighs more than none), and what follows it does so over about FOLLOWS_MM of its length
+LED, FOLLOWS_MM, TIED = 0.1, 12.0, 1e4
+# they touch in the model, but one belongs to the arm or to the latissimus and the other to the wall of the chest
+STRANGERS = ((r"thoracodorsal nerve", r"intercostal nerve"), (r"ulnar nerve", r"intercostal nerve"))
 
 
 def weld(pos: np.ndarray, idx: np.ndarray, grid: float = 0.01) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -201,8 +209,16 @@ class NearlyRigid:
         return v
 
 
+def strangers(a: str, b: str) -> bool:
+    """Two nerves (their names in the source) that touch in the model without being joined in the body."""
+    return any(re.search(p, x) and re.search(q, y) for p, q in STRANGERS for x, y in ((a, b), (b, a)))
+
+
 class TubeNetwork:
-    def __init__(self, meshes: dict[str, tuple[np.ndarray, np.ndarray]], tissue: dict[str, str]):
+    """`meshes` give way together. `still`: those that stay where they are; what is joined to one of them is held there, but
+    for the pairs of `apart` (names of meshes)."""
+
+    def __init__(self, meshes: dict[str, tuple[np.ndarray, np.ndarray]], tissue: dict[str, str], still: dict[str, tuple[np.ndarray, np.ndarray]] | None = None, apart=lambda a, b: False):
         self.names = list(meshes)
         self.parts = {name: Skeleton(*meshes[name]) for name in self.names}
         self.even = {name: NearlyRigid(part) for name, part in self.parts.items()}
@@ -249,12 +265,33 @@ class TubeNetwork:
         a, b = cKDTree(self.y).query_pairs(SLEEVE * thick.max(), output_type="ndarray").T
         inside = (owner[a] != owner[b]) & (kind[a] == kind[b]) & (np.linalg.norm(self.y[a] - self.y[b], axis=1) < SLEEVE * np.maximum(thick[a], thick[b]))
         self.ties = np.unique(np.vstack([np.sort(self.ties, 1), np.sort(np.c_[a, b][inside], 1)]), axis=0)
+        self.pins = self._pinned(points, trees, tissue, still or {}, apart)
         # the pieces of the course each section may glide along
         links = self.links = coo_matrix((np.r_[self.length, self.length, np.full(2 * len(self.ties), 0.5)], (np.r_[self.edges[:, 0], self.edges[:, 1], self.ties[:, 0], self.ties[:, 1]], np.r_[self.edges[:, 1], self.edges[:, 0], self.ties[:, 1], self.ties[:, 0]])), shape=(count, count)).tocsr()
         reach = dijkstra(links, directed=False, limit=REACH_MM)
         near = np.isfinite(reach)
         self.link_k, self.link_e = np.nonzero(near[:, self.edges[:, 0]] & near[:, self.edges[:, 1]])
         self.first = np.searchsorted(self.link_k, np.arange(count + 1))
+
+    def _pinned(self, points: list[np.ndarray], trees: list[cKDTree], tissue: dict[str, str], still: dict, apart) -> np.ndarray:
+        """The sections that meet a mesh which does not move: where an end of the one touches the other."""
+        pins = set()
+        for name, (v, f) in still.items():
+            some = [i for i, p in enumerate(points) if tissue[self.names[i]] == tissue[name] and not apart(name, self.names[i]) and (p.min(0) < v.max(0) + TOUCH_MM).all() and (p.max(0) > v.min(0) - TOUCH_MM).all()]
+            if not some:
+                continue
+            other = Skeleton(v, f)
+            ends = np.isin(other.section, np.nonzero(np.bincount(other.edges.ravel(), minlength=len(other.pos)) <= 1)[0])
+            tree = cKDTree(other.fine)
+            for i in some:
+                part, first = self.parts[self.names[i]], self.start[self.names[i]]
+                d, at = trees[i].query(other.fine[ends], distance_upper_bound=TOUCH_MM)
+                pins |= {int(first + s) for s in np.unique(part.section[at[np.isfinite(d)]])}
+                last = np.nonzero(np.bincount(part.edges.ravel(), minlength=len(part.pos)) <= 1)[0]
+                mine = np.isin(part.section, last)
+                near = np.isfinite(tree.query(part.fine[mine], distance_upper_bound=TOUCH_MM)[0])
+                pins |= {int(first + s) for s in np.unique(part.section[mine][near])}
+        return np.array(sorted(pins), np.int64)
 
     def _course(self, y: np.ndarray, p: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """Nearest point of the course to every section, and its direction there."""
@@ -299,6 +336,17 @@ class TubeNetwork:
         cross -= cross.transpose(0, 2, 1)
         return (np.eye(3) + np.sin(angle)[:, None, None] * cross + (1 - np.cos(angle))[:, None, None] * (cross @ cross)) @ turn
 
+    def _joints(self, turn: np.ndarray) -> np.ndarray:
+        """The turn of every joint: sections tied to each other turn as one, or where three trunks meet each would hold the
+        others where its own turn says, and the joint would stay open."""
+        a, b = self.ties.T
+        for _ in range(JOINT_ROUNDS):
+            wider = turn.copy()
+            np.add.at(wider, a, turn[b])
+            np.add.at(wider, b, turn[a])
+            turn = closest_rotation(wider)
+        return turn
+
     def _solve(self, p: np.ndarray, turn: np.ndarray, firm: np.ndarray | None = None) -> np.ndarray:
         """Places of the sections, starting from the course `p`, each held to it as `firm` (0..1) as it is told."""
         n = len(p)
@@ -307,7 +355,7 @@ class TubeNetwork:
         firm = np.ones(n) if firm is None else firm
         goal = rest * (1 - PULL * (1 - np.minimum(firm[i], firm[j])))
         ta, tb = self.ties.T
-        offset = np.einsum("nij,nj->ni", turn[tb], self.y[ta] - self.y[tb])
+        offset = np.einsum("nij,nj->ni", self._joints(turn)[tb], self.y[ta] - self.y[tb])
         ba, bk, bc = self.bends.T
         # the bends of the tube at rest: they belong to the tissue round it, and count as much as that does
         curl = firm[bk][:, None] * np.einsum("nij,nj->ni", turn[bk], self.y[ba] - 2 * self.y[bk] + self.y[bc])
@@ -327,12 +375,14 @@ class TubeNetwork:
             force = (stiff * (length - goal) / rest)[:, None] * u
             off = course[:, None, None] * (eye - way[:, :, None] * way[:, None, :])
             hold = off + drag[:, None, None] * eye
+            hold[self.pins] += TIE * eye
             g = np.einsum("nij,nj->ni", off, y - point) + drag[:, None] * (y - p)
             np.add.at(g, i, -force)
             np.add.at(g, j, force)
             slack = y[ta] - y[tb] - offset
             np.add.at(g, ta, TIE * slack)
             np.add.at(g, tb, -TIE * slack)
+            g[self.pins] += TIE * (y[self.pins] - self.y[self.pins])
             tie = np.broadcast_to(TIE * eye, (len(ta), 3, 3))
             bent = self.stiff[:, None] * (y[ba] - 2 * y[bk] + y[bc] - curl)
             for at, share in ((ba, 1.0), (bk, -2.0), (bc, 1.0)):
@@ -385,6 +435,37 @@ class TubeNetwork:
         near = np.nonzero(~bundle & ~trunk & np.isfinite(far))[0]
         out[near] += np.exp(-far[near] / YIELD_MM)[:, None] * (out - course)[source[near]]
         return out, firm
+
+    def _centres(self, places: dict[str, np.ndarray]) -> np.ndarray:
+        """The middle of every section, with the vertices of the meshes at `places`."""
+        out = []
+        for name, part in self.parts.items():
+            at = np.zeros_like(part.rest)
+            at[part.inverse] = places[name]
+            out.append(part.mean @ at)
+        return np.vstack(out)
+
+    def joined(self, before: dict[str, np.ndarray], after: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
+        """What was corrected mesh by mesh (out of a bone, over the ribs, under the skin) shared where the meshes join, so
+        that no joint opens: there the one that was moved most leads, and the others follow it, less and less along their
+        course; what is joined to a mesh that stays goes back to it."""
+        moves = self._centres(after) - self._centres(before)
+        if np.linalg.norm(moves, axis=1).max(initial=0) < 0.05:
+            return after
+        n, (i, j), (a, b) = len(moves), self.edges.T, self.ties.T
+        pairs = lambda p, q, w: coo_matrix((np.r_[w, w, -w, -w], (np.r_[p, q, p, q], np.r_[p, q, q, p])), shape=(n, n))
+        firm = self.share * (LED + np.linalg.norm(moves, axis=1))
+        tied = pairs(a, b, np.full(len(a), TIED))
+        held = np.zeros(n)
+        held[self.pins] = TIED
+        system = diags(firm + held) + pairs(i, j, LED * FOLLOWS_MM**2 / self.length) + tied
+        rest = splu(system.tocsc()).solve(-(tied @ moves) - held[:, None] * moves)
+        out = {}
+        for name, part in self.parts.items():
+            rows, cols, w = part.skin
+            more = rest[self.start[name] + cols] * w[:, None]
+            out[name] = after[name] + np.stack([np.bincount(rows, more[:, k], len(part.rest)) for k in range(3)], 1)[part.inverse]
+        return out
 
     def relax(self, posed: dict[str, np.ndarray], doubt: dict[str, np.ndarray] | None = None, artery: list[str] = [], clear=None) -> tuple[dict[str, np.ndarray], dict[str, float]]:
         """The posed meshes with their sections glided along the course; and the greatest strain left of each mesh. `doubt`:

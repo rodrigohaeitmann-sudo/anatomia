@@ -78,6 +78,7 @@ MOUND_FADE = (10.0, 60.0)  # mm inside the limits over which the breast itself (
 MOUND_SLOPE = 0.12  # above the fold, slowly where it runs up past the limits (under the clavicle, towards the axilla)
 BRIDGE = 24.0  # mm: the skin of the bed is a taut cloth, it bridges the hollows up to twice this wide instead of going in
 BED_EDGE = 16.0  # mm inside the limits over which the skin that stays goes on into it
+CLOSED_TAUT = 8.0  # mm: how far the closed skin evens out the bed
 SPECIMEN_OUT = np.array([75.0, -125.0, 95.0])  # mm: where the specimen is laid (medial, down, forward)
 
 COLORS = {
@@ -375,12 +376,26 @@ class Mastectomy:
         r -= on_grid(smooth01(dist / width)) * np.maximum(r - (smooth_over(tr.wall, 9, 5.0) + FLAP_MM), 0.0)
         self.bed_field = gaussian_filter(grey_closing(r, footprint=disk(round(BRIDGE / fg.CELL))), 3.0)
         self.bed_share = on_grid(smooth01(dist / BED_EDGE))
+        # the closed skin is drawn taut over the bed and beyond the limits, down to nothing at the outline of the patch: what
+        # is left of the fold under the breast would show as a step along the limits, crossed by the skin that slides over it
+        bed = tr.skin + self.bed_share * (self.bed_field - tr.skin)
+        patch = shapely.contains_xy(self.domain, plane[:, 0], plane[:, 1])
+        taut = np.zeros(len(plane))
+        taut[patch] = smooth01(shapely.distance(self.domain.exterior, shapely.points(plane[patch])) / SKIRT)
+        there = tr.covered.astype(float)  # not from the values made up inside the opening of the arm
+        even = gaussian_filter(bed * there, CLOSED_TAUT / fg.CELL) / np.maximum(gaussian_filter(there, CLOSED_TAUT / fg.CELL), 1e-6)
+        self.closed_field = bed + taut.reshape(sig.shape) * there * (even - bed)
 
     def bed_radius(self, uv: np.ndarray, rest_r: np.ndarray) -> np.ndarray:
         """Radius of skin points (given at rest) on the bed of the mastectomy."""
         tr = self.trunk
         share = tr.sample(self.bed_share, uv[:, 0], uv[:, 1])
         return rest_r + share * (tr.sample(self.bed_field, uv[:, 0], uv[:, 1]) - rest_r)
+
+    def closed_radius(self, uv: np.ndarray) -> np.ndarray:
+        """Radius of the skin over the points of the chart once the wound is closed."""
+        tr = self.trunk
+        return tr.sample(self.closed_field, uv[:, 0], uv[:, 1]) + LIFT * (1 - tr.sample(self.bed_share, uv[:, 0], uv[:, 1]))
 
     # ---- poses of the skin ------------------------------------------------------------------------
     def hinge(self, sigma: np.ndarray, upper: bool) -> np.ndarray:
@@ -471,7 +486,7 @@ class Mastectomy:
         bed = np.c_[self.pts, bed_r - tr.sample(tr.wall, self.uv[:, 0], self.uv[:, 1])]
         closed_xy = self.closure()
         uv2 = tr.uv(closed_xy[:, 0], closed_xy[:, 1])
-        r2 = self.bed_radius(uv2, tr.sample(tr.skin, uv2[:, 0], uv2[:, 1]) + LIFT)
+        r2 = self.closed_radius(uv2)
         closed = np.c_[closed_xy, r2 - tr.sample(tr.wall, uv2[:, 0], uv2[:, 1])]
         return {"rest": rest, "raised": raised, "bed": bed, "closed": closed, "region": region}
 
@@ -548,8 +563,7 @@ class Mastectomy:
         writer.add("recon_mast_incision", sid("incision"), "Incisão", COLORS["incision"], 1.0, "marking", faces, frames_)
         ends = self.centre + np.outer([-(ELLIPSE["a"] + SCAR_EXTENSION), ELLIPSE["a"] + SCAR_EXTENSION], self.axis)
         scar_xy = np.linspace(ends[0], ends[1], 120)
-        bed_line = lambda u, v: self.bed_radius(np.c_[u, v], tr.sample(tr.skin, u, v) + LIFT)  # noqa: E731
-        scar = surface_line(tr, scar_xy, bed_line, step=1.5, lift=0.5)
+        scar = surface_line(tr, scar_xy, lambda u, v: self.closed_radius(np.c_[u, v]), step=1.5, lift=0.5)
         frames_, faces = tube_frames([[scar]] * n, 0.9)
         writer.add("recon_mast_scar", sid("scar"), "Cicatriz transversa", COLORS["scar"], 1.0, "marking", faces, frames_)
         points = self.anchors(model, motion, scar)

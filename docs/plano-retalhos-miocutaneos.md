@@ -188,7 +188,7 @@ As variantes (poupadora de pele, poupadora do complexo areolopapilar, reconstru�
 - **Leito.** A pele cai na parede pós-mastectomia: R = parede + 6 mm onde estava o monte, com transição suave até a pele intacta nas bordas.
   - Mantém o subcutâneo do esterno e do abdome.
   - Fica abaixo da superfície de base da mama: o coxim retromamário sai com a peça. É a concavidade típica da parede pós-mastectomia.
-- **Fechamento sem reconstrução.** As bordas da elipse vão à linha média dela por um mapa harmônico de valor médio (`mr.mean_value_solve`, o mesmo do fechamento da mamoplastia). O resultado é uma cicatriz transversa e um tórax plano.
+- **Fechamento sem reconstrução.** As bordas da elipse vão à linha média dela por um mapa harmônico de valor médio (`mr.mean_value_solve`, o mesmo do fechamento da mamoplastia). A pele fechada é esticada sobre o leito (média de 8 mm, também além dos limites da dissecção): sem isso ela herdava a dobra do sulco antigo e aparecia serrilhada ao deslizar por cima dele. O resultado é uma cicatriz transversa e um tórax plano.
 
 ### 3.3 Grande dorsal
 
