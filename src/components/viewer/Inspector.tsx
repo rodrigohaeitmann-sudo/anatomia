@@ -13,7 +13,8 @@ declare global {
       ready: () => boolean;
       /** turns the camera from the framing of the view: degrees to its right and up, and a factor of the distance */
       orbit: (right: number, up: number, distance: number) => void;
-      pins: () => { key: string; state: string; visible: boolean }[];
+      /** x and y in the pixels of the picture */
+      pins: () => { key: string; state: string; visible: boolean; x: number; y: number }[];
       /** what is drawn, to be looked into by a check */
       scene: THREE.Scene;
       camera: THREE.Camera;
@@ -66,7 +67,7 @@ export function Inspector({ busy, store }: { busy: boolean; store: PinStore }) {
         asked.current = performance.now();
         invalidate();
       },
-      pins: () => store.pins.map(({ key, state, visible }) => ({ key, state, visible })),
+      pins: () => store.pins.map(({ key, state, visible, x, y }) => ({ key, state, visible, x: Math.round(x), y: Math.round(y) })),
       scene,
       camera,
       target: orbit?.target ?? null,

@@ -60,11 +60,14 @@ function GroupPicks({ value, onChange }: { value: string | null; onChange: (valu
 
 export function WHome({ nav }: { nav: AppNav }) {
   const next = useContinue();
+  // whoever arrives reads first what the atlas is for
+  const purpose = <PurposeLine onOpen={() => nav.go({ name: "profile", section: "sobre" })} />;
   const [filter, setFilter] = useState<string | null>(null);
   const packs = packGroups.filter((group) => !filter || group.id === filter).flatMap((group) => group.packs.map((pack) => ({ pack, group })));
   return (
     <Main>
       <h1 className="sr-only">MamaFlow Anatomia</h1>
+      {next.fresh && purpose}
       <div className="grid grid-cols-[1.6fr_1fr] gap-5 tight:grid-cols-1">
         <Card padded={false} className="flex overflow-hidden">
           <button type="button" onClick={() => nav.continueLast()} aria-label={`Continuar: ${next.pack.title}`} className="flex shrink-0 self-stretch">
@@ -125,7 +128,7 @@ export function WHome({ nav }: { nav: AppNav }) {
           ))}
         </div>
       </section>
-      <PurposeLine onOpen={() => nav.go({ name: "profile", section: "sobre" })} />
+      {!next.fresh && purpose}
     </Main>
   );
 }

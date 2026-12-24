@@ -144,6 +144,22 @@ function facePlaces(label: PackLabel, snap: Snapper | null, sight: Sight, count:
   return sight.face(label.structure, snap?.follow(near) ?? near, count, { mesh, withinMm: label.roamMm });
 }
 
+/** Where the name of an edge of a zone may stand: in its middle or, when something covers that, further along it. */
+const ALONG_EDGE = [0.5, ...Array.from({ length: 9 }, (_, i) => [0.46 - 0.04 * i, 0.54 + 0.04 * i]).flat()];
+
+/** Places of the names of the edges of the zones of a view, by key; the first is the middle of the edge. */
+function edgePlaces(view: PackView, snap: Snapper | null): Map<string, Landmark[]> {
+  const places = new Map<string, Landmark[]>();
+  view.zones?.forEach((zone, zoneIndex) => {
+    const corners = zone.corners.map((corner) => resolveAnchored(corner, snap)).filter((c): c is Landmark => Boolean(c));
+    zone.edgeLabels?.forEach((_, index) => {
+      const [a, b] = [corners[index], corners[(index + 1) % corners.length]];
+      if (a && b) places.set(`zone:${zoneIndex}:${index}`, ALONG_EDGE.map((t) => v3(a).lerp(v3(b), t).toArray()));
+    });
+  });
+  return places;
+}
+
 /** Model-space anchor of every annotation key (labels, zone edges, space walls). */
 export function annotationAnchors(view: PackView, space: SurgicalSpace | null, snap: Snapper | null, sight: Sight): Map<string, Landmark> {
   const anchors = new Map<string, Landmark>();
@@ -151,14 +167,7 @@ export function annotationAnchors(view: PackView, space: SurgicalSpace | null, s
     const position = labelPoint(label, snap, sight);
     if (position) anchors.set(`label:${index}`, position);
   });
-  view.zones?.forEach((zone, zoneIndex) => {
-    const corners = zone.corners.map((corner) => resolveAnchored(corner, snap)).filter((c): c is Landmark => Boolean(c));
-    zone.edgeLabels?.forEach((_, index) => {
-      const a = corners[index];
-      const b = corners[(index + 1) % corners.length];
-      if (a && b) anchors.set(`zone:${zoneIndex}:${index}`, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2]);
-    });
-  });
+  edgePlaces(view, snap).forEach(([middle], key) => anchors.set(key, middle));
   const centre = space ? resolvePoint(space.centre) : undefined;
   if (space && centre) {
     space.walls.forEach((wall, index) => {
@@ -169,7 +178,7 @@ export function annotationAnchors(view: PackView, space: SurgicalSpace | null, s
   return anchors;
 }
 
-/** For each label, where else on its mesh it could point at (viewer/PinSeeker.tsx); the first is its own point. */
+/** For each label, where else on its mesh (or along its edge of a zone) it could point at (viewer/PinSeeker.tsx); the first is its own point. */
 export function labelPlaces(view: PackView, space: SurgicalSpace | null, snap: Snapper, sight: Sight): Map<string, (count: number) => Landmark[]> {
   const places = new Map<string, (count: number) => Landmark[]>();
   const left = (structure: string, point: Landmark) => !sight.away(structure, point);
@@ -180,6 +189,7 @@ export function labelPlaces(view: PackView, space: SurgicalSpace | null, snap: S
     const { structure } = label;
     places.set(`label:${index}`, (count) => (label.onCut ? facePlaces(label, snap, sight, count) : [own, ...snap.around(structure, near, count, roamOf(label)).slice(1).filter((point) => left(structure, point))]));
   });
+  edgePlaces(view, snap).forEach((along, key) => places.set(key, (count) => along.slice(0, count)));
   const centre = space ? resolvePoint(space.centre) : undefined;
   if (space && centre) {
     space.walls.forEach((wall, index) => {

@@ -63,13 +63,16 @@ export function MTabs({ nav }: { nav: AppNav }) {
   );
 }
 
+/** A column that scrolls. Its blocks keep their height: one that clips its corners (overflow-hidden) would be flattened to make room for the rest. */
+const scrolling = "flex flex-1 flex-col overflow-y-auto px-[22px] [&>*]:shrink-0";
+
 /** Scrolling page of a tab (content width capped on tablets). */
 function Page({ children, header, tabbed = true }: { children: ReactNode; header?: ReactNode; tabbed?: boolean }) {
   return (
     <main className="fixed inset-0 flex flex-col bg-paper pt-safe">
       <div className="mx-auto flex w-full max-w-[560px] flex-1 flex-col overflow-hidden">
         {header}
-        <div className={cx("flex flex-1 flex-col gap-[18px] overflow-y-auto px-[22px]", tabbed ? "pb-[110px]" : "pb-8")}>{children}</div>
+        <div className={cx(scrolling, "gap-[18px]", tabbed ? "pb-[110px]" : "pb-8")}>{children}</div>
       </div>
     </main>
   );
@@ -79,6 +82,8 @@ function Page({ children, header, tabbed = true }: { children: ReactNode; header
 
 export function MHome({ nav }: { nav: AppNav }) {
   const next = useContinue();
+  // whoever arrives reads first what the atlas is for
+  const purpose = <PurposeLine onOpen={() => nav.go({ name: "profile", section: "sobre" })} />;
   return (
     <>
       <Page
@@ -91,6 +96,7 @@ export function MHome({ nav }: { nav: AppNav }) {
         }
       >
         <H1 sub={next.fresh ? "Escolha um pack ou abra o modelo inteiro." : `Você parou no pack ${next.pack.title}.`}>{next.fresh ? "Comece por aqui" : "Continue de onde parou"}</H1>
+        {next.fresh && purpose}
         <Card padded={false} className="overflow-hidden">
           <button type="button" onClick={() => nav.continueLast()} className="relative block w-full text-left">
             <Cover packId={next.pack.id} groupId={next.group.id} viewId={next.view.id} className="h-[164px] w-full" rounded="rounded-none" label={next.pack.title} />
@@ -149,7 +155,7 @@ export function MHome({ nav }: { nav: AppNav }) {
             })}
           </Group>
         </div>
-        <PurposeLine onOpen={() => nav.go({ name: "profile", section: "sobre" })} />
+        {!next.fresh && purpose}
       </Page>
       <MTabs nav={nav} />
     </>
@@ -371,7 +377,7 @@ export function MSearch({ nav }: { nav: AppNav }) {
             </Pick>
           </div>
         )}
-        <div className="flex flex-1 flex-col gap-[18px] overflow-y-auto px-[22px] pb-8">
+        <div className={cx(scrolling, "gap-[18px] pb-8")}>
           {query.trim().length < 2 ? (
             <Empty icon="search" title="Busque no atlas" sub="Estruturas e marcos abrem no modo livre, já selecionados; vistas abrem no pack, no ponto certo. Vale o nome em português, latim ou inglês.">
               <div className="flex flex-wrap justify-center gap-2">
@@ -417,7 +423,7 @@ export function MPack({ nav, packId }: { nav: AppNav; packId: string }) {
     <main className="fixed inset-0 flex flex-col bg-paper pt-safe">
       <div className="mx-auto flex w-full max-w-[560px] flex-1 flex-col overflow-hidden">
         <BackHeader eyebrow={group.title} title={pack.title} onBack={() => nav.back({ name: "library" })} action={<Circ icon="bookmark" size={44} tone={saved ? "ink" : "surface"} active={saved} onClick={() => toggleSaved(pack.id)} label={saved ? "Remover dos salvos" : "Salvar pack"} />} />
-        <div className="flex flex-1 flex-col gap-4 overflow-y-auto px-[22px] pb-8">
+        <div className={cx(scrolling, "gap-4 pb-8")}>
           <Cover packId={pack.id} groupId={group.id} className="h-[190px] w-full" rounded="rounded-[22px]" label={pack.title} />
           <p className="text-pretty text-[15.5px] leading-normal text-ink-2">{pack.summary}</p>
           <div className="flex items-center justify-between">
@@ -462,7 +468,7 @@ function Pushed({ header, children }: { header: ReactNode; children: ReactNode }
     <main className="fixed inset-0 flex flex-col bg-paper pt-safe">
       <div className="mx-auto flex w-full max-w-[560px] flex-1 flex-col overflow-hidden">
         {header}
-        <div className="flex flex-1 flex-col gap-4 overflow-y-auto px-[22px] pb-8">{children}</div>
+        <div className={cx(scrolling, "gap-4 pb-8")}>{children}</div>
       </div>
     </main>
   );
