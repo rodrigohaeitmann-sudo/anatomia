@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { usePanelFocus } from "@/components/ui/focus";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Circ, cx, ModeToggle, ToolButton } from "@/components/ui/kit";
+import { ArOverlay } from "../ArOverlay";
 import type { AppNav } from "../nav";
 import { isPrompting, ViewerPrompts } from "../Prompts";
 import { MoreList, ViewDetails, ViewNav, ViewText, usePackProgress } from "../shared";
@@ -191,6 +192,7 @@ export function MobileViewer({ ctl, nav }: { ctl: ViewerController; nav: AppNav 
           }}
         />
       </MSheet>
+      <ArOverlay ctl={ctl} />
     </div>
   );
 }

@@ -181,6 +181,8 @@ export function moreItems(ctl: ViewerController): MoreItem[] {
     { id: "quiz", icon: "check", label: "Autoavaliação", sub: "Identificar, relacionar, pôr em ordem, palpar e desenhar, com o seu progresso", tool: "quiz" },
     { id: "dissection", icon: "scalpel", label: "Dissecção", sub: "Profundidade, janelas de pele, rebater estruturas e espaços cirúrgicos", tool: "dissection" },
     { id: "compare", icon: "compare", label: "Comparar", sub: "Antes e depois, duas técnicas ou duas formas da mama lado a lado, com a mesma câmera", tool: "compare" },
+    // (a computer has no camera to walk about with; on a phone whose browser cannot, the panel says which one can)
+    ...(ctl.compact || (ctl.ar.way && ctl.ar.way !== "none") ? [{ id: "ar", icon: "cube", label: "Realidade aumentada", sub: "Pôr o modelo desta vista sobre a mesa, pela câmera do celular", tool: "ar" } satisfies MoreItem] : []),
     { id: "structures", icon: "layers", label: "Estruturas", sub: "Ligar e desligar cada estrutura do modelo", tool: "structures" },
     { id: "skin", icon: "skin", label: "Pele", sub: "Mostrar a pele (nas vistas de lado, sem os braços)", on: Boolean(ctl.visibility.skin), toggle: () => ctl.toggleStructure("skin") },
     { id: "neuro", icon: "vessel", label: "Vasos e nervos", sub: "Acrescentar os feixes neurovasculares à vista", on: ctl.neuro, toggle: ctl.toggleNeuro },

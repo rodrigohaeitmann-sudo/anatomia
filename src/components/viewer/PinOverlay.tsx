@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef } from "react";
 import type { AnnotationEntry } from "@/lib/annotations";
 import { usePins, type PinStore, type ProjectedPin } from "@/lib/pinStore";
 
@@ -31,6 +32,8 @@ const TAG_H = 21;
 const tagWidth = (text: string) => Math.round(text.length * 6.2 + 31);
 /** notes keep their pill short: the full text opens on tap */
 const NOTE_TEXT = 22;
+/** `sparse`: the names come when their points are spread over this many px of the screen, and go when over less than the second */
+const APART = { come: 170, go: 130 };
 /** opacity of the pins whose point is behind another structure */
 const PALE = 0.66;
 
@@ -106,6 +109,8 @@ type OverlayProps = {
   onOpenNote?: (key: string) => void;
   /** names beside the pins (pills); off: numbered discs, tap to read */
   showNames: boolean;
+  /** the model may be small on the screen (on a table, in AR): there the names would hide it, and only the numbers of what is seen stay */
+  sparse?: boolean;
   compact?: boolean;
   width: number;
   height: number;
@@ -121,16 +126,23 @@ function PenGlyph({ size, color }: { size: number; color: string }) {
   );
 }
 
-/** Pins of the view (MamaFlow style): a dot on the anchor and a pill with the number and the name; the user's notes in rose. */
 /** what a disc says, which shows only its number; a pill is read as it is */
 const spoken = (entry: AnnotationEntry) => (entry.kind === "note" ? `Sua anotação: ${entry.text}` : `${entry.mark ?? entry.number} ${entry.text}`);
 
-export function PinOverlay({ store, entries, activePin, onPin, onOpenDetails, onOpenNote, showNames, compact = false, width, height, insets }: OverlayProps) {
+/** Pins of the view (MamaFlow style): a dot on the anchor and a pill with the number and the name; the user's notes in rose. */
+export function PinOverlay({ store, entries, activePin, onPin, onOpenDetails, onOpenNote, showNames: namesOn, sparse = false, compact = false, width, height, insets }: OverlayProps) {
   const pins = usePins(store);
+  const apart = useRef(true);
   if (!width || !height) return null;
+  const seen = sparse ? pins.filter((pin) => pin.visible && pin.state !== "far") : [];
+  const spread = (values: number[]) => Math.max(...values) - Math.min(...values);
+  if (seen.length) apart.current = seen.length < 4 || Math.max(spread(seen.map((pin) => pin.x)), spread(seen.map((pin) => pin.y))) > (apart.current ? APART.go : APART.come);
+  const small = sparse && !apart.current;
+  const showNames = namesOn && !small;
+  const shown = small ? pins.filter((pin) => pin.state === "front" || pin.key === activePin) : pins;
   const order = [...entries.keys()];
   const right = insets.right ?? 0;
-  const placed = declutter(pins, entries, width, height, { top: insets.top, bottom: insets.bottom, right }, showNames, compact, order, activePin);
+  const placed = declutter(shown, entries, width, height, { top: insets.top, bottom: insets.bottom, right }, showNames, compact, order, activePin);
   const active = placed.find((pin) => pin.key === activePin);
   const activeEntry = activePin ? entries.get(activePin) : undefined;
   const bubbleWidth = Math.min(280, width - right - 24);

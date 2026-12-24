@@ -47,11 +47,13 @@ export function makeProbe(gl: WebGL2RenderingContext, geometry: THREE.BufferGeom
   return probe;
 }
 
-/** Projects the anchors to canvas pixels on every rendered frame and keeps the store's positions and states up to date. */
-export function PinProjector({ anchors, rotation, store }: { anchors: Map<string, Landmark>; rotation: THREE.Euler; store: PinStore }) {
+/** Projects the anchors to the pixels of the canvas (or of `over`, what lies over the camera of an AR session) on every rendered frame, and keeps the store's positions and states up to date. */
+export function PinProjector({ anchors, rotation, store, over }: { anchors: Map<string, Landmark>; rotation: THREE.Euler; store: PinStore; over?: HTMLElement }) {
   const { gl: renderer, invalidate, camera } = useThree();
   const cameraRef = useRef<THREE.Camera>(camera);
   cameraRef.current = camera;
+  /** the camera that draws the picture: in an AR session, that of the session */
+  const eye = () => (renderer.xr.isPresenting ? renderer.xr.getCamera().cameras[0] : cameraRef.current);
   const [extraVersion, setExtraVersion] = useState(0);
   useEffect(() => store.onProbes(() => setExtraVersion((value) => value + 1)), [store]);
   const points = useMemo(() => {
@@ -100,8 +102,8 @@ export function PinProjector({ anchors, rotation, store }: { anchors: Map<string
     const material = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, transparent: true });
     const made = new Map<string, { near: Probe; far: Probe }>();
     points.forEach((_, key) => {
-      const near = makeProbe(gl, geometry, material, () => cameraRef.current, issued);
-      const far = makeProbe(gl, geometry, material, () => cameraRef.current, issued);
+      const near = makeProbe(gl, geometry, material, eye, issued);
+      const far = makeProbe(gl, geometry, material, eye, issued);
       group.add(near.mesh, far.mesh);
       made.set(key, { near, far });
     });
@@ -123,14 +125,16 @@ export function PinProjector({ anchors, rotation, store }: { anchors: Map<string
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [points, renderer, group, invalidate]);
 
-  const scratch = useMemo(() => ({ world: new THREE.Vector3(), towards: new THREE.Vector3(), screen: new THREE.Vector3() }), []);
-  useFrame(({ camera: by, size }) => {
-    const { world, towards, screen } = scratch;
+  const scratch = useMemo(() => ({ world: new THREE.Vector3(), towards: new THREE.Vector3(), screen: new THREE.Vector3(), from: new THREE.Vector3() }), []);
+  useFrame(({ camera: by, size: page }) => {
+    const size = over ? { width: over.clientWidth, height: over.clientHeight } : page;
+    const { world, towards, screen, from } = scratch;
+    from.setFromMatrixPosition(by.matrixWorld);
     points.forEach((point, key) => {
       const probe = probes.current.get(key);
       if (!probe) return;
       world.set(point[0], point[1], point[2]).applyEuler(rotation);
-      towards.subVectors(by.position, world);
+      towards.subVectors(from, world);
       const distance = towards.length();
       towards.divideScalar(distance || 1);
       probe.near.mesh.position.copy(world).addScaledVector(towards, Math.min(PROBE_NEAR_MM * mm, distance * 0.5));

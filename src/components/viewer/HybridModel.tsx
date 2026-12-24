@@ -15,6 +15,8 @@ import { signedDistance, WINDOW_REACH, windowDepthMaterial, withWindow } from "@
 import { isReconstruction, loadSteps, stepCaseOf, stepFramesOf, stepHolesOf, stepMeshTechnique, type StepHole } from "@/lib/mammaplastySteps";
 import { assetUrl } from "@/lib/assets";
 import { faceOutwards, openBorder } from "@/lib/meshTopology";
+import { dropFrame, nextFrame } from "@/lib/frames";
+import type { CopyNotes } from "@/lib/quickLook";
 import { layerOrder, nearestFaceOnly } from "@/lib/layerOrder";
 import { SKIN_REFINEMENT, carryToMidpoints, refineStretched, unrefinedCount } from "@/lib/subdivide";
 import { modelMeshes, tissueColors, tissueOpacity, type ModelMeshRecord, type Tissue } from "@/lib/modelConfig";
@@ -476,6 +478,7 @@ function makeMaterial(tissue: Tissue, opts: { active: boolean; viewMode: ViewMod
     applySurfaceLook(material, look, {
       worldPerMm: mm,
       lite: opts.lowPower,
+      inward: opts.inward,
       veins: opts.window ? { charts: breastCharts, radius: breastChartRadius, amount: opts.veins } : undefined,
       // a highlighted areola has the colour of the highlight
       nac: painted && opts.nac ? { ...opts.nac, tint: opts.override && tissue !== "skin" ? NO_TINT : AREOLA_TINT } : undefined,
@@ -1037,10 +1040,11 @@ export function HybridModel(props: Props) {
       const record = recordFor(mesh);
       if (!record || !mesh.visible) return;
       const { planes: cuts, nac, ...rest } = opts;
+      const ownNac = nac?.key === "nac-now" ? { ...nacStill, toMm: nac.toMm } : nac;
       const key = JSON.stringify([record.tissue, rest, cuts.length, nac?.key ?? ""]);
       let material = materials.get(key);
       if (!material) {
-        material = makeMaterial(record.tissue, { ...opts, selected: false, planes: cuts.map(stillPlane), veins, nac: nac?.key === "nac-now" ? { ...nacStill, toMm: nac.toMm } : nac });
+        material = makeMaterial(record.tissue, { ...opts, selected: false, planes: cuts.map(stillPlane), veins, nac: ownNac });
         materials.set(key, material);
       }
       const copy = new THREE.Mesh(bakedGeometry(mesh), material);
@@ -1050,6 +1054,7 @@ export function HybridModel(props: Props) {
       copy.castShadow = mesh.castShadow;
       copy.receiveShadow = mesh.receiveShadow;
       copy.customDepthMaterial = mesh.customDepthMaterial;
+      copy.userData = { name: record.name, tissue: record.tissue, inward: Boolean(opts.inward), nac: ownNac ?? null } satisfies CopyNotes;
       root.add(copy);
     });
     return {
@@ -1333,13 +1338,13 @@ export function HybridModel(props: Props) {
           }
         }
         invalidate();
-        if (t < 1) frame = requestAnimationFrame(step);
+        if (t < 1) frame = nextFrame(step);
       };
-      frame = requestAnimationFrame(step);
+      frame = nextFrame(step);
     }
     invalidate();
     return () => {
-      cancelAnimationFrame(frame);
+      dropFrame(frame);
       cache.forEach((material) => material.dispose());
     };
   }, [scene, visible, activeStructures, viewMode, planes, selected, selectedMeshes, translucent, solid, proximityKey, highlight, emphasised, lowPower, fadeMs, hiddenMeshes, posed, opened, invalidate, restMatrix]);

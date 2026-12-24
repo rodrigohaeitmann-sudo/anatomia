@@ -269,7 +269,7 @@ Esforço: P (dias), M (1–2 semanas), G (3 semanas ou mais). Cada fase termina 
 | 1.5 Transparência | feito | Por ordem fixa das camadas mais a face mais próxima, em vez de transparência independente da ordem |
 | 2.1 Corpo feminino sob a pele feminina | feito, via A | Base masculina deformada para o corpo da doadora |
 | 2.2 Registro por marcos; 2.3 linha mediana; 2.5 correções locais; 2.6 completar o corpo | feito | Inclui os linfonodos axilares, refeitos ao longo dos vasos |
-| 2.4 Mama de referência | a fazer | |
+| 2.4 Mama de referência | feito | Na ferramenta Forma, ao lado da mama real da doadora, e na vista "Topografia no tórax" (Anatomia da mama) |
 | 2.7 Nervos que deslizam | feito, meta em parte | `pose_tubes.py`: correm ao longo do trajeto, repartem o alongamento e seguem a artéria numa bainha. Das 56 estruturas que se movem, 13, 10 e 18 ainda passam de ×1,15 (abdução a 90°, flexão e mão na nuca), quase todas troncos curtos presos nas duas pontas |
 | 3.1 Conferência de marcos; 3.2 penetrações | feito | 100 medidas; vasos e nervos contra músculos e ossos (`check:courses`); `npm run check` roda tudo, também no CI |
 | 3.3 Ficha do marco; 3.4 terminologia | feito | As 71 fichas trazem nível vertebral, profundidade medida no modelo, como palpar e as fontes. Todas as estruturas têm o nome em português, latim e inglês (Terminologia Anatômica 2; as sem nome próprio nela ficam sem latim) e a origem de cada malha |
@@ -277,7 +277,7 @@ Esforço: P (dias), M (1–2 semanas), G (3 semanas ou mais). Cada fase termina 
 | 4.3 Marcação cirúrgica | feito | O usuário desenha na pele; o app mostra o desvio em mm, linha a linha |
 | 4.4 Linha do tempo; 4.5 comparação | feito | Pausa em qualquer ponto com a câmera livre; duas técnicas, antes e depois, ou duas posições lado a lado |
 | 4.6 Autoavaliação | feito | Identificar, relacionar e pôr em ordem, por pack, com progresso |
-| 4.7 Realidade aumentada | a fazer | |
+| 4.7 Realidade aumentada | feito, sem teste em aparelho | No Android (Chrome), o modelo da vista fica sobre a mesa, com rótulos, troca de vista, giro, tamanho e toque para ver o nome (WebXR). No iPhone e no iPad (Safari), o app grava a vista num arquivo USDZ, que abre no Quick Look como cópia parada, sem rótulos. A sessão foi testada num emulador, e o arquivo, nos validadores do OpenUSD; falta um celular de verdade |
 | 4.8 Acessibilidade e desempenho | feito | Teclado e leitor de tela nos painéis (axe-core sem achados nas telas conferidas); modelo leve primeiro em conexão lenta; orçamento por vista de 1,4 milhão de triângulos no computador e 420 mil no celular |
 | 5 Revisão por especialista, histórico e fontes | feito | A ferramenta está pronta; a revisão em si depende de um anatomista |
 
@@ -299,7 +299,8 @@ Esforço: P (dias), M (1–2 semanas), G (3 semanas ou mais). Cada fase termina 
 | Músculos sobre as áreas de fixação (até 10 mm) | 51 de 55 | 53 de 53 |
 | Topo da mama na linha hemiclavicular | 3,9 cm acima da 4ª costela | 2º espaço intercostal |
 | Linfonodos axilares | 18; o grupo posterior ficava junto da veia axilar, e o lateral, o central e o apical, amontoados junto dos vasos toracodorsais | 25, cada grupo junto do seu vaso e no seu nível de Berg |
-| Sulco inframamário; mamilo | 7ª costela; 5º espaço, a 11,0 cm da linha do esterno | iguais: é a mama real da doadora |
+| Sulco inframamário; mamilo (mama real da doadora) | 7ª costela; 5º espaço, a 11,0 cm da linha do esterno | os mesmos, agora ditos pela frente das costelas: 6º espaço e 5º espaço, a 11,2 cm da linha mediana |
+| Sulco inframamário; mamilo (mama de referência) | não existia | 6ª costela; 4º espaço, a 10,0 cm da linha mediana; fúrcula–mamilo de 21,0 cm |
 | Medidas do corpo dentro da faixa da literatura (conferência atual) | 83 de 98 na versão de 22/12 | 100 de 100 |
 | Trajeto de vasos e nervos por dentro de músculo ou osso que eles não atravessam | 6,5% (2,1 m de 32,3) na versão de 22/12 | 0,15% (5 cm de 32,0) |
 | Nervos do braço na axila, com o braço levantado: quanto se afastam da artéria | até 24 mm a 90° e 36 mm na mão na nuca | até 12 mm e 13 mm |
@@ -310,6 +311,7 @@ As fixações passaram de 55 para 53 porque duas áreas da origem do peitoral ma
 
 - **Decisões da seção 10.** Sem resposta, segui o que não tem custo nem fecha portas: via A em 2.1; manter a mama da doadora e acrescentar a didática em 2.4; escopo de tronco com os dois braços, base do pescoço e raiz das coxas.
 - **Braço (1.1).** A pele do braço não foi trazida para a posição do BodyParts3D. Foi o contrário: ossos, músculos, vasos e nervos do braço foram para o braço da doadora, que fica uns 20° afastado do tronco. Assim a pele real não é deformada em repouso.
+- **Mama de referência (2.4).** É a mama da própria doadora deslizada sobre o tórax, com o mesmo volume (443 mL), até as posições dos livros: mamilo no 4º espaço intercostal, sulco na 6ª costela, fúrcula–mamilo de 21,0 cm e mamilo–sulco de 7,8 cm. A distância de 21 cm vem do triângulo de Penn; numa série de tomografias, o sulco fica mais perto da 6ª costela. A mama ao abrir o app continua a ser a real.
 - **Axila.** No exame o braço encosta no tórax e a pele da axila não existe. As duas faces foram modeladas e só aparecem com o braço levantado.
 - **Linha mediana (A3).** A causa era uma rotação de 2,65° no registro entre as fontes, não um desvio do esterno.
 - **Peitoral maior (A6).** Parte do desvio vinha de comparar o músculo com a metade oposta do esterno; o resto era a origem dentro do osso, corrigida.
@@ -322,7 +324,11 @@ As fixações passaram de 55 para 53 porque duas áreas da origem do peitoral ma
 - **Mamoplastia.**
   - Os ramos da marcação vertical passavam a 1,5 mm do sulco na ptose I; agora ficam a pelo menos 2 cm.
   - A pele dos passos foi refinada onde não acompanhava a superfície. A face inferior da mama aparecia serrilhada nas técnicas verticais.
-  - No resultado, retalhos e pedículos atravessavam a pele em até 28% dos pontos, por até 53 mm. Agora são no máximo 0,7% dos pontos (o retalho lateral do T invertido em G3, onde a pele é franzida no sulco), por cerca de 3 mm.
+  - No resultado, retalhos e pedículos atravessavam a pele em até 28% dos pontos, por até 53 mm. Agora nenhum ponto fica mais de 2 mm fora dela, em nenhuma das 19 técnicas.
+  - Ao fechar, pilares e retalhos se amassavam como papel e perdiam quase todo o volume (o pilar lateral do Pitanguy em G3 ia de 121 para 10 mL). Agora são corpos moles, como o pedículo: guardam ao menos 60% do volume em todos os quadros, com dobras em no máximo 5% das arestas, e saem do caminho quando a aréola passa. Os pedículos superior e superomedial, que se dobram na bolsa atrás da aréola, ainda guardam só de 34 a 60% do volume desenhado.
+  - Em 14 das 19 técnicas sobrava pele fechada dentro do círculo da nova aréola; agora o círculo fica livre.
+  - No Pitanguy, um tracejado escuro contornava a aréola coberta: eram frestas entre os lados retos do disco e a pele. O disco agora continua 3 mm por baixo dela. Os pontos escuros na pele fechada vinham de triângulos minúsculos virados, iluminados pelo lado errado.
+  - A peça ressecada furava a pele que sai com ela (12 a 37% dos pontos, por até 18 mm) em 17 das 19 técnicas; agora fica sob ela.
   - A aréola nova saía oval em G3 e G4 (33 × 51 mm). Agora é um círculo de 42 mm em todas as técnicas.
   - As linhas da marcação ficavam de 0,01 a 5 mm da pele, ora afundadas, ora soltas; agora ficam a 0,8 mm da pele em pé.
   - Nos passos do fechamento de G3 e G4, o pedículo passava pela frente dos retalhos; agora entra sob eles um pouco antes de fecharem.
@@ -357,6 +363,9 @@ As fixações passaram de 55 para 53 porque duas áreas da origem do peitoral ma
 - Nervo peitoral lateral entra no espaço interpeitoral com a artéria toracoacromial, a 8,9 cm da linha medioesternal (só os resumos): https://link.springer.com/article/10.1007/s00276-010-0712-7 e https://link.springer.com/doi/10.1007/s00276-012-0990-3
 - Ordem veia–artéria–nervo no sulco da costela, trajetos dos nervos radial e axilar e camadas da fáscia clavipeitoral: Moore, *Anatomia orientada para a clínica*.
 - Aréola de 4,0 cm e mamilo de 1,3 × 0,9 cm, em média, em 600 mamas (Sanuki, Fukuma e Uchida, 2009; só o resumo foi lido): https://link.springer.com/doi/10.1007/s00266-008-9194-y
+- Mamilo no 4º espaço e mama da 2ª à 6ª costela (StatPearls e UAMS; só os resumos): https://www.statpearls.com/point-of-care/18562 e https://medicine.uams.edu/neuroscience/education/medical-school-courses/human-structure-module/anatomy-tables/topographical-anatomy-tables/topographical-anatomy-of-the-thorax/
+- Triângulo de Penn, 21 cm da fúrcula ao mamilo (só os resumos): https://pmc.ncbi.nlm.nih.gov/articles/PMC2690630 e https://link.springer.com/article/10.1007/s00266-020-01777-0
+- Sulco inframamário e costelas (tomografia e cadáver; só os resumos): https://pmc.ncbi.nlm.nih.gov/articles/PMC4874278 e https://pmc.ncbi.nlm.nih.gov/articles/PMC6432996
 - Tubérculos de Montgomery, de 4 a 25 por lado: https://radiopaedia.org/articles/25745
 - Linfonodos axilares: 20 a 30, cinco grupos, três níveis (StatPearls): https://www.ncbi.nlm.nih.gov/books/NBK559188/; grupo lateral atrás e medial à veia: https://radiopaedia.org/articles/axillary-nodes; número por grupo: https://www.kenhub.com/en/library/anatomy/axillary-lymph-nodes
 - Epigástrica inferior a 4–8 cm da linha mediana (100 tomografias): https://pmc.ncbi.nlm.nih.gov/articles/PMC1356210

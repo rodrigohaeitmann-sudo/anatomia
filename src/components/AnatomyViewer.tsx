@@ -4,6 +4,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type Mutab
 import { OrbitControls } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Shirt } from "lucide-react";
+import { createPortal } from "react-dom";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import type { PackView, ViewOrientation } from "@/data/packs";
@@ -24,7 +25,9 @@ import { heldInBody, isReconstruction, stepArrows, stepFramesOf, stepReplacesOf,
 import { hiddenInSteps } from "@/lib/surgeryVisibility";
 import { frameWeight, type StepPlayer } from "@/lib/stepPlayer";
 import { PinStore } from "@/lib/pinStore";
+import type { ArRun } from "@/lib/ar";
 import { calm } from "@/lib/calm";
+import { nextFrame } from "@/lib/frames";
 import type { ModelFile } from "@/lib/modelFile";
 import type { DrawingReference } from "@/lib/drawingReferences";
 import { AttachmentAreas, FibreLines, LandmarkDots, PerforatorZones, QuizFeedback, RegionHighlight, SkinMarkings, skinMarkNames, useLayerBuffers } from "./viewer/StudyLayers";
@@ -32,6 +35,7 @@ import { typing } from "@/components/ui/focus";
 import { Circ } from "@/components/ui/kit";
 import { askedColor, viewAnnotations, type AnnotationEntry, type LabelMode } from "@/lib/annotations";
 import { annotationAnchors, askedPoint, labelPlaces, PackOverlay, SelectionMarker, SpaceOverlay, type AnnotationProps } from "./viewer/Guides";
+import { ArStage, heading, type ArCopy } from "./viewer/ArStage";
 import { forward, StillPass, type Beside, type StillModel } from "./viewer/Beside";
 import { CameraLights } from "./viewer/CameraLights";
 import { FloorShadow } from "./viewer/FloorShadow";
@@ -134,6 +138,10 @@ type AnatomyViewerProps = {
   onEndComparison?: () => void;
   /** what the live side of a comparison belongs to (its pack) */
   detail?: string;
+  /** the model on a table, in the picture of the phone's camera */
+  ar?: ArRun | null;
+  /** gives a still copy of what is on the screen (the caller disposes of it); null while it is not in place */
+  grab?: MutableRefObject<(() => ArCopy | null) | null>;
   /** structures the user made see-through (ficha: Transparência) */
   userTranslucent?: string[];
   /** the user's notes on this view */
@@ -152,6 +160,11 @@ const SURGERY_MAX_MS = 4500;
 const FLOOR = THIGHS_CUT_MM * mm - 0.02;
 const emptyAnchors = new Map<string, Landmark>();
 const noInsets = { top: 0, bottom: 0, right: 0 };
+/** what the bars over the camera of an AR session take (ArOverlay.tsx) */
+const AR_BARS = { top: 76, bottom: 150 };
+/** width of the picture of the view that opens Quick Look (px), and the colour behind the model in it */
+const AR_PICTURE = 640;
+const AR_PAPER = "#F8F2E9";
 const emptyNotes: NotePin[] = [];
 const ASKED_PIN = "asked";
 const noEnds: RulerEnd[] = [];
@@ -166,7 +179,6 @@ const armBones = new Set(modelMeshes.filter((mesh) => mesh.tissue === "bone" && 
 const feltAlways = [...skeleton, TRUNK_SKIN, "nipple-areola", "contralateral-breast"];
 const noteColor = "#8A5864";
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
-
 
 /**
  * The model's anterior faces +Z and the operative (right) side lies towards -X. Each orientation turns
@@ -551,7 +563,7 @@ function modelExtent(root: THREE.Object3D) {
 
 export function AnatomyViewer(props: AnatomyViewerProps) {
   const { view, viewKey, caption, visibility, viewMode, frameSignal, file, lowPower, cut, dissection, selected, focus, onSelect, onOpenDetails, onSection, layout = "desktop", labelMode = "names", activePin = null, onPin } = props;
-  const { study = defaultStudy, selectedPart = null, selectedLandmark = null, attachmentFocus = null, review = {}, finger = null, onPalpation, rulerEnds = noEnds, onRuler, quiz = null, asked = null, onExam, drawing = null, onStrokes, onDrawing, onPickLandmark, onPickAttachment, pose = null, onPoseSettled, breast = null, onBreastSettled, skinMode = "auto", onSkinMode, player, beside = null, onStill, onSwapSides, onEndComparison, detail, userTranslucent, notePins = emptyNotes, onOpenNote } = props;
+  const { study = defaultStudy, selectedPart = null, selectedLandmark = null, attachmentFocus = null, review = {}, finger = null, onPalpation, rulerEnds = noEnds, onRuler, quiz = null, asked = null, onExam, drawing = null, onStrokes, onDrawing, onPickLandmark, onPickAttachment, pose = null, onPoseSettled, breast = null, onBreastSettled, skinMode = "auto", onSkinMode, player, beside = null, onStill, onSwapSides, onEndComparison, detail, ar = null, grab, userTranslucent, notePins = emptyNotes, onOpenNote } = props;
   const mobile = layout === "mobile";
   const stageRef = useRef<HTMLDivElement>(null);
   const [upright, setUpright] = useState(false);
@@ -643,13 +655,16 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
   const labelSpots = useMemo(() => (handle && ownAnchors.size ? labelPlaces(view, space, handle.snap) : null), [handle, view, space, ownAnchors]);
   const findPlaces = useCallback((points: Map<string, Landmark>) => setFound({ of: ownAnchors, points }), [ownAnchors]);
   const shellRef = useRef<HTMLDivElement>(null);
+  /** size of what the pins lie over: the canvas, or the picture of the camera in an AR session */
   const [shellSize, setShellSize] = useState({ width: 0, height: 0 });
+  const arRoot = ar?.root;
   useEffect(() => {
-    if (!shellRef.current) return;
+    const over = arRoot ?? shellRef.current;
+    if (!over) return;
     const observer = new ResizeObserver(([entry]) => setShellSize({ width: entry.contentRect.width, height: entry.contentRect.height }));
-    observer.observe(shellRef.current);
+    observer.observe(over);
     return () => observer.disconnect();
-  }, []);
+  }, [arRoot]);
 
   // ---- camera framing ---------------------------------------------------------------------------
   const orientation = view.orientation;
@@ -661,6 +676,8 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
   const between = facing ? Math.hypot(facing[0] - anchor[0], facing[1] - anchor[1], facing[2] - anchor[2]) : 0;
   const distance = Math.max((view.distance ?? (space ? 0.8 : 1)) * (split === "columns" && view.cut ? 1.65 : split === "columns" || (mobile && view.surgery && !split) ? 1.45 : 1), between * (split === "columns" ? 0.9 : 0.45));
   const frame = useMemo(() => framing(orientation, anchor, focusAnchor ? focus?.distance ?? 0.55 : distance, focus?.from, focusAnchor ? undefined : view.turn), [orientation, anchor, focusAnchor, distance, focus?.from, focus?.distance, view.turn]);
+  /** the side of the body that the view shows */
+  const seenFrom = useMemo(() => frame.position.clone().sub(frame.target), [frame]);
   const look = useMemo(lookOf, []);
   skinUniforms.uSkinSaturation.value = look.skinSaturation;
   const rotationMatrix = useMemo(() => new THREE.Matrix4().makeRotationFromEuler(frame.rotation), [frame.rotation]);
@@ -729,10 +746,10 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
           const k = fresh || calm() ? 1 : Math.min(1, (now - start) / (POSE_MS * Math.abs(to - from) || 1));
           run.t = from + (to - from) * ease(k);
           handleRef.current?.setPoseFraction(run.t);
-          if (k < 1) requestAnimationFrame(step);
+          if (k < 1) nextFrame(step);
           else resolve();
         };
-        requestAnimationFrame(step);
+        nextFrame(step);
       });
     (async () => {
       setAnimating(true);
@@ -800,10 +817,10 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
             const k = duration ? Math.min(1, (now - start) / duration) : 1;
             run.level = k < 1 ? from + (target - from) * ease(k) : target;
             handleRef.current?.setBreastLevel(run.level);
-            if (k < 1) requestAnimationFrame(step);
+            if (k < 1) nextFrame(step);
             else resolve();
           };
-          requestAnimationFrame(step);
+          nextFrame(step);
         });
       } catch {
         // chart unavailable (offline before the first download): the breast stays as it is
@@ -925,10 +942,10 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
             motion.current.level = run.level;
             handleRef.current?.setSurgeryLevel(run.level);
             player?.tell({ technique: surgery.technique, level: run.level });
-            if (k < 1) requestAnimationFrame(step);
+            if (k < 1) nextFrame(step);
             else resolve();
           };
-          requestAnimationFrame(step);
+          nextFrame(step);
         });
         motion.current.active = false;
         motion.current.end = performance.now();
@@ -1168,6 +1185,26 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
     taken.current = beside.id;
     onStill?.(beside.id, { ...handle.freeze(), section: cutModel ? section : null, facing: cutModel?.plane.normal ?? null, anchor: anchorNow });
   });
+  useEffect(() => {
+    if (!grab) return;
+    grab.current = () => {
+      if (!handle || animating || !handle.wears(visible) || !picture.current) return null;
+      if (cutModel && (sectionOf.current?.cut !== cutModel || sectionOf.current.handle !== handle)) return null;
+      const [whole, small] = [document.createElement("canvas"), document.createElement("canvas")];
+      picture.current.take(whole);
+      small.width = AR_PICTURE;
+      small.height = Math.round((AR_PICTURE * whole.height) / whole.width);
+      const paper = small.getContext("2d")!;
+      // (the canvas of the viewer is see-through, and the page behind it is not in the picture)
+      paper.fillStyle = AR_PAPER;
+      paper.fillRect(0, 0, small.width, small.height);
+      paper.drawImage(whole, 0, 0, small.width, small.height);
+      return { ...handle.freeze(), section: cutModel ? section : null, facing: cutModel?.plane.normal ?? null, anchor: anchorNow, yaw: heading(seenFrom) - (bodyRef.current?.rotation.y ?? 0), picture: small.toDataURL("image/jpeg", 0.85) };
+    };
+    return () => {
+      grab.current = null;
+    };
+  });
   // the still side turns the same camera
   useEffect(() => {
     const picture = pictureRef.current;
@@ -1210,7 +1247,7 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
   const now = useRef({ handle, animating });
   now.current = { handle, animating };
   const { next: nextModel, take: takeModel } = file;
-  const held = animating || !handle || Boolean(beside || drawing || quiz || asked) || palpating || study.ruler;
+  const held = animating || !handle || Boolean(beside || drawing || quiz || asked || ar) || palpating || study.ruler;
   useEffect(() => {
     if (!nextModel || readyModel !== nextModel || held) return;
     let live = true;
@@ -1253,6 +1290,23 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
     still: split === "rows" ? { top: above, height: half, left: 0, right: 0 } : { top: 0, bottom: 0, left: 0, width: "50%" },
     live: split === "rows" ? { bottom: below, height: half, left: 0, right: 0 } : { top: 0, bottom: 0, left: split ? "50%" : 0, right: 0 },
   };
+
+  const pins = allAnchors.size > 0 && (
+    <PinOverlay
+      store={pinStore}
+      entries={allEntries}
+      activePin={asked ? null : activePin}
+      onPin={asked || !onPin ? () => undefined : onPin}
+      onOpenDetails={ar || !onOpenDetails ? (structure) => onSelect(structure) : onOpenDetails}
+      onOpenNote={ar ? undefined : onOpenNote}
+      showNames={labelMode === "names" || Boolean(asked?.name)}
+      sparse={Boolean(ar)}
+      compact={mobile}
+      width={shellSize.width}
+      height={shellSize.height}
+      insets={ar ? AR_BARS : insets ?? { top: 0, bottom: 0 }}
+    />
+  );
 
   // light sand stage (MamaFlow Anatomia): the canvas fills the area its layout gives it
   return (
@@ -1372,19 +1426,25 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
               {asked && handle && !animating && <ShownThrough root={handle.root} about={asked.about} color={askedColor} />}
               {selected && !animating && <SelectionMarker structure={selected} snap={handle?.snap ?? null} showName={!mobile && labelMode !== "hidden"} />}
             </group>
-            {!lowPower && <FloorShadow y={FLOOR} />}
             <OrbitControls makeDefault enableDamping dampingFactor={0.12} />
-            <CameraDirector position={frame.position} target={frame.target} signature={cameraSignature} scene={`${viewKey}|${focus?.nonce ?? ""}`} smooth={Boolean(view.surgery)} settled={anchorShift.lengthSq() === 0} />
-            <CameraFollow shift={anchorShift} signature={cameraSignature} />
-            <CameraHold signature={cameraSignature} held={heldCamera} />
-            <CameraKeys />
+            {ar ? (
+              <ArStage run={ar} body={bodyRef} floor={FLOOR} from={seenFrom} signature={cameraSignature} />
+            ) : (
+              <>
+                {!lowPower && <FloorShadow y={FLOOR} />}
+                <CameraDirector position={frame.position} target={frame.target} signature={cameraSignature} scene={`${viewKey}|${focus?.nonce ?? ""}`} smooth={Boolean(view.surgery)} settled={anchorShift.lengthSq() === 0} />
+                <CameraFollow shift={anchorShift} signature={cameraSignature} />
+                <CameraHold signature={cameraSignature} held={heldCamera} />
+                <CameraKeys />
+                {insets && <ViewInsets top={insets.top} bottom={insets.bottom} />}
+              </>
+            )}
             <SteadyTurning />
             <PictureTaker picture={picture} />
             <Invalidator deps={[cutModel, skinModel, rotationMatrix]} />
-            {insets && <ViewInsets top={insets.top} bottom={insets.bottom} />}
             <Inspector busy={!handle || animating} store={pinStore} />
-            <PinProjector anchors={unsettled ? emptyAnchors : allAnchors} rotation={frame.rotation} store={pinStore} />
-            {labelSpots && !unsettled && !closed && !asked && labelMode !== "hidden" && found?.of !== ownAnchors && <PinSeeker places={labelSpots} rotation={frame.rotation} store={pinStore} onFound={findPlaces} />}
+            <PinProjector anchors={unsettled ? emptyAnchors : allAnchors} rotation={frame.rotation} store={pinStore} over={arRoot} />
+            {labelSpots && !ar && !unsettled && !closed && !asked && labelMode !== "hidden" && found?.of !== ownAnchors && <PinSeeker places={labelSpots} rotation={frame.rotation} store={pinStore} onFound={findPlaces} />}
           </Canvas>
           {!handle && !file.failed && (
             <div className="pointer-events-none absolute inset-x-0" style={{ top: insets?.top ?? 0, bottom: insets?.bottom ?? 0 }}>
@@ -1394,21 +1454,7 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
         </ViewerGuard>
         <canvas ref={coverRef} aria-hidden className={`pointer-events-none absolute inset-0 h-full w-full transition-opacity duration-300 ${covered ? "opacity-100 !duration-0" : "opacity-0"}`} />
         {file.failed && <NoModel text="O modelo não carregou. Confira a conexão." onRetry={file.retry} />}
-        {allAnchors.size > 0 && (
-          <PinOverlay
-            store={pinStore}
-            entries={allEntries}
-            activePin={asked ? null : activePin}
-            onPin={asked || !onPin ? () => undefined : onPin}
-            onOpenDetails={onOpenDetails ?? ((structure) => onSelect(structure))}
-            onOpenNote={onOpenNote}
-            showNames={labelMode === "names" || Boolean(asked?.name)}
-            compact={mobile}
-            width={shellSize.width}
-            height={shellSize.height}
-            insets={insets ?? { top: 0, bottom: 0 }}
-          />
-        )}
+        {pins && (arRoot ? createPortal(pins, arRoot) : pins)}
         {/* (its caption may name what a question asks for, and the pin has the room) */}
         {split && !surgery && !asked?.pin && <SideCaption title={view.title} detail={detail ?? ""} top={captionTop} mobile={mobile} />}
         {surgery && !asked?.pin && (

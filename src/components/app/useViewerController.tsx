@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AnatomyViewer, type AskedStructure, type DrawingRequest, type FocusRequest, type NotePin, type QuizTarget, type SectionReport, type SkinMode } from "@/components/AnatomyViewer";
+import type { ArCopy } from "@/components/viewer/ArStage";
 import type { StillModel } from "@/components/viewer/Beside";
 import type { WayOnSkin } from "@/components/viewer/bodyNow";
 import type { DrawingTold } from "@/components/viewer/useSkinTools";
@@ -28,11 +29,12 @@ import { ARM_SKIN, showsArms, TRUNK_SKIN } from "@/lib/skinParts";
 import { StepPlayer, StepTrack } from "@/lib/stepPlayer";
 import { listedInSteps } from "@/lib/surgeryVisibility";
 import { useLowPower } from "@/lib/useLowPower";
+import { useAr } from "./useAr";
 import { defaultCut, defaultDissection, defaultStudy, hiddenByLayer, skeleton, type CutState, type DissectionState, type PickInfo, type RulerEnd, type SkinAnchor, type StructureVisibility, type StudyState, type ViewMode } from "@/lib/viewerTypes";
 
 export type StudyMode = "guided" | "free";
 /** tools of the dock / toolbar, plus the panels reached from the "more" menu */
-export type ToolId = "layers" | "cut" | "shape" | "arm" | "note" | "study" | "quiz" | "dissection" | "structures" | "compare" | "review";
+export type ToolId = "layers" | "cut" | "shape" | "arm" | "note" | "study" | "quiz" | "dissection" | "structures" | "compare" | "ar" | "review";
 
 /** ms at every view while the whole operation plays: the time to read its labels */
 const STAGE_REST_MS = 3200;
@@ -1034,6 +1036,20 @@ export function useViewerController({ compact, active }: { compact: boolean; act
     return { kind: quiz.kind, id: quiz.id, name: landmarkById.get(quiz.id)?.name ?? quiz.id, guess: quiz.guess, finger: quiz.finger };
   }, [quiz?.kind, quiz?.id, quiz?.guess, quiz?.finger]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // ---- augmented reality ----------------------------------------------------------------------------------
+  const grab = useRef<(() => ArCopy | null) | null>(null);
+  const ar = useAr({
+    before: () => {
+      stopComparing(true);
+      leaveTools();
+      setDraft(null);
+      deselect();
+      setTool(null);
+    },
+    grab,
+    scene: JSON.stringify([viewKey, breastSettled, poseSettled, cut, dissection, shownStudy.proximity, selected, userTranslucent, stepPrefs?.skin, player.now().level, Object.keys(visibility).filter((id) => visibility[id])]),
+  });
+
   const renderViewer = (layout: "mobile" | "desktop", insets?: { top: number; bottom: number; right: number }, options?: { notes?: boolean; labels?: boolean }) =>
     lowPower === null ? null : (
       <AnatomyViewer
@@ -1084,6 +1100,8 @@ export function useViewerController({ compact, active }: { compact: boolean; act
         onSwapSides={swapSides}
         onEndComparison={() => stopComparing()}
         detail={captionNow().detail}
+        ar={ar.run}
+        grab={grab}
         skinMode={view.surgery && quiz?.kind !== "identify" ? stepPrefs?.skin ?? "auto" : "auto"}
         onSkinMode={view.surgery ? chooseSkinMode : undefined}
         userTranslucent={userTranslucent}
@@ -1164,6 +1182,8 @@ export function useViewerController({ compact, active }: { compact: boolean; act
     comparing,
     comparisons,
     liveCaption: captionNow(),
+    /** the model on a table, through the camera of the phone */
+    ar,
     tool,
     userTranslucent,
     draft,

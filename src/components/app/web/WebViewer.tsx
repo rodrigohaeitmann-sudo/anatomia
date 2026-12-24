@@ -6,6 +6,7 @@ import { typing, useDialog, usePanelFocus } from "@/components/ui/focus";
 import { Icon } from "@/components/ui/Icon";
 import { Btn, Circ, cx, Empty, Lbl, ModeToggle, ToolButton } from "@/components/ui/kit";
 import { dockTools, modeOptions, toolBadge } from "../mobile/MobileViewer";
+import { ArOverlay } from "../ArOverlay";
 import type { AppNav } from "../nav";
 import { isPrompting, ViewerPrompts } from "../Prompts";
 import { QuestionCard } from "../QuestionCard";
@@ -343,6 +344,7 @@ export function WebViewer({ ctl, nav }: { ctl: ViewerController; nav: AppNav }) 
           </aside>
         )}
       </div>
+      <ArOverlay ctl={ctl} />
     </div>
   );
 }

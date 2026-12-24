@@ -29,14 +29,16 @@ export function CameraLights({ intensity, shadows }: Props) {
   const rim = useRef<THREE.DirectionalLight>(null);
   const bounce = useRef<THREE.DirectionalLight>(null);
   const target = useMemo(() => new THREE.Object3D(), []);
-  const scratch = useMemo(() => ({ right: new THREE.Vector3(), up: new THREE.Vector3(), back: new THREE.Vector3(), looked: new THREE.Vector3() }), []);
+  const scratch = useMemo(() => ({ right: new THREE.Vector3(), up: new THREE.Vector3(), back: new THREE.Vector3(), looked: new THREE.Vector3(), eye: new THREE.Vector3() }), []);
   useEffect(() => {
     for (const light of [key, fill, rim, bounce]) if (light.current) light.current.target = target;
   }, [target]);
   useFrame(({ camera, controls }) => {
-    const { right, up, back, looked } = scratch;
+    const { right, up, back, looked, eye } = scratch;
     camera.updateMatrixWorld();
     camera.matrixWorld.extractBasis(right, up, back);
+    // (in an AR session the camera measures the room in metres: its axes are not of length 1 here)
+    for (const axis of [right, up, back]) axis.normalize();
     const orbit = controls as unknown as { target?: THREE.Vector3 } | null;
     if (orbit?.target) looked.copy(orbit.target);
     else looked.set(0, 0, 0);
@@ -54,7 +56,7 @@ export function CameraLights({ intensity, shadows }: Props) {
     // the reflections of the studio turn with the camera too
     scene.environmentRotation.y = Math.atan2(back.x, back.z);
     if (shadows && key.current) {
-      const wanted = camera.position.distanceTo(looked) * SHADOW.perDistance;
+      const wanted = eye.setFromMatrixPosition(camera.matrixWorld).distanceTo(looked) * SHADOW.perDistance;
       const half = Math.min(SHADOW.max, Math.max(SHADOW.min, Math.ceil(wanted / SHADOW.step) * SHADOW.step));
       const lens = key.current.shadow.camera;
       if (lens.right !== half) {

@@ -140,7 +140,7 @@ export function Seg<T extends string>({ options, value, onChange, className, siz
             aria-checked={on}
             tabIndex={on || !options.some((item) => item.value === value) ? 0 : -1}
             onClick={() => onChange(option.value)}
-            className={cx("flex-1 rounded-full transition-colors", size === "s" ? "h-9 text-[13.5px]" : "h-11 text-[15px]", on ? "bg-ink font-semibold text-on-ink" : "font-medium text-ink-2")}
+            className={cx("flex-1 whitespace-nowrap rounded-full transition-colors", size === "s" ? "h-9 text-[13.5px]" : "h-11 text-[15px]", on ? "bg-ink font-semibold text-on-ink" : "font-medium text-ink-2")}
           >
             {option.label}
           </button>

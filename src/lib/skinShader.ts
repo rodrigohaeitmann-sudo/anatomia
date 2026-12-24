@@ -288,6 +288,22 @@ vec3 sk_region(vec3 p) {
   return tone;
 }
 `;
+/** The same, for what is drawn without this shader (quickLook.ts). */
+export function skinRegion(x: number, y: number, z: number): [number, number, number] {
+  const { lerp, smoothstep } = THREE.MathUtils;
+  const off = Math.abs(x - 41.7);
+  const along = 0.409 * (off - 180) + 0.912 * (140 - y);
+  const arm = smoothstep(0.912 * (off - 180) + 0.409 * (y - 140), -105, -50);
+  const open = smoothstep(y - lerp(165, 85 + 0.45 * off, smoothstep(z, -90, 0)), -20, 90);
+  const near = (from: number, to: number, px: number, py: number, pz: number) => 0.8 * (1 - smoothstep(Math.hypot(off - px, y - py, z - pz), from, to));
+  const shares: [number, [number, number, number]][] = [
+    [Math.max(open, arm * (0.45 + 0.55 * smoothstep(along, 120, 420))), [0.95, 0.865, 0.81]],
+    [arm * smoothstep(along, 470, 560), [0.985, 0.9, 0.89]],
+    [near(12, 48, 172, 38, -62), [0.93, 0.88, 0.86]],
+    [near(10, 46, 246, -112, -72), [0.95, 0.87, 0.85]],
+  ];
+  return shares.reduce((tone, [share, to]) => tone.map((value, c) => value * lerp(1, to[c], share)) as [number, number, number], [1, 1, 1] as [number, number, number]);
+}
 
 const SKIN_TINT = /* glsl */ `
 diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), diffuseColor.rgb, uSkinSaturation);
@@ -401,6 +417,8 @@ export type SurfaceOptions = {
   worldPerMm: number;
   /** phones: colour and light, no micro-relief but that of the areola */
   lite?: boolean;
+  /** a skin whose triangles and normals look into the body (the sheets of the operations) */
+  inward?: boolean;
   /** the charts of both breasts at rest and their radius (mm), for the veins of the skin of the trunk */
   veins?: { charts: VeinChart[]; radius: number; amount?: { value: number } };
   /** paints the areolas; `tint`: their colour divided by that of the skin; `toMm`: see vertexPart */
@@ -410,7 +428,7 @@ export type SurfaceOptions = {
 const GLOW = new THREE.Color("#fde68a").multiplyScalar(0.45);
 
 /** Gives a material one of the procedural looks. */
-export function applySurfaceLook(material: THREE.MeshStandardMaterial, look: SurfaceLook, { worldPerMm, lite = false, veins, nac }: SurfaceOptions) {
+export function applySurfaceLook(material: THREE.MeshStandardMaterial, look: SurfaceLook, { worldPerMm, lite = false, inward = false, veins, nac }: SurfaceOptions) {
   const skin = look === "skin" || look === "nipple";
   const areola = skin && Boolean(nac);
   material.onBeforeCompile = (shader) => {
@@ -467,14 +485,16 @@ export function applySurfaceLook(material: THREE.MeshStandardMaterial, look: Sur
       // double-sided skin: where a deformed breast turns almost edge-on to the camera, thin triangles flip in screen
       // space and were shaded as the inner side (normal turned inwards), a dotted dark line along the medial wall and
       // the fold. A fragment counts as the inner side only when its normal faces away from the camera too (the inside
-      // seen through the cut borders still does).
+      // seen through the cut borders still does). On a skin that looks inwards it is the other way round: a sliver
+      // turned over among its neighbours was a dark speck on the closed skin of the operations.
       fragment = fragment.replace(
         "#include <normal_fragment_begin>",
         THREE.ShaderChunk.normal_fragment_begin.replace(
           "float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;",
-          "float faceDirection = gl_FrontFacing || dot( vNormal, vViewPosition ) > 0.0 ? 1.0 : - 1.0;",
+          `float faceDirection = ${inward ? "gl_FrontFacing && dot( vNormal, vViewPosition ) >= 0.0" : "gl_FrontFacing || dot( vNormal, vViewPosition ) > 0.0"} ? 1.0 : - 1.0;`,
         ),
       );
+      // (the camera of an AR session has units of its own, and a mm of the model has another length in them)
       // relief (mm): the fine one by its slope, so that no pixel sees its neighbours' height; raised veins and, on the
       // areola, its folds and glands by their height
       fragment = fragment.replace(
@@ -484,7 +504,7 @@ export function applySurfaceLook(material: THREE.MeshStandardMaterial, look: Sur
   vec3 skX = dFdx(vRestMm), skY = dFdy(vRestMm);
   vec2 skSlope = vec2(dot(skDetail.xyz, skX), dot(skDetail.xyz, skY))${areola ? " * (1.0 - 0.6 * nacMask)" : ""};
   float skH = ${[veins ? "0.25 * skVein" : "", areola ? "nacRelief" : ""].filter(Boolean).join(" + ") || "0.0"};
-  normal = sk_bump(-vViewPosition, normal, (skSlope + vec2(dFdx(skH), dFdy(skH))) * uWorldPerMm, faceDirection);
+  normal = sk_bump(-vViewPosition, normal, (skSlope + vec2(dFdx(skH), dFdy(skH))) * uWorldPerMm * length(viewMatrix[0].xyz), faceDirection);
 }`,
       );
       // a little variation of the roughness too
@@ -506,7 +526,7 @@ export function applySurfaceLook(material: THREE.MeshStandardMaterial, look: Sur
     }
     shader.fragmentShader = fragment;
   };
-  material.customProgramCacheKey = () => `surface-${look}${lite ? "-lite" : ""}${veins ? "-veins" : ""}${areola ? (nac?.toMm ? "-areola-now" : "-areola") : ""}`;
+  material.customProgramCacheKey = () => `surface-${look}${lite ? "-lite" : ""}${inward ? "-inward" : ""}${veins ? "-veins" : ""}${areola ? (nac?.toMm ? "-areola-now" : "-areola") : ""}`;
   return material;
 }
 
