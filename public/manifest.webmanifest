@@ -1,7 +1,7 @@
 {
   "name": "MamaFlow Anatomia",
   "short_name": "Anatomia",
-  "description": "Atlas 3D de anatomia e cirurgia mamária: packs guiados, modelo livre, anotações e modo aula.",
+  "description": "Atlas 3D de anatomia e cirurgia da mama para estudo e ensino médico: vistas guiadas, modelo livre, operações passo a passo, anotações e modo aula.",
   "id": "./",
   "start_url": "./",
   "scope": "./",

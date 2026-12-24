@@ -11,7 +11,7 @@ import { qualityOptions, sizeOptions, startOptions } from "../mobile/MobileScree
 import type { AppNav } from "../nav";
 import { HistoryContent, ReviewContent, SourcesContent } from "../AboutScreens";
 import type { ProfileSection } from "../router";
-import { AboutContent, NoteCard, useContinue, usePackProgress } from "../shared";
+import { AboutContent, NoteCard, PurposeLine, useContinue, usePackProgress } from "../shared";
 
 /** Scrolling main area beside the sidebar. */
 function Main({ children, className }: { children: ReactNode; className?: string }) {
@@ -125,6 +125,7 @@ export function WHome({ nav }: { nav: AppNav }) {
           ))}
         </div>
       </section>
+      <PurposeLine onOpen={() => nav.go({ name: "profile", section: "sobre" })} />
     </Main>
   );
 }

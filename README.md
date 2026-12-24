@@ -2,6 +2,15 @@
 
 Atlas anatômico 3D interativo para mastologia, organizado em packs de visualização.
 
+## Finalidade
+
+Material de estudo e ensino da anatomia e da cirurgia da mama, para quem se forma, ensina ou trabalha em mastologia, cirurgia plástica e áreas próximas. Mostra a mama, a parede torácica e a axila camada por camada, as formas que a mama assume (ptose e hipertrofia) e a sequência das operações: mamoplastia redutora, mastectomia e reconstrução com retalhos.
+
+- **Por que a pele aparece descoberta:** é sobre ela que se palpa, se mede e se marca uma operação. O interesse é anatômico e cirúrgico, e o texto, os rótulos e as medidas de cada vista dizem o que se estuda nela.
+- **De onde vem:** a pele e as mamas foram segmentadas das imagens de um corpo doado à ciência (Visible Human Project, NIH); os ossos, os músculos, os vasos e os nervos, de atlas publicados. Não há imagens de pacientes. As operações são reconstruções didáticas feitas sobre esse modelo.
+- **Como é conferido:** por medidas (marcos, distâncias, volumes, cortes e ângulos) contra as faixas da literatura, em `npm run check`, e por pranchas técnicas com escala e nomes. Falta a revisão por um anatomista e por cirurgiões, para a qual o app tem uma ferramenta própria.
+- **O que não é:** não substitui a avaliação de um especialista nem serve para planejar a operação de uma pessoa.
+
 ## Stack
 
 - Next.js App Router

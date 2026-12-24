@@ -28,7 +28,7 @@ import { useDialog } from "@/components/ui/focus";
 import { BackHeader, Btn, Card, Chip, Circ, cx, Empty, Group, H1, Highlight, Lbl, Pick, SearchField, Seg, Switch, Brand } from "@/components/ui/kit";
 import type { AppNav } from "../nav";
 import { HistoryContent, ReviewContent, SourcesContent } from "../AboutScreens";
-import { AboutContent, NoteCard, useContinue, usePackProgress, usePractice } from "../shared";
+import { AboutContent, NoteCard, PurposeLine, useContinue, usePackProgress, usePractice } from "../shared";
 
 // ---- frame -----------------------------------------------------------------------------------------------
 
@@ -149,6 +149,7 @@ export function MHome({ nav }: { nav: AppNav }) {
             })}
           </Group>
         </div>
+        <PurposeLine onOpen={() => nav.go({ name: "profile", section: "sobre" })} />
       </Page>
       <MTabs nav={nav} />
     </>
@@ -647,7 +648,7 @@ export const qualityOptions: { value: Quality; label: string }[] = [
 
 /** pages about the model, each with its own address (#/ajustes/<id>) */
 export const aboutTitles = {
-  sobre: { title: "Sobre o modelo", sub: "Como usar, de que é feito e o que é esquemático" },
+  sobre: { title: "Sobre o modelo", sub: "Para que serve, como usar, de que é feito e o que é esquemático" },
   fontes: { title: "Fontes e licenças", sub: "Visible Human, BodyParts3D, Z-Anatomy e literatura" },
   historico: { title: "Histórico do modelo", sub: "O que mudou em cada versão, com as medidas" },
   revisao: { title: "Revisão por especialista", sub: "Achados por pack, com o estado e a resposta de cada um" },

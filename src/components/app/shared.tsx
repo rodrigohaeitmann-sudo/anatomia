@@ -230,10 +230,32 @@ export function MoreList({ ctl, onTool, onClose }: { ctl: ViewerController; onTo
   );
 }
 
-/** Model description, credits and licences. */
+/** What the app is for, in a line, on the two home screens (the rest is in "Sobre o modelo"). */
+export function PurposeLine({ onOpen }: { onOpen: () => void }) {
+  return (
+    <p className="text-[13.5px] leading-relaxed text-muted">
+      Atlas de anatomia e cirurgia da mama, para estudo e ensino médico. As figuras são de um modelo anatômico, não de pacientes.{" "}
+      <button type="button" onClick={onOpen} className="font-semibold text-ink-2 underline decoration-line underline-offset-4 hover:text-ink">
+        Sobre o modelo
+      </button>
+    </p>
+  );
+}
+
+/** What the app is for, how it is used, model description, credits and licences. */
 export function AboutContent() {
   return (
     <div className="flex flex-col gap-5 text-[14.5px] leading-relaxed text-ink-2">
+      <section>
+        <Lbl as="h2" className="mb-1.5">Finalidade</Lbl>
+        <p>
+          Atlas para estudo e ensino da anatomia e da cirurgia da mama, dirigido a quem se forma, ensina ou trabalha em mastologia, cirurgia plástica e áreas próximas: as camadas, os vasos, os nervos e a drenagem, as formas que a mama assume e a sequência das operações.
+        </p>
+        <p className="mt-2">
+          A mama, o tórax e a axila aparecem descobertos porque é sobre a pele que se palpa, se mede e se marca. A pele e as mamas foram segmentadas das imagens de um corpo doado à ciência (Visible Human Project). Nenhuma figura é de paciente, e as operações são
+          reconstruções didáticas feitas sobre esse modelo, com os planos e as medidas de cada técnica.
+        </p>
+      </section>
       <section>
         <Lbl as="h2" className="mb-1.5">Como usar</Lbl>
         <ul className="flex list-disc flex-col gap-1 pl-5">
