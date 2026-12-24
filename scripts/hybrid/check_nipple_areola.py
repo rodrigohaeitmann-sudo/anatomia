@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Checks of the nipple-areola complex (nipple_areola.py), read back from what the app loads.
 
-  * on the skin: at rest and in the five states of the breast, on both sides, the border of the nipple lies just under the
+  * on the skin: at rest and in every state of the breast, on both sides, the border of the nipple lies just under the
     skin (no gap, no step), the plate of the areola lies wholly under it, and the nipple is as tall as its scale says: the
     skin stretches, the nipple does not;
   * ducts: in every state they go into the nipple through its neck and stay under the plate of the areola round it;

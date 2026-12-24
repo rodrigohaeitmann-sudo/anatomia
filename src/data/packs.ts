@@ -6,7 +6,7 @@
  */
 import { mammaplastyFolder, mammaplastyGroups, mammaplastyOverviewPack } from "@/data/mammaplasty";
 import { reconstructionGroup } from "@/data/reconstruction";
-import { breastStates, measurementsOf } from "@/lib/breastStates";
+import { atLevel, betweenNipples, breastStates, measurementsOf, referenceBreast } from "@/lib/breastStates";
 import type { SectionAxis } from "@/lib/sectioning";
 import type { SkinWindow } from "@/lib/viewerTypes";
 
@@ -176,6 +176,28 @@ export const packGroups: PackGroup[] = [
               "A mama ocupa da 2ª à 6ª costela, da borda esternal à linha axilar média",
               "Cerca de 2/3 repousam sobre o peitoral maior e 1/3 sobre o serrátil anterior",
               "A cauda axilar (Spence) se estende pela borda inferolateral do peitoral maior até a axila",
+            ],
+          },
+          {
+            id: "topografia",
+            title: "Topografia no tórax",
+            description: "A mama de referência sobre as costelas, no lugar em que os livros a descrevem: mamilo no 4º espaço intercostal, pouco lateral à linha hemiclavicular, e sulco inframamário na 6ª costela.",
+            structures: ["skin", "breast", "breast-fat", "nipple-areola", "contralateral-breast", ...thoracicCage, "axilla"],
+            focus: ["nipple-areola", ...thoracicCage],
+            orientation: "anterior",
+            anchor: "breastCenter",
+            breast: referenceBreast.id,
+            labels: [
+              { structure: "nipple-areola", near: "nipple", text: `Mamilo: ${measurementsOf(referenceBreast.id).nippleLevel}` },
+              { structure: "skin", near: "inframammaryFold", text: `Sulco inframamário: ${measurementsOf(referenceBreast.id).foldLevel}` },
+              { structure: "costal-cartilages", near: "nipple", nearOffsetMm: [58, 45, -88], text: "4ª cartilagem costal" },
+              { structure: "costal-cartilages", near: "nipple", nearOffsetMm: [50, -24, -76], text: "6ª cartilagem costal" },
+            ],
+            relations: [
+              `Nesta forma: ${breastFacts(referenceBreast.id)}`,
+              `Fúrcula e mamilos marcam um triângulo quase equilátero: ${cm(measurementsOf(referenceBreast.id).notchToNippleMm)} cm da fúrcula a cada mamilo e ${cm(betweenNipples(referenceBreast.id))} cm entre os mamilos`,
+              `A mama do exame de origem é a mesma, mais baixa e mais lateral: mamilo ${atLevel(measurementsOf(null).nippleLevel!)}, a ${cm(measurementsOf(null).nippleToMidlineMm)} cm da linha média, e sulco ${atLevel(measurementsOf(null).foldLevel!)}. A ferramenta Forma troca uma pela outra, e Comparar as põe lado a lado`,
+              "A posição varia de pessoa para pessoa, com a idade, o peso e as gestações: na cirurgia mandam as medidas do paciente",
             ],
           },
           {

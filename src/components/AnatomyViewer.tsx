@@ -798,7 +798,7 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
           const step = (now: number) => {
             if (!live()) return resolve();
             const k = duration ? Math.min(1, (now - start) / duration) : 1;
-            run.level = from + (target - from) * ease(k);
+            run.level = k < 1 ? from + (target - from) * ease(k) : target;
             handleRef.current?.setBreastLevel(run.level);
             if (k < 1) requestAnimationFrame(step);
             else resolve();
@@ -999,7 +999,7 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
   // the chart itself, to carry loose overlay points (skin markings, perforator zones) with the breast
   const [breastSides, setBreastSides] = useState<Record<BreastSideId, BreastSide> | null>(null);
   useEffect(() => {
-    if (settledBreast <= 0 || breastSides) return;
+    if (!settledBreast || breastSides) return;
     let alive = true;
     loadBreastSides()
       .then((sides) => alive && setBreastSides(sides))
@@ -1011,7 +1011,7 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
   const mats = useMemo(() => boneMatrices(settledPose, 1), [settledPose]);
   /** where the point the view turns round is now, with the arm and the breast as they are */
   const anchorNow = useMemo(() => {
-    if ((!settledPose && settledBreast <= 0) || animating || focusAnchor || !handle || view.follow === false) return anchor;
+    if ((!settledPose && !settledBreast) || animating || focusAnchor || !handle || view.follow === false) return anchor;
     return handle.snap.follow(anchor);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settledPose, settledBreast, animating, Boolean(focusAnchor), handle, anchor[0], anchor[1], anchor[2], view.follow]);
@@ -1104,8 +1104,8 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
     const { strokes, reference, compared } = drawing;
     const line = compared && reference?.line ? skinMarkings.find((item) => item.id === reference.line!.marking) : undefined;
     // the lines of the body go with the breast, as the markings on the skin do
-    if (!compared || !reference || (line && settledBreast > 0 && !breastSides)) return { strokes, reference: null };
-    const points = line ? (settledBreast > 0 && breastSides ? displacePoints(breastSides, line.points, settledBreast) : line.points) : [];
+    if (!compared || !reference || (line && settledBreast && !breastSides)) return { strokes, reference: null };
+    const points = line ? (settledBreast && breastSides ? displacePoints(breastSides, line.points, settledBreast) : line.points) : [];
     return { strokes, reference: { lines: line ? [{ id: line.id, label: reference.label, points: points.map((p): Landmark => [p[0] / mm, p[1] / mm, p[2] / mm]) }] : [], meshes: reference.marking?.meshes } };
   }, [drawing, settledBreast, breastSides]);
   const skinTools = useSkinTools({
@@ -1131,17 +1131,17 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
   const lensOver = skinTools.found?.under?.depthMm ?? (skinTools.answer ? v3(skinTools.answer.way.to).distanceTo(v3(skinTools.answer.landmark)) : 0);
   // skin markings and perforator zones are drawn on the trunk skin, which does not follow the arm (anatomical
   // position only) but does carry the breast: in a breast state their points go through the same map
-  const overSkin = !settledPose && !animating && (settledBreast <= 0 || Boolean(breastSides));
+  const overSkin = !settledPose && !animating && (!settledBreast || Boolean(breastSides));
   const zones = useMemo(() => {
     if (!overSkin) return [];
     const shown = perforatorZones.filter((zone) => study.zones.includes(zone.id));
-    if (settledBreast <= 0 || !breastSides) return shown;
+    if (!settledBreast || !breastSides) return shown;
     const move = (strip: Zone["strip"]) => ({ left: displacePoints(breastSides, strip.left, settledBreast), right: displacePoints(breastSides, strip.right, settledBreast) });
     return shown.map((zone) => ({ ...zone, strip: move(zone.strip), emphasis: zone.emphasis ? move(zone.emphasis) : zone.emphasis }));
   }, [study.zones, overSkin, settledBreast, breastSides]);
   const markings = useMemo(() => {
     if (!overSkin || !study.markings) return [];
-    if (settledBreast <= 0 || !breastSides) return skinMarkings;
+    if (!settledBreast || !breastSides) return skinMarkings;
     return skinMarkings.map((item) => ({ ...item, points: displacePoints(breastSides, item.points, settledBreast) }));
   }, [study.markings, overSkin, settledBreast, breastSides]);
   /** the names of those lines and zones join the pins, which make room for each other */

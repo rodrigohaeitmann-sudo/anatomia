@@ -28,9 +28,9 @@ from __future__ import annotations
 import numpy as np
 from scipy.interpolate import LinearNDInterpolator, PchipInterpolator
 
-STATE_IDS = ("rest", "ptose-1", "ptose-2", "ptose-3", "g3", "g4")
-AREOLA_MM = {"rest": 40.0, "ptose-1": 50.0, "ptose-2": 56.0, "ptose-3": 65.0, "g3": 75.0, "g4": 90.0}
-NIPPLE_SCALE = {"rest": 1.0, "ptose-1": 1.03, "ptose-2": 1.06, "ptose-3": 1.12, "g3": 1.18, "g4": 1.28}
+STATE_IDS = ("rest", "ptose-1", "ptose-2", "ptose-3", "g3", "g4", "referencia")
+AREOLA_MM = {"rest": 40.0, "ptose-1": 50.0, "ptose-2": 56.0, "ptose-3": 65.0, "g3": 75.0, "g4": 90.0, "referencia": 40.0}
+NIPPLE_SCALE = {"rest": 1.0, "ptose-1": 1.03, "ptose-2": 1.06, "ptose-3": 1.12, "g3": 1.18, "g4": 1.28, "referencia": 1.0}
 
 # Tips of the nipples of the HRA model (mm, viewer frame) as measured on the model shipped until December 2026: the origin
 # of the breast charts. Kept as numbers because the meshes they were measured on are no longer in the model;
@@ -394,7 +394,7 @@ def foot(v: np.ndarray, f: np.ndarray, tip: np.ndarray, axis: tuple[float, float
 
 def complex_on(v: np.ndarray, f: np.ndarray, side: str, axis: tuple[float, float] = CHART_AXIS, carry=None) -> Complex:
     """The complex of a side on the skin (v, f: mm, viewer frame), at rest and, with `carry` (points at rest -> their places
-    in the five states), in every state."""
+    in the states of build_breast.py), in every state."""
     tip = np.array(NIPPLE_TIP[side])
     lateral = -1.0 if side == "op" else 1.0
     v, f = patch(v, f, tip)

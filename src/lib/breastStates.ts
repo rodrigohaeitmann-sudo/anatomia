@@ -6,7 +6,7 @@
 import data from "@/data/breastModel.json";
 import habitusData from "@/data/habitusModel.json";
 import { assetUrl } from "@/lib/assets";
-import { blendStates, BreastSide, nacFrameAt, NippleAreola, type BreastModelParams, type BreastSideData, type BreastStateData, type NacPart } from "@/lib/breastMap";
+import { blendStates, BreastSide, nacFrameAt, NippleAreola, REFERENCE_LEVEL, type BreastModelParams, type BreastSideData, type BreastStateData, type NacPart } from "@/lib/breastMap";
 import { Habitus, type HabitusData } from "@/lib/habitusMap";
 
 export type BreastSideId = "op" | "contra";
@@ -24,6 +24,9 @@ export type BreastMeasurement = {
   nippleToMidlineMm: number;
   projectionMm: number;
   nipple: [number, number, number];
+  /** the rib or the intercostal space at the height of the nipple and of the fold ("4º espaço intercostal"); null below the ribs */
+  nippleLevel: string | null;
+  foldLevel: string | null;
   regnault: string;
   /** volume of the mound in front of the trunk surface, and its gain over the breast as scanned */
   volumeMl: number;
@@ -52,12 +55,20 @@ export const breastSkinMesh = raw.skin;
 export const breastCharts = (["op", "contra"] as const).map((side) => ({ xc: raw.sides[side].xc, zc: raw.sides[side].zc, y0: raw.sides[side].y0, s: raw.sides[side].s, u: raw.sides[side].nippleChart[0] }));
 export const breastChartRadius = raw.rref;
 
-/** Position of a state on the morph axis: 0 = the model as scanned, k = k-th state. */
-export const breastLevel = (id: string | null | undefined) => (id ? breastStates.findIndex((state) => state.id === id) + 1 : 0);
-export const breastStateAt = (level: number) => (level >= 1 ? breastStates[Math.round(level) - 1] ?? null : null);
+/** The breast of reference, a didactic one: that of the model where the books place it (docs/plano-revisao-modelos.md, 2.4). */
+export const referenceBreast = breastStates.find((state) => state.shift)!;
+/** The shapes to choose from: the two breasts without ptosis (null = the model as scanned) and those with it, by degree. */
+export const breastChoices: (string | null)[] = [null, referenceBreast.id, ...breastStates.filter((state) => !state.shift).map((state) => state.id)];
+
+/** Position of a state on the morph axis: 0 = the model as scanned, k = k-th state, -1 = the breast of reference. */
+export const breastLevel = (id: string | null | undefined) => (!id ? 0 : id === referenceBreast.id ? REFERENCE_LEVEL : breastStates.findIndex((state) => state.id === id) + 1);
+export const breastStateAt = (level: number) => (level <= REFERENCE_LEVEL / 2 ? referenceBreast : level >= 1 ? breastStates[Math.round(level) - 1] ?? null : null);
 
 /** Measurements of the operative breast in a state ("rest" = no state). */
 export const measurementsOf = (id: string | null | undefined, side: BreastSideId = "op") => breastMeasurements[side][id ?? "rest"];
+
+/** "no 4º espaço intercostal", "na 6ª costela"; with "d", "do 4º espaço intercostal", "da 6ª costela". */
+export const atLevel = (level: string, word: "n" | "d" = "n") => `${word}${level.endsWith("costela") ? "a" : "o"} ${level}`;
 
 /** From one nipple to the other, in a straight line (mm). */
 export function betweenNipples(id: string | null | undefined) {
@@ -146,7 +157,7 @@ export function gatherDucts(name: string, positions: ArrayLike<number>, deltas: 
 
 /** Carries loose points (markings, anchors) to a breast level; points outside the breasts are returned as they are. */
 export function displacePoints<P extends [number, number, number]>(sides: Record<BreastSideId, BreastSide>, points: P[], level: number): P[] {
-  if (level <= 0 || !points.length) return points;
+  if (!level || !points.length) return points;
   // markings and anchors lie on the skin
   const deltas = breastDisplacements(sides, ["op", "contra"], points.flat(), "skin");
   if (!deltas) return points;

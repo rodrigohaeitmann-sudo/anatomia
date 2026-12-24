@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { stretchSummary } from "@/lib/armPoseSummary";
 import { armPoseById, armPoses } from "@/lib/armPoses";
-import { betweenNipples, breastStateById, breastStates, habitusOf, measurementsOf } from "@/lib/breastStates";
+import { atLevel, betweenNipples, breastChoices, breastShort, breastStateById, habitusOf, measurementsOf } from "@/lib/breastStates";
 import { modelStructures } from "@/lib/modelConfig";
 import { deleteNote } from "@/lib/store";
 import { hiddenByLayer } from "@/lib/viewerTypes";
@@ -49,12 +49,9 @@ export function ShapePanel({ ctl, columns = 3 }: { ctl: ViewerController; column
   return (
     <div className="flex flex-col gap-3.5">
       <div className="flex flex-wrap gap-2">
-        <Pick size="s" on={state === null} disabled={Boolean(ctl.breastLock) && state !== null} onClick={() => ctl.chooseBreast(null)}>
-          Sem ptose
-        </Pick>
-        {breastStates.map((item) => (
-          <Pick key={item.id} size="s" on={state === item.id} disabled={Boolean(ctl.breastLock) && state !== item.id} onClick={() => ctl.chooseBreast(item.id)} title={item.label}>
-            {item.short.replace(/^Ptose /, "Grau ")}
+        {breastChoices.map((id) => (
+          <Pick key={id ?? "exame"} size="s" on={state === id} disabled={Boolean(ctl.breastLock) && state !== id} onClick={() => ctl.chooseBreast(id)} title={id ? breastStateById.get(id)?.label : "Mama do modelo, sem ptose"}>
+            {breastShort(id).replace(/^Ptose /, "Grau ")}
           </Pick>
         ))}
       </div>
@@ -66,7 +63,8 @@ export function ShapePanel({ ctl, columns = 3 }: { ctl: ViewerController; column
       </div>
       <p className="text-[13.5px] leading-normal text-ink-2">
         {!settled && <span className="font-semibold text-ink">Ajustando a forma… </span>}
-        {active ? active.description : "Mama como no exame de origem (Visible Human Female): mamilo acima do sulco inframamário."}
+        {active ? active.description : "Mama como no exame de origem (Visible Human Female): mamilo acima do sulco inframamário. É mais baixa e lateral que a descrita nos livros: compare com a Referência."}
+        {!active?.shift && measured.nippleLevel && measured.foldLevel && <span> No tórax, o mamilo fica na altura {atLevel(measured.nippleLevel, "d")} e o sulco, na altura {atLevel(measured.foldLevel, "d")}.</span>}
         <span className="text-muted"> Regnault: {regnault}. Fúrcula–mamilo e mamilo–sulco ao longo da pele; as outras distâncias, em linha reta.</span>
         {reduction && <span className="text-muted"> {reduction}</span>}
         {habitusText && <span className="text-muted"> {habitusText}</span>}

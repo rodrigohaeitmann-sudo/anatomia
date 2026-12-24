@@ -8,6 +8,7 @@ import { manipulations as manipulationDefs } from "@/data/surgicalSpaces";
 import { deltaUnit, influencesAt, loadPose, variantOf } from "@/lib/armPoses";
 import { buildSchematicMeshes, loadPlan, planPieceMeshes, schematicMeshNames, sheetVertices, tubeClearance, tubeFollow, tubeVertices, type SheetSpec, type TubeSpec } from "@/lib/breastAnatomy";
 import { breastChartRadius, breastCharts, breastDisplacements, breastLevel, breastMeshSides, breastSideIds, breastSkinMesh, breastStates, ductMeshes, gatherDucts, loadBreastSides, nacDisplacements, nacFrame, nacMeshes, nacMeshName, type BreastSideId } from "@/lib/breastStates";
+import { levelShares } from "@/lib/breastMap";
 import { applyCaps, applySurfaceLook, loadSkinTextures, makeNacUniforms, placeNac, restAttributes, skinUniforms, type NacUniforms, type SurfaceLook } from "@/lib/skinShader";
 import { lensDepthMaterial, withLens } from "@/lib/skinLens";
 import { signedDistance, WINDOW_REACH, windowDepthMaterial, withWindow } from "@/lib/skinWindow";
@@ -525,6 +526,9 @@ function nacPaintOf(record: ModelMeshRecord, toMm: () => THREE.Matrix4): NacPain
   return pigmented ? nacFixedAt(operation ? breastLevel(stepCaseOf(technique!)) : 0) : null;
 }
 
+/** the level of the last shape without the dilated veins of gigantomastia */
+const VEINS_FROM = breastLevel("g4") - 1;
+
 /** tissues that carry the attributes of the procedural looks */
 const LOOK_TISSUES = new Set<string>(["skin", "areola", "nipple", "fat", "gland"]);
 /** those lit as skin, whose shade depends on how sharply they bend */
@@ -725,14 +729,14 @@ export function HybridModel(props: Props) {
   // the chart of the breast at rest), so in those views neither has the other
   const operated = useRef(false);
   const showVeins = () => {
-    const veins = operated.current ? 0 : Math.min(Math.max(breast.current.level - (breastStates.length - 1), 0), 1);
+    const veins = operated.current ? 0 : Math.min(Math.max(breast.current.level - VEINS_FROM, 0), 1);
     skinUniforms.uVeins.value = veins * veins * (3 - 2 * veins);
   };
   const setBreastLevel = (level: number) => {
     breast.current.level = level;
     showVeins();
     placeNacAt(nacNow, level);
-    const influences = levelInfluences(level, breastStates.length);
+    const influences = levelShares(level, breastStates.length);
     for (const mesh of breast.current.meshes) writeInfluences(mesh, "state", influences);
     invalidate();
   };

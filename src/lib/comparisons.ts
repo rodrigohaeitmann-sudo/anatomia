@@ -1,7 +1,7 @@
 import type { Pack, PackView } from "@/data/packs";
 import { armPoses, poseShort } from "@/lib/armPoses";
 import { allPacks, packEntry } from "@/lib/catalog";
-import { breastShort, breastStates } from "@/lib/breastStates";
+import { breastChoices, breastShort } from "@/lib/breastStates";
 import { isReconstruction, stepCaseOf, stepFramesOf } from "@/lib/mammaplastySteps";
 import { StepTrack } from "@/lib/stepPlayer";
 
@@ -79,7 +79,7 @@ export function comparisonsOf(packId: string | null, index: number, breast: stri
   if (pack && view?.surgery) return ofOperation(pack, view, view.surgery.technique);
   const with_ = (id: string, label: string, right: Other): Comparison => ({ id, label, hint: "", left: null, right });
   const groups: ComparisonGroup[] = [
-    { title: "Outra forma da mama", short: true, items: [null, ...breastStates.map((state) => state.id)].filter((id) => id !== breast).map((id) => with_(`forma:${id ?? "exame"}`, breastShort(id), { breast: id })) },
+    { title: "Outra forma da mama", short: true, items: breastChoices.filter((id) => id !== breast).map((id) => with_(`forma:${id ?? "exame"}`, breastShort(id), { breast: id })) },
     { title: "Outra posição do braço", short: true, items: [null, ...armPoses.map((item) => item.id)].filter((id) => id !== pose).map((id) => with_(`braco:${id ?? "anatomica"}`, poseShort(id), { pose: id })) },
   ];
   const others = pack?.views.flatMap((item, k): Comparison[] => (k === index ? [] : [{ id: item.id, label: item.title, hint: item.breast ? breastShort(item.breast) : "", left: null, right: { packId: pack.id, index: k } }])) ?? [];

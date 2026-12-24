@@ -2,7 +2,7 @@
 // src/lib/subdivide.ts driven by the deformed edge length (breast maps of src/lib/breastMap.ts and body habitus of
 // src/lib/habitusMap.ts, as HybridModel.prepareBreast does), then per state the longest deformed edge over the moving
 // skin and the error of the normals the app computes (facets of the deformed mesh) against the normals of the smooth
-// surface carried by the map (finite differences, on a sample of vertices). Vertices in a crease of the rest skin (the
+// surface carried by the map (finite differences, on every vertex). Vertices in a crease of the rest skin (the
 // natal cleft, the navel) have no normal to compare: a facet around them turns more than CREASED_DEG from their own.
 // Usage: node scripts/hybrid/check_skin_app.mjs [--report]   (after decode_model.mjs, with and without --mobile)
 import { readFileSync } from "node:fs";
@@ -14,7 +14,9 @@ import { Habitus } from "../../src/lib/habitusMap.ts";
 import { SKIN_REFINEMENT, refineStretched } from "../../src/lib/subdivide.ts";
 
 // normals of the facets against the carried ones: p95, and the worst vertex (the inframammary fold is a real crease)
-const LIMITS = { normalP95Deg: 2.5, normalMaxDeg: 40 };
+// (at the bottom of the crease between a large breast and the chest the map folds the skin within a few millimetres: a
+// handful of vertices there may look elsewhere)
+const LIMITS = { normalP95Deg: 2.5, normalMaxDeg: 40, normalOver: 6 };
 const CREASED_DEG = 50;
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -111,7 +113,6 @@ for (const [variant, dir] of [["desktop", "model-meshes"], ["phone", "model-mesh
     }
   }
   console.log(`${variant}: ${pos.length / 3} → ${count} vértices (+${added}) em ${elapsed.toFixed(0)} ms; ${creased.reduce((s, x) => s + x, 0)} vértices em dobras da pele em repouso`);
-  const rng = (() => { let s = 7; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
   deltas.forEach((frame, k) => {
     let longest = 0;
     const moving = new Uint8Array(count);
@@ -124,13 +125,12 @@ for (const [variant, dir] of [["desktop", "model-meshes"], ["phone", "model-mesh
         longest = Math.max(longest, d / mm);
       }
     }
-    // normals of the deformed facets against the normal carried by the map, on up to 3000 moving vertices
+    // normals of the deformed facets against the normal carried by the map, on every moving vertex
     const posed = new Float32Array(rest.length);
     for (let i = 0; i < rest.length; i++) posed[i] = rest[i] + frame[i];
     const facet = vertexNormals(posed, index, count);
     const sample = [];
-    const share = 3000 / Math.max(1, moving.reduce((s, x) => s + x, 0));
-    for (let i = 0; i < count; i++) if (moving[i] && !border[i] && !creased[i] && rng() < share) sample.push(i);
+    for (let i = 0; i < count; i++) if (moving[i] && !border[i] && !creased[i]) sample.push(i);
     const h = 0.5 * mm;
     const probes = new Float32Array(sample.length * 12);
     const t1 = new THREE.Vector3(), t2 = new THREE.Vector3(), n = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
@@ -165,9 +165,10 @@ for (const [variant, dir] of [["desktop", "model-meshes"], ["phone", "model-mesh
     }
     const p95 = angles[Math.floor(angles.length * 0.95)] ?? 0;
     const max = angles[angles.length - 1] ?? 0;
-    const ok = longest <= edgeMm * 1.05 && p95 <= LIMITS.normalP95Deg && max <= LIMITS.normalMaxDeg;
+    const over = angles.filter((angle) => angle > LIMITS.normalMaxDeg).length;
+    const ok = longest <= edgeMm * 1.05 && p95 <= LIMITS.normalP95Deg && over <= LIMITS.normalOver;
     if (!ok) failed = true;
-    console.log(`   ${states[k].padEnd(8)} maior aresta ${longest.toFixed(1)} mm (limite ${edgeMm}); normal: p95 ${p95.toFixed(1)}°, máx ${max.toFixed(1)}° (${angles.length} vértices)${ok ? "" : "  <-- acima do limite"}`);
+    console.log(`   ${states[k].padEnd(8)} maior aresta ${longest.toFixed(1)} mm (limite ${edgeMm}); normal: p95 ${p95.toFixed(1)}°, máx ${max.toFixed(1)}°, ${over} acima de ${LIMITS.normalMaxDeg}° (${angles.length} vértices)${ok ? "" : "  <-- acima do limite"}`);
   });
 }
 if (failed && !process.argv.includes("--report")) {
