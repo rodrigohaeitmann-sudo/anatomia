@@ -17,8 +17,12 @@ export type AnchoredPoint = { structure: string; near: string; nearOffsetMm?: [n
 
 export type PackLabel = AnchoredPoint & {
   text: string;
-  /** what it points at lies behind something at the camera of the view, on purpose: drawn pale and never asked by name */
+  /** what it points at lies behind something at the camera of the view, on purpose: always drawn, pale, and never asked by name */
   behind?: true;
+  /** it names a face of the cut: the pin stands on what the plane opens of the structure, nearest to `near`, and goes with it */
+  onCut?: true;
+  /** with `onCut`, the name of one piece of the structure (a bone, a vessel), the nearest to `near`: the pin never goes to another */
+  part?: true;
   /**
    * It tells a place and not the whole structure: when something covers it in the view, the pin may go this far (mm) to be
    * seen. Without it the pin goes to the nearest part of the mesh that is seen; on the skin it goes SKIN_ROAM_MM at most.
@@ -42,8 +46,9 @@ export type PackView = {
   /** structures emphasised (glow); the rest stays for context */
   focus?: string[];
   orientation: ViewOrientation;
-  /** landmark key or structure id the camera orbits around */
+  /** landmark key or structure id the camera orbits around, and how far (mm) from it */
   anchor?: string;
+  anchorOffsetMm?: [number, number, number];
   /** < 1 = closer */
   distance?: number;
   /** degrees the camera goes to its right and up from where the orientation puts it */
@@ -120,9 +125,10 @@ const breastFacts = (state: string | null) => {
 // at eye level it would show beside the near breast.
 const ptosisProfileStructures = ["skin", "nipple-areola"];
 const ptosisSurface = [...ptosisProfileStructures, "contralateral-breast"];
-const ptosisLabels: PackLabel[] = [
+const ptosisLabels = (hanging: boolean): PackLabel[] => [
   { structure: "nipple-areola", near: "nipple", text: "Mamilo" },
-  { structure: "skin", near: "inframammaryFold", text: "Sulco inframamário (fixo)" },
+  // (the breast that hangs over the fold hides it)
+  { structure: "skin", near: "inframammaryFold", text: "Sulco inframamário (fixo)", ...(hanging && { behind: true }) },
   { structure: "skin", near: "nipple", nearOffsetMm: [0, 60, -25], text: "Polo superior" },
   { structure: "skin", near: "nipple", nearOffsetMm: [0, -32, -8], text: "Polo inferior", roamMm: 40 },
 ];
@@ -140,10 +146,27 @@ const ptosisProfile = (index: number, extra: string[]): PackView => {
     follow: false,
     distance: 0.9,
     breast: state.id,
-    labels: ptosisLabels,
+    labels: ptosisLabels(true),
     relations: [`No modelo: ${breastFacts(state.id)}`, ...extra],
   };
 };
+
+/** The name of a face of the cut, at a place told from a landmark (mm). */
+const onCut = (structure: string, near: string, nearOffsetMm: [number, number, number], text: string, more?: Partial<PackLabel>): PackLabel => ({ structure, near, nearOffsetMm, text, onCut: true, ...more });
+/** The breast on the plane through the nipple, over the chest wall. */
+const sagittalLayers: PackLabel[] = [
+  onCut("breast-fat", "breastCenter", [-11, 32, -4], "Tecido adiposo"),
+  onCut("breast", "nipple", [0, -16, -35], "Lobos da glândula"),
+  onCut("pectoralis-major", "breastCenter", [-11, 58, -62], "Peitoral maior"),
+  onCut("pectoralis-minor", "breastCenter", [-11, 57, -90], "Peitoral menor"),
+  onCut("chest-wall", "breastCenter", [-11, 9, -81], "5ª costela", { part: true }),
+];
+const hangingLayers: PackLabel[] = [
+  onCut("skin", "nipple", [0, 60, -30], "Pele do polo superior", { roamMm: 40 }),
+  { structure: "nipple-areola", near: "nipple", text: "Papila" },
+  ...sagittalLayers,
+  onCut("skin", "inframammaryFold", [-17, 0, 0], "Sulco inframamário (fixo)", { roamMm: 15 }),
+];
 
 export const packGroups: PackGroup[] = [
   {
@@ -225,6 +248,13 @@ export const packGroups: PackGroup[] = [
             anchor: "breastCenter",
             distance: 0.7,
             cut: { axis: "sagittal", at: "nipple" },
+            labels: [
+              onCut("skin", "nipple", [0, 55, -30], "Pele"),
+              { structure: "nipple-areola", near: "nipple", text: "Papila" },
+              ...sagittalLayers,
+              onCut("pectoral-fascia", "breastCenter", [-11, 12, -40], "Fáscia peitoral, atrás do espaço retromamário"),
+              onCut("intercostal-muscles", "breastCenter", [-11, -14, -72], "Intercostais"),
+            ],
             relations: ["Sequência anteroposterior: pele → gordura subcutânea → glândula → espaço retromamário → fáscia peitoral → peitoral maior → peitoral menor/costelas", "A espessura do corpo adiposo define a cobertura em reconstrução pré-peitoral"],
           },
           {
@@ -233,8 +263,24 @@ export const packGroups: PackGroup[] = [
             description: "Plano axial mostrando mama, peitorais, parede costal, vasos torácicos internos e o grande dorsal no mesmo nível.",
             structures: ["skin", ...breastParts, "contralateral-breast", "pectoralis-major", "contralateral-pectoral", "serratus-anterior", "latissimus-dorsi", "intercostal-muscles", ...thoracicCage, "internal-thoracic-vessels", "axilla"],
             orientation: "anterior",
+            turn: [0, 50],
             anchor: "breastCenter",
+            anchorOffsetMm: [82, -14, -84],
+            distance: 0.8,
             cut: { axis: "transverse", at: "nipple" },
+            labels: [
+              onCut("skin", "nipple", [-28, 0, -24], "Pele"),
+              { structure: "nipple-areola", near: "nipple", text: "Papila" },
+              onCut("breast-fat", "breastCenter", [36, -14, 0], "Tecido adiposo"),
+              onCut("breast", "nipple", [25, 0, -19], "Lobos da glândula"),
+              onCut("pectoralis-major", "breastCenter", [27, -14, -33], "Peitoral maior"),
+              onCut("internal-thoracic-vessels", "breastCenter", [63, -14, -38], "Vasos torácicos internos (na bifurcação)", { part: true }),
+              onCut("costal-cartilages", "breastCenter", [67, -14, -28], "Cartilagem costal"),
+              onCut("intercostal-muscles", "breastCenter", [-3, -14, -68], "Intercostais"),
+              onCut("serratus-anterior", "breastCenter", [-36, -14, -172], "Serrátil anterior"),
+              onCut("latissimus-dorsi", "latissimusCenter", [-58, 57, 21], "Grande dorsal"),
+              onCut("chest-wall", "breastCenter", [98, -14, -179], "9ª vértebra torácica", { part: true }),
+            ],
             relations: ["Os vasos torácicos internos ficam ~1–2 cm lateral ao esterno, profundos às cartilagens", "Lateralmente, a mama alcança a borda anterior do grande dorsal"],
           },
         ],
@@ -254,7 +300,7 @@ export const packGroups: PackGroup[] = [
             anchor: "breastProfile",
             follow: false,
             distance: 0.9,
-            labels: ptosisLabels,
+            labels: ptosisLabels(false),
             relations: [
               `No modelo: ${breastFacts(null)}`,
               "Regnault classifica a ptose pela posição do mamilo em relação ao sulco inframamário e ao contorno inferior da mama",
@@ -304,7 +350,7 @@ export const packGroups: PackGroup[] = [
               { structure: "breast", near: "nipple", text: "Glândula deslizada" },
               { structure: "breast-ligaments", near: "breastCenter", text: "Ligamentos de Cooper alongados" },
               { structure: "pectoralis-major", near: "breastCenter", nearOffsetMm: [0, 60, 0], text: "Peitoral maior (não se move)" },
-              { structure: "skin", near: "inframammaryFold", text: "Sulco inframamário" },
+              { structure: "skin", near: "inframammaryFold", text: "Sulco inframamário", behind: true },
             ],
             relations: [
               "O plano de deslizamento é o espaço retromamário, entre a fáscia superficial profunda e a fáscia peitoral",
@@ -319,9 +365,11 @@ export const packGroups: PackGroup[] = [
             structures: ["skin", ...breastParts, "pectoral-fascia", "pectoralis-major", "pectoralis-minor", "intercostal-muscles", ...thoracicCage],
             orientation: "lateral",
             anchor: "breastCenter",
+            anchorOffsetMm: [0, 0, 5],
             distance: 0.75,
             breast: "ptose-2",
             cut: { axis: "sagittal", at: "nipple" },
+            labels: hangingLayers,
             relations: ["O polo inferior pende à frente da pele abaixo do sulco, sem atravessá-la", "Compare com Anatomia da mama → Corte sagital pelo mamilo (mesmo plano, sem ptose)"],
           },
           {
@@ -348,9 +396,11 @@ export const packGroups: PackGroup[] = [
             structures: ["skin", ...breastParts, "pectoral-fascia", "pectoralis-major", "pectoralis-minor", "intercostal-muscles", ...thoracicCage],
             orientation: "lateral",
             anchor: "breastCenter",
+            anchorOffsetMm: [0, 0, 18],
             distance: 0.95,
             breast: "g4",
             cut: { axis: "sagittal", at: "nipple" },
+            labels: hangingLayers,
             relations: ["O tecido junto à parede continua no lugar: o crescimento é do tecido à frente da camada de deslizamento", "Compare com o corte sagital da ptose II (mesmo plano)"],
           },
         ],
@@ -471,6 +521,16 @@ export const packGroups: PackGroup[] = [
             anchor: "breastCenter",
             distance: 0.6,
             cut: { axis: "sagittal", at: "nipple" },
+            labels: [
+              { structure: "horizontal-septum", near: "nipple", nearOffsetMm: [4, 0, -45], text: "Septo horizontal" },
+              { structure: "thoracoacromial-mammary-branch", near: "breastCenter", nearOffsetMm: [0, 40, -10], text: "Ramo da toracoacromial" },
+              { structure: "intercostal-perforators", near: "breastCenter", nearOffsetMm: [0, -20, -30], text: "Perfurantes intercostais" },
+              { structure: "inframammary-ligament", near: "inframammaryFold", text: "Ligamento do sulco" },
+              { structure: "nipple-areola", near: "nipple", text: "Papila" },
+              onCut("breast", "nipple", [0, -16, -35], "Lobos da glândula"),
+              onCut("pectoralis-major", "breastCenter", [-11, 58, -62], "Peitoral maior"),
+              onCut("chest-wall", "breastCenter", [-11, 9, -81], "5ª costela", { part: true }),
+            ],
             relations: [
               "Acima do septo: glândula cranial e ramo da toracoacromial. Abaixo: glândula caudal e perfurantes intercostais",
               "O pedículo inferior leva a parte caudal com as perfurantes; o superior, a parte cranial sem a base profunda",
@@ -782,8 +842,24 @@ export const packGroups: PackGroup[] = [
             description: "Plano axial no nível da artéria axilar: paredes e conteúdo no mesmo corte.",
             structures: ["pectoralis-major", "pectoralis-minor", "subscapularis", "teres-major", "latissimus-dorsi", "serratus-anterior", "coracobrachialis-biceps", "axilla", ...thoracicCage, ...axillaryVessels, "brachial-plexus", ...axillaryNerves, "axillary-lymph-nodes", "skin"],
             orientation: "anterior",
+            turn: [0, 50],
             anchor: "axillaryArteryCenter",
+            anchorOffsetMm: [10, -15, -5],
+            distance: 0.6,
             cut: { axis: "transverse", at: "axillaryArteryCenter", offsetMm: -15 },
+            labels: [
+              onCut("pectoralis-major", "axillaryArteryCenter", [40, -15, 60], "Peitoral maior"),
+              onCut("pectoralis-minor", "axillaryArteryCenter", [8, -15, 23], "Peitoral menor"),
+              onCut("axillary-vessels", "axillaryArteryCenter", [-19, -15, 8], "Veia axilar", { part: true }),
+              onCut("axillary-vessels", "axillaryArteryCenter", [-23, -15, -6], "Artéria axilar", { part: true }),
+              onCut("axillary-lymph-nodes", "nodesCentral", [-5, 6, 3], "Linfonodos centrais", { part: true }),
+              onCut("long-thoracic-nerve", "axillaryArteryCenter", [6, -15, -6], "Nervo torácico longo"),
+              onCut("serratus-anterior", "axillaryArteryCenter", [11, -15, -11], "Serrátil anterior"),
+              onCut("subscapularis", "axillaryArteryCenter", [17, -15, -55], "Subescapular"),
+              onCut("coracobrachialis-biceps", "axillaryArteryCenter", [-30, -15, 5], "Coracobraquial e bíceps"),
+              onCut("axilla", "axillaryArteryCenter", [-53, -15, -7], "Úmero", { part: true }),
+              onCut("axilla", "axillaryArteryCenter", [13, -15, -64], "Escápula", { part: true }),
+            ],
             relations: ["No corte, o feixe axilar fica entre as paredes anterior (peitorais) e posterior (subescapular)"],
           },
         ],
@@ -938,8 +1014,21 @@ export const packGroups: PackGroup[] = [
             description: "Camadas da parede lateral no nível do sulco: pele, gordura, serrátil, GD e costelas.",
             structures: ["skin", ...breastParts, "serratus-anterior", "latissimus-dorsi", "external-oblique", "intercostal-muscles", ...thoracicCage, "intercostal-vessels", "lateral-thoracic-vessels"],
             orientation: "lateral",
+            turn: [0, 50],
             anchor: "inframammaryFold",
+            anchorOffsetMm: [-24, 20, -92],
+            distance: 0.6,
             cut: { axis: "transverse", at: "inframammaryFold", offsetMm: 20 },
+            labels: [
+              onCut("skin", "inframammaryFold", [-64, 20, -100], "Pele"),
+              onCut("breast-fat", "inframammaryFold", [3, 20, 1], "Tecido adiposo"),
+              onCut("serratus-anterior", "inframammaryFold", [-46, 20, -95], "Serrátil anterior"),
+              onCut("latissimus-dorsi", "latissimusCenter", [-48, 25, 17], "Grande dorsal"),
+              onCut("external-oblique", "inframammaryFold", [-45, 20, -114], "Oblíquo externo"),
+              onCut("chest-wall", "inframammaryFold", [-38, 20, -100], "7ª costela", { part: true }),
+              onCut("intercostal-muscles", "inframammaryFold", [-36, 20, -135], "Intercostais"),
+              onCut("intercostal-vessels", "inframammaryFold", [-39, 20, -119], "Vasos intercostais"),
+            ],
             relations: ["Da superfície: pele → subcutâneo → fáscia → serrátil/GD → costelas e intercostais"],
           },
         ],
@@ -977,8 +1066,22 @@ export const packGroups: PackGroup[] = [
             description: "Corte transversal mostrando vasos e nervos intercostais e torácicos internos.",
             structures: [...thoracicCage, "intercostal-muscles", "intercostal-vessels", "intercostal-nerves", "internal-thoracic-vessels", "serratus-anterior", "pectoralis-major"],
             orientation: "anterior",
+            turn: [0, 50],
             anchor: "breastCenter",
+            anchorOffsetMm: [50, -4, -90],
+            distance: 0.62,
             cut: { axis: "transverse", at: "nipple", offsetMm: 10 },
+            labels: [
+              onCut("intercostal-vessels", "breastCenter", [-7, -4, -76], "Veia intercostal", { part: true }),
+              onCut("intercostal-vessels", "breastCenter", [-12, -4, -78], "Artéria intercostal", { part: true }),
+              onCut("intercostal-nerves", "breastCenter", [-9, -4, -79], "Nervo intercostal"),
+              onCut("internal-thoracic-vessels", "breastCenter", [62, -4, -39], "Vasos torácicos internos", { part: true }),
+              onCut("chest-wall", "breastCenter", [99, -4, -26], "Corpo do esterno", { part: true }),
+              onCut("costal-cartilages", "breastCenter", [42, -4, -37], "Cartilagem costal"),
+              onCut("pectoralis-major", "breastCenter", [25, -4, -35], "Peitoral maior"),
+              onCut("intercostal-muscles", "breastCenter", [-18, -4, -91], "Intercostais"),
+              onCut("serratus-anterior", "breastCenter", [-40, -4, -170], "Serrátil anterior"),
+            ],
             relations: ["O feixe intercostal corre no sulco costal (veia, artéria, nervo de cima para baixo)"],
           },
         ],

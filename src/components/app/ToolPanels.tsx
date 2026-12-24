@@ -85,13 +85,13 @@ const facts = (text: string, count: number) =>
     .filter(Boolean)
     .slice(0, count);
 
-export function ArmPanel({ ctl, factCount = 2 }: { ctl: ViewerController; factCount?: number }) {
+export function ArmPanel({ ctl, factCount = 2, columns = 4 }: { ctl: ViewerController; factCount?: number; columns?: 2 | 4 }) {
   const pose = ctl.armPose;
   const active = pose ? armPoseById.get(pose) : undefined;
   const summary = ctl.poseSettled && ctl.poseSettled === pose ? stretchSummary(ctl.poseSettled, 4) : [];
   return (
     <div className="flex flex-col gap-3.5">
-      <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-label="Posição do braço" onKeyDown={onGroupKeys}>
+      <div className={cx("grid gap-2", columns === 2 ? "grid-cols-2" : "grid-cols-4")} role="radiogroup" aria-label="Posição do braço" onKeyDown={onGroupKeys}>
         {poseTiles.map((tile) => {
           const on = tile.id === pose;
           return (
@@ -149,7 +149,7 @@ export function LayersPanel({ ctl, onStructures }: { ctl: ViewerController; onSt
   const hidden = hiddenByLayer(ctl.dissection.layer);
   return (
     <div className="flex flex-col gap-3">
-      <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1">
+      <div className="flex flex-wrap gap-2">
         {presets.map((preset) => (
           <Pick key={preset.id} size="s" onClick={() => ctl.applyPreset(preset.id)}>
             {preset.label}

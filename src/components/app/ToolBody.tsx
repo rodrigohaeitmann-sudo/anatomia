@@ -21,7 +21,7 @@ export function ToolBody({ ctl, wide = false }: { ctl: ViewerController; wide?: 
     case "shape":
       return <ShapePanel ctl={ctl} columns={wide ? 2 : 3} />;
     case "arm":
-      return <ArmPanel ctl={ctl} factCount={wide ? 3 : 2} />;
+      return <ArmPanel ctl={ctl} factCount={wide ? 3 : 2} columns={wide ? 2 : 4} />;
     case "note":
       return <NotePanel ctl={ctl} />;
     case "study":

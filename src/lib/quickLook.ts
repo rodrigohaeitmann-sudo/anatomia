@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { zipSync } from "three/examples/jsm/libs/fflate.module.js";
 import { TRUNK_AXIS } from "@/lib/ar";
 import { hybridTorsoModel, meshColor, tissueColors, type Tissue } from "@/lib/modelConfig";
-import { filledTissues, shapesFor, type SectionLoop, type SectionResult } from "@/lib/sectioning";
+import { filledTissues, fromSection, shapesFor, type SectionLoop, type SectionResult } from "@/lib/sectioning";
 import { skinRegion, skinUniforms, type NacUniforms } from "@/lib/skinShader";
 
 /**
@@ -182,23 +182,22 @@ function addMesh(parts: Map<string, Part>, copy: THREE.Mesh, still: StillCopy, p
 }
 
 /** The faces of the cut, as viewer/SectionCaps.tsx draws them: a smaller structure lies over a larger one. */
-function addCaps(parts: Map<string, Part>, { basis, loops }: SectionResult, facing: THREE.Vector3, place: THREE.Matrix4) {
+function addCaps(parts: Map<string, Part>, section: SectionResult, facing: THREE.Vector3, place: THREE.Matrix4) {
   const byMesh = new Map<string, SectionLoop[]>();
-  loops.forEach((loop) => byMesh.set(loop.meshName, [...(byMesh.get(loop.meshName) ?? []), loop]));
+  section.loops.forEach((loop) => byMesh.set(loop.meshName, [...(byMesh.get(loop.meshName) ?? []), loop]));
   const ranked = [...byMesh.values()].sort((a, b) => Math.max(...b.map((loop) => loop.area)) - Math.max(...a.map((loop) => loop.area)));
-  const { u, v, n, offset } = basis;
   const outwards = facing.clone().negate().transformDirection(place);
   const [p, q, r] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
   ranked.forEach((own, rank) => {
     const { tissue, meshName } = own[0];
     if (!filledTissues.has(tissue)) return;
     const part = partOf(parts, { color: new THREE.Color(meshColor(meshName, tissue) ?? "#cbd5e1").multiplyScalar(0.92), opacity: 1, roughness: 0.9, clearcoat: 0, emissive: new THREE.Color(0), painted: false });
-    const depth = -offset * n.dot(facing);
+    const to3 = fromSection(section, facing, (CAP_LIFT.first + CAP_LIFT.next * rank) * mm);
     for (const { outer, holes } of shapesFor(own)) {
       const [contour, ...inner] = [outer, ...holes].map((loop) => Array.from({ length: loop.points.length / 2 }, (_, i) => new THREE.Vector2(loop.points[2 * i], loop.points[2 * i + 1])));
       const first = part.points.length / 3;
       for (const { x, y } of [contour, ...inner].flat()) {
-        p.copy(u).multiplyScalar(x).addScaledVector(v, y).addScaledVector(n, depth).addScaledVector(facing, -(CAP_LIFT.first + CAP_LIFT.next * rank) * mm).applyMatrix4(place);
+        to3(x, y, p).applyMatrix4(place);
         part.points.push(p.x, p.y, p.z);
         part.normals.push(outwards.x, outwards.y, outwards.z);
       }

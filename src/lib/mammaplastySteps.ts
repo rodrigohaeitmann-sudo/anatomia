@@ -6,6 +6,7 @@
  * the stages of the closure). The viewer plays them as morph targets: frame 0 is the geometry, the others are deltas.
  */
 import { stepFiles } from "@/data/planCases";
+import { modelLandmarks } from "@/lib/modelConfig";
 
 export type StepRecord = { name: string; vertices: number; triangles: number; frames: number[]; byteOffset: number };
 /** Clinical measurements of the breast before the operation and of the expected result (mm, mL). */
@@ -16,6 +17,7 @@ type TechniqueData = {
   /** breast state of the case (ptose-2, g3, g4) */
   case: string;
   bin: string;
+  /** the pieces at all the key frames: the lowest point is that of the specimen once it is apart */
   min: number[];
   max: number[];
   byteLength: number;
@@ -78,6 +80,21 @@ export const stepTriangles = (key: string) => techniques[key]?.meshes.reduce((su
 /** Label anchors of the step views, as "step:<technique>:<piece>" (see PackLabel.near). */
 export const stepPoints: Record<string, [number, number, number]> = {};
 Object.entries(techniques).forEach(([key, item]) => Object.entries(item.points).forEach(([name, point]) => (stepPoints[`step:${key}:${name}`] = point)));
+/**
+ * How a view shows the specimen lying apart from the breast it left, both whole: it looks at "step:<technique>:apart", from
+ * this distance (PackView.distance). They go from the upper pole down to the lowest point of the pieces.
+ */
+const UPPER_POLE_MM = 90;
+/** distance at which one millimetre more fits: what is shown takes two thirds of the height, and the timeline lies below it */
+const PER_MM = 0.0025;
+const apart = new Map<string, number>();
+Object.entries(techniques).forEach(([key, { min, max, points }]) => {
+  const [, y, z] = points.centre;
+  const top = y + UPPER_POLE_MM * modelLandmarks.unitsPerMm;
+  stepPoints[`step:${key}:apart`] = [(min[0] + max[0]) / 2, (top + min[1]) / 2, z];
+  apart.set(key, ((top - min[1]) / modelLandmarks.unitsPerMm) * PER_MM);
+});
+export const apartDistance = (key: string) => apart.get(key) ?? 1;
 export const stepMeasurements = (key: string) => techniques[key].measurements;
 export const stepPillarVolumes = (key: string) => techniques[key].pillarsMl;
 export const stepMeasures = (key: string) => techniques[key].measures;

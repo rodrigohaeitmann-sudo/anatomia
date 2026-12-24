@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { OrbitControls } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Shirt } from "lucide-react";
@@ -12,6 +12,7 @@ import { surgicalSpaces } from "@/data/surgicalSpaces";
 import { modelLandmarks as L, modelMeshes, modelStructures, type Landmark, type ModelMeshRecord } from "@/lib/modelConfig";
 import type { Palpation } from "@/lib/palpation";
 import { computeSection, sectionPlane, type SectionAxis, type SectionResult } from "@/lib/sectioning";
+import { cutFaceOf } from "@/lib/sectionPlaces";
 import { defaultStudy, hiddenByLayer, skeleton, type CutState, type DissectionState, type PickInfo, type RulerEnd, type SkinAnchor, type StructureVisibility, type StudyState, type ViewMode } from "@/lib/viewerTypes";
 import { landmarkById, layerAttachments, layerFibres, layerLandmarks, partById, perforatorZones, regionByStructure, skinMarkings, type LayerAttachment, type Zone } from "@/lib/anatomyLayers";
 import { manipulations as manipulationDefs } from "@/data/surgicalSpaces";
@@ -24,6 +25,7 @@ import { skinUniforms } from "@/lib/skinShader";
 import { heldInBody, isReconstruction, stepArrows, stepFramesOf, stepReplacesOf, stepSkinIdsOf, stepStructuresOf, stepSurfaceIdsOf } from "@/lib/mammaplastySteps";
 import { hiddenInSteps } from "@/lib/surgeryVisibility";
 import { frameWeight, type StepPlayer } from "@/lib/stepPlayer";
+import { endSwing, type Orbit } from "@/lib/orbit";
 import { PinStore } from "@/lib/pinStore";
 import type { ArRun } from "@/lib/ar";
 import { calm } from "@/lib/calm";
@@ -34,7 +36,7 @@ import { AttachmentAreas, FibreLines, LandmarkDots, PerforatorZones, QuizFeedbac
 import { typing } from "@/components/ui/focus";
 import { Circ } from "@/components/ui/kit";
 import { askedColor, viewAnnotations, type AnnotationEntry, type LabelMode } from "@/lib/annotations";
-import { annotationAnchors, askedPoint, labelPlaces, PackOverlay, SelectionMarker, SpaceOverlay, type AnnotationProps } from "./viewer/Guides";
+import { annotationAnchors, askedPoint, labelPlaces, PackOverlay, SelectionMarker, SpaceOverlay, type AnnotationProps, type Sight } from "./viewer/Guides";
 import { ArStage, heading, type ArCopy } from "./viewer/ArStage";
 import { forward, StillPass, type Beside, type StillModel } from "./viewer/Beside";
 import { CameraLights } from "./viewer/CameraLights";
@@ -45,7 +47,7 @@ import { PinOverlay } from "./viewer/PinOverlay";
 import { ShownThrough } from "./viewer/ShownThrough";
 import { PinProjector } from "./viewer/PinProbes";
 import { PinSeeker } from "./viewer/PinSeeker";
-import { HybridModel, type ModelHandle, type PlaneSet } from "./viewer/HybridModel";
+import { HybridModel, superficialForCut, type ModelHandle, type PlaneSet } from "./viewer/HybridModel";
 import { SectionCaps } from "./viewer/SectionCaps";
 import { FingerMark, lensMm, PalpateFeedback, SkinLens, TapeMark } from "./viewer/SkinTools";
 import { DrawnMark, SkinPen } from "./viewer/SkinPen";
@@ -53,7 +55,8 @@ import { useSkinTools, type DrawingTold, type DrawnInput } from "./viewer/useSki
 import type { Presence, WayOnSkin } from "./viewer/bodyNow";
 import { isMesh, meshRecordByName, mm, resolvePoint, structureById, v3, wallColors } from "./viewer/shared";
 
-export type SectionReport = { result: SectionResult; axis: SectionAxis; positionModel: number } | null;
+/** the section and its plane: a place of the model, and how far along it (0 to 1) */
+export type SectionReport = { result: SectionResult; axis: SectionAxis; positionModel: number; at: number } | null;
 /** Skin of the step-by-step views: as each view draws it, or always opaque or see-through (the user's choice). */
 export type SkinMode = "auto" | "opaque" | "translucent";
 type Motion = { technique: string; from: number; to: number; level: number; active: boolean; end: number };
@@ -240,45 +243,92 @@ function StudioEnvironment({ intensity }: { intensity: number }) {
   return null;
 }
 
-/** `smooth`: always glide (steps of a surgery); `settled`: glide back to the frame of the same scene, which nothing has shifted */
-function CameraDirector({ position, target, signature, scene, smooth, settled }: { position: THREE.Vector3; target: THREE.Vector3; signature: string; scene: string; smooth: boolean; settled: boolean }) {
+type Place = { position: THREE.Vector3; target: THREE.Vector3 };
+const UP = new THREE.Vector3(0, 1, 0);
+
+/** Takes the camera to another place, round what it looks at and not through the body. Returns what stops it on the way. */
+function travel(camera: THREE.Camera, orbit: Orbit, goal: Place, ms: number, invalidate: () => void, done?: () => void) {
+  endSwing(camera, orbit);
+  const from = new THREE.Spherical().setFromVector3(camera.position.clone().sub(orbit.target));
+  const to = new THREE.Spherical().setFromVector3(goal.position.clone().sub(goal.target));
+  const turn = THREE.MathUtils.euclideanModulo(to.theta - from.theta + Math.PI, 2 * Math.PI) - Math.PI;
+  const start = performance.now();
+  const fromTarget = orbit.target.clone();
+  const now = new THREE.Spherical();
+  // half the way round the body takes some more time
+  const lasts = ms * (1 + (0.6 * Math.abs(turn)) / Math.PI);
+  let frame = 0;
+  const step = (time: number) => {
+    const t = calm() ? 1 : Math.min(1, Math.max(0, (time - start) / lasts));
+    const k = ease(t);
+    now.set(THREE.MathUtils.lerp(from.radius, to.radius, k), THREE.MathUtils.lerp(from.phi, to.phi, k), from.theta + turn * k);
+    orbit.target.lerpVectors(fromTarget, goal.target, k);
+    camera.position.setFromSpherical(now).add(orbit.target);
+    orbit.update();
+    invalidate();
+    if (t < 1) frame = requestAnimationFrame(step);
+    else done?.();
+  };
+  frame = requestAnimationFrame(step);
+  return () => cancelAnimationFrame(frame);
+}
+
+/**
+ * Puts the camera where the view asks for it, or takes it there: always in the steps of a surgery (`smooth`), and when the
+ * frame of the same scene is asked for again and nothing has shifted it (`settled`). When only the `stage` changes, the
+ * side the user looks from stays: the camera goes along with what the view looks at, as near as the view is.
+ */
+function CameraDirector({ frame, signature, stage, scene, smooth, settled }: { frame: Place & { rotation: THREE.Euler }; signature: string; stage: string; scene: string; smooth: boolean; settled: boolean }) {
   const { camera, controls, invalidate } = useThree();
-  const placed = useRef(false);
-  const lastScene = useRef(scene);
-  useEffect(() => {
-    const orbit = controls as unknown as { target: THREE.Vector3; update: () => void } | null;
-    const glide = !calm() && (smooth || (settled && lastScene.current === scene));
-    lastScene.current = scene;
+  const last = useRef<{ signature: string; scene: string; frame: Place & { rotation: THREE.Euler } } | null>(null);
+  /** where it is going, while it is on its way */
+  const goingTo = useRef<Place | null>(null);
+  // (before the next picture: the body has turned for the new view already)
+  useLayoutEffect(() => {
+    const orbit = controls as unknown as Orbit | null;
+    const was = last.current;
+    last.current = orbit && { signature, scene, frame };
+    const goal = { position: frame.position.clone(), target: frame.target.clone() };
+    if (orbit && was && smooth) {
+      const now = goingTo.current ?? { position: camera.position.clone(), target: orbit.target.clone() };
+      // the body turns under the camera between two sides: the camera goes round with it, and then on from there
+      const turned = frame.rotation.y - was.frame.rotation.y;
+      if (turned) [camera.position, orbit.target].forEach((point) => point.applyAxisAngle(UP, turned));
+      if (was.signature === signature) {
+        goal.target.copy(now.target).add(frame.target).sub(was.frame.target);
+        const nearer = frame.position.distanceTo(frame.target) / was.frame.position.distanceTo(was.frame.target);
+        goal.position.copy(now.position).sub(now.target).multiplyScalar(nearer).add(goal.target);
+      }
+    }
     // the first framing of a canvas is put at once
-    if (!glide || !orbit || !placed.current) {
-      camera.position.copy(position);
+    if (!orbit || !was || calm() || !(smooth || (settled && was.scene === scene))) {
+      goingTo.current = null;
+      if (orbit) endSwing(camera, orbit);
+      camera.position.copy(goal.position);
       if (orbit) {
-        orbit.target.copy(target);
+        orbit.target.copy(goal.target);
         orbit.update();
       } else {
-        camera.lookAt(target);
+        camera.lookAt(goal.target);
       }
-      placed.current = Boolean(orbit);
       invalidate();
       return;
     }
-    const fromPosition = camera.position.clone();
-    const fromTarget = orbit.target.clone();
-    const start = performance.now();
-    let frame = 0;
-    const step = (now: number) => {
-      const t = Math.min(1, (now - start) / 900);
-      const k = ease(t);
-      camera.position.lerpVectors(fromPosition, position, k);
-      orbit.target.lerpVectors(fromTarget, target, k);
-      orbit.update();
-      invalidate();
-      if (t < 1) frame = requestAnimationFrame(step);
+    if (camera.position.distanceTo(goal.position) < 1e-3 && orbit.target.distanceTo(goal.target) < 1e-3) return;
+    goingTo.current = goal;
+    const stop = travel(camera, orbit, goal, 900, invalidate, () => (goingTo.current = null));
+    // who takes hold of the model has it
+    const taken = () => {
+      stop();
+      goingTo.current = null;
     };
-    frame = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(frame);
+    orbit.addEventListener("start", taken);
+    return () => {
+      stop();
+      orbit.removeEventListener("start", taken);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [signature, controls]);
+  }, [signature, stage, controls]);
   return null;
 }
 
@@ -393,8 +443,8 @@ function CameraHold({ signature, held }: { signature: string; held: MutableRefOb
     kept.current = null;
   }, [signature]);
   useEffect(() => {
-    const orbit = controls as unknown as { target: THREE.Vector3; update: () => void } | null;
-    let frame = 0;
+    const orbit = controls as unknown as Orbit | null;
+    let stop = () => undefined as void;
     held.current = {
       hold: () => {
         if (orbit) kept.current ??= { position: camera.position.clone(), target: orbit.target.clone() };
@@ -406,29 +456,12 @@ function CameraHold({ signature, held }: { signature: string; held: MutableRefOb
         const goal = kept.current;
         kept.current = null;
         if (!orbit || !goal || (camera.position.distanceTo(goal.position) < 1e-3 && orbit.target.distanceTo(goal.target) < 1e-3)) return;
-        // round the target, not through the body
-        const from = new THREE.Spherical().setFromVector3(camera.position.clone().sub(orbit.target));
-        const to = new THREE.Spherical().setFromVector3(goal.position.clone().sub(goal.target));
-        const turn = THREE.MathUtils.euclideanModulo(to.theta - from.theta + Math.PI, 2 * Math.PI) - Math.PI;
-        const fromTarget = orbit.target.clone();
-        const now = new THREE.Spherical();
-        const start = performance.now();
-        cancelAnimationFrame(frame);
-        const step = (time: number) => {
-          const t = calm() ? 1 : Math.min(1, (time - start) / 700);
-          const k = ease(t);
-          now.set(THREE.MathUtils.lerp(from.radius, to.radius, k), THREE.MathUtils.lerp(from.phi, to.phi, k), from.theta + turn * k);
-          orbit.target.lerpVectors(fromTarget, goal.target, k);
-          camera.position.setFromSpherical(now).add(orbit.target);
-          orbit.update();
-          invalidate();
-          if (t < 1) frame = requestAnimationFrame(step);
-        };
-        frame = requestAnimationFrame(step);
+        stop();
+        stop = travel(camera, orbit, goal, 700, invalidate);
       },
     };
     return () => {
-      cancelAnimationFrame(frame);
+      stop();
       held.current = null;
     };
   }, [camera, controls, invalidate, held]);
@@ -580,9 +613,9 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
   const [canvas, setCanvas] = useState(0);
   const modelPath = file.path;
   const [extent, setExtent] = useState<THREE.Box3 | null>(null);
-  const [section, setSection] = useState<SectionResult | null>(null);
-  /** the model and the plane of that section */
-  const sectionOf = useRef<{ handle: ModelHandle; cut: object } | null>(null);
+  /** the section, the plane and the model it was made of, and the view */
+  const [sliced, setSliced] = useState<{ section: SectionResult; cut: { plane: THREE.Plane }; handle: ModelHandle; of: string } | null>(null);
+  const section = sliced?.section ?? null;
   const space = useMemo(() => surgicalSpaces.find((item) => item.id === dissection.space) ?? null, [dissection.space]);
 
   // ---- visibility (toggles, dissection depth, space) -------------------------------------------
@@ -639,20 +672,52 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
   }, [view, space, notePins, asked]);
   // names are drawn by the DOM pins (pills): the 3D layer only keeps its markers and zone titles
   const annotations: AnnotationProps = useMemo(() => ({ entries, mode: labelMode === "names" ? "pins" : labelMode }), [entries, labelMode]);
-  const ownAnchors = useMemo(() => annotationAnchors(view, space, handle?.snap ?? null), [view, space, handle]);
+  // ---- the planes that open the model (in model space) ---------------------------------------------
+  const cutModel = useMemo(() => {
+    if (!cut.axis || !extent) return null;
+    const component = cut.axis === "transverse" ? "y" : cut.axis === "sagittal" ? "x" : "z";
+    const [from, size] = [extent.min[component], extent.max[component] - extent.min[component]];
+    const position = cut.absolute ?? from + size * cut.position;
+    return { plane: sectionPlane(cut.axis, position, cut.flip), position, at: (position - from) / size };
+  }, [cut.axis, cut.position, cut.flip, cut.absolute, extent]);
+  const skinModel = useMemo(() => {
+    const midDepth = (L.nipple[2] + L.latissimusCenter[2]) / 2;
+    if (dissection.skinWindow === "anterior") return new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 0, midDepth));
+    if (dissection.skinWindow === "posterior") return new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, midDepth));
+    if (dissection.skinWindow === "lateral") return new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(1, 0, 0), new THREE.Vector3(L.nipple[0], 0, 0));
+    return null;
+  }, [dissection.skinWindow]);
+
+  /** what the labels can point at: the structures that are drawn, and what those planes have left of them */
+  const pointed = useMemo(() => [...new Set([...(view.labels ?? []), ...(view.ask ?? [])].map(({ structure }) => structure).concat(space?.walls.flatMap(({ structures }) => structures) ?? []))], [view, space]);
+  const absent = pointed.filter((id) => !visible(id)).join();
+  const sight = useMemo<Sight>(() => {
+    const gone = new Set(absent.split(","));
+    // (the section of the view before this one says nothing of this one)
+    const opened = cutModel && sliced?.of === viewKey ? sliced : null;
+    const behind = (plane: THREE.Plane, point: Landmark) => plane.distanceToPoint(v3(point)) < 0;
+    return {
+      visible: (id) => !gone.has(id),
+      away: (id, point) => Boolean((opened && (cut.scope === "all" || superficialForCut.has(id)) && behind(opened.cut.plane, point)) || (skinModel && id === TRUNK_SKIN && behind(skinModel, point))),
+      face: opened && cutFaceOf(opened.section, opened.cut.plane.normal),
+    };
+    // (the plane moves first and its section follows: the labels go with the section)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [absent, sliced, Boolean(cutModel), skinModel, cut.scope, viewKey]);
+  const ownAnchors = useMemo(() => annotationAnchors(view, space, handle?.snap ?? null, sight), [view, space, handle, sight]);
   /** labels that something covered in the view, and where on the same structure they are seen */
   const [found, setFound] = useState<{ of: Map<string, Landmark>; points: Map<string, Landmark> } | null>(null);
   const anchors = useMemo(() => {
     if (asked?.pin) {
-      const point = askedPoint(view, asked.pin, handle?.snap ?? null);
+      const point = askedPoint(view, asked.pin, handle?.snap ?? null, sight);
       return point ? new Map([[ASKED_PIN, point]]) : emptyAnchors;
     }
     const map = labelMode === "hidden" ? new Map<string, Landmark>() : new Map([...ownAnchors, ...(found?.of === ownAnchors ? found.points : [])]);
     notePins.forEach((note) => map.set(note.key, note.point));
     return map;
-  }, [view, handle, ownAnchors, found, notePins, labelMode, asked]);
+  }, [view, handle, sight, ownAnchors, found, notePins, labelMode, asked]);
   const pinStore = useMemo(() => new PinStore(), []);
-  const labelSpots = useMemo(() => (handle && ownAnchors.size ? labelPlaces(view, space, handle.snap) : null), [handle, view, space, ownAnchors]);
+  const labelSpots = useMemo(() => (handle && ownAnchors.size ? labelPlaces(view, space, handle.snap, sight) : null), [handle, view, space, sight, ownAnchors]);
   const findPlaces = useCallback((points: Map<string, Landmark>) => setFound({ of: ownAnchors, points }), [ownAnchors]);
   const shellRef = useRef<HTMLDivElement>(null);
   /** size of what the pins lie over: the canvas, or the picture of the camera in an AR session */
@@ -669,12 +734,16 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
   // ---- camera framing ---------------------------------------------------------------------------
   const orientation = view.orientation;
   const focusAnchor = focus ? (focus.point ?? handle?.snap(focus.structure, structureById.get(focus.structure)?.labelAnchor ?? L.breastCenter) ?? structureById.get(focus.structure)?.labelAnchor) : undefined;
-  const anchor = focusAnchor ?? (view.anchor ? resolvePoint(view.anchor) : undefined) ?? (space ? resolvePoint(space.centre) : undefined) ?? L.breastCenter;
+  const viewAnchor = useMemo(() => {
+    const [point, away] = [view.anchor ? resolvePoint(view.anchor) : undefined, view.anchorOffsetMm];
+    return point && away ? v3(point).addScaledVector(v3(away), mm).toArray() : point;
+  }, [view.anchor, view.anchorOffsetMm]);
+  const anchor = focusAnchor ?? viewAnchor ?? (space ? resolvePoint(space.centre) : undefined) ?? L.breastCenter;
   // a step-by-step sequence shows the whole breast and the specimen beside it: a narrow canvas (phones, half a screen) steps back
   // ... and two views that turn round different points need both in the picture
   const facing = split && !focusAnchor ? beside?.model?.anchor : undefined;
   const between = facing ? Math.hypot(facing[0] - anchor[0], facing[1] - anchor[1], facing[2] - anchor[2]) : 0;
-  const distance = Math.max((view.distance ?? (space ? 0.8 : 1)) * (split === "columns" && view.cut ? 1.65 : split === "columns" || (mobile && view.surgery && !split) ? 1.45 : 1), between * (split === "columns" ? 0.9 : 0.45));
+  const distance = Math.max((view.distance ?? (space ? 0.8 : 1)) * (split === "columns" && view.cut ? 1.65 : split === "columns" || (mobile && view.surgery && !split) ? 1.45 : mobile && view.cut && !split ? 1.2 : 1), between * (split === "columns" ? 0.9 : 0.45));
   const frame = useMemo(() => framing(orientation, anchor, focusAnchor ? focus?.distance ?? 0.55 : distance, focus?.from, focusAnchor ? undefined : view.turn), [orientation, anchor, focusAnchor, distance, focus?.from, focus?.distance, view.turn]);
   /** the side of the body that the view shows */
   const seenFrom = useMemo(() => frame.position.clone().sub(frame.target), [frame]);
@@ -688,20 +757,6 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
   // ---- clipping planes (defined in model space, applied in world space) --------------------------
   const cutWorld = useRef(new THREE.Plane()).current;
   const skinWorld = useRef(new THREE.Plane()).current;
-  const cutModel = useMemo(() => {
-    if (!cut.axis || !extent) return null;
-    const component = cut.axis === "transverse" ? "y" : cut.axis === "sagittal" ? "x" : "z";
-    const position = cut.absolute ?? extent.min[component] + (extent.max[component] - extent.min[component]) * cut.position;
-    return { plane: sectionPlane(cut.axis, position, cut.flip), position };
-  }, [cut.axis, cut.position, cut.flip, cut.absolute, extent]);
-  const skinModel = useMemo(() => {
-    const midDepth = (L.nipple[2] + L.latissimusCenter[2]) / 2;
-    if (dissection.skinWindow === "anterior") return new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 0, midDepth));
-    if (dissection.skinWindow === "posterior") return new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, midDepth));
-    if (dissection.skinWindow === "lateral") return new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(1, 0, 0), new THREE.Vector3(L.nipple[0], 0, 0));
-    return null;
-  }, [dissection.skinWindow]);
-
   if (cutModel) cutWorld.copy(cutModel.plane).applyMatrix4(rotationMatrix);
   if (skinModel) skinWorld.copy(skinModel).applyMatrix4(rotationMatrix);
   const planes: PlaneSet = useMemo(
@@ -1039,14 +1094,21 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [anchorNow, facing, anchor[0], anchor[1], anchor[2], frame.rotation]);
 
+  /** what is drawn over the muscles and bones, and over the skin, is opened with them */
+  const openings = useMemo(() => {
+    const cuts = cutModel ? [cutWorld] : [];
+    return { within: cut.scope === "all" ? cuts : [], onSkin: skinModel ? [...cuts, skinWorld] : cuts };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [Boolean(cutModel), Boolean(skinModel), cut.scope, cutWorld, skinWorld]);
   const landmarkItems = useMemo(() => {
     if (animating) return [];
     const items = layerLandmarks.filter((item) => (study.landmarks && visible(item.structure) && !displaced.has(item.structure)) || item.id === selectedLandmark);
-    return items.map((item) => {
+    const placed = items.map((item) => {
       const rest = (review[item.id]?.point ?? item.point) as [number, number, number];
       return { ...item, point: settledPose ? posedLandmark(item.id, rest, mats, settledPose) : rest };
     });
-  }, [study.landmarks, visible, displaced, selectedLandmark, review, settledPose, mats, animating]);
+    return placed.filter((item) => item.id === selectedLandmark || !sight.away(item.structure, item.point));
+  }, [study.landmarks, visible, displaced, selectedLandmark, review, settledPose, mats, animating, sight]);
   /** where the bone landmark of a question is, once the bone has been touched */
   const quizPoint = useMemo(() => {
     const item = quiz?.kind === "landmark" && quiz.guess ? landmarkById.get(quiz.id) : undefined;
@@ -1181,7 +1243,7 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
   useEffect(() => {
     if (!beside?.take || taken.current === beside.id || !handle || animating || !handle.wears(visible)) return;
     const there = settledPose === pose && breastRun.current.level === breastLevel(breast) && (!surgery || partway !== null || (surgeryRun.current.technique === surgery.technique && surgeryRun.current.level === surgery.frame));
-    if (!there || (cutModel && (sectionOf.current?.cut !== cutModel || sectionOf.current.handle !== handle))) return;
+    if (!there || (cutModel && (sliced?.cut !== cutModel || sliced.handle !== handle))) return;
     taken.current = beside.id;
     onStill?.(beside.id, { ...handle.freeze(), section: cutModel ? section : null, facing: cutModel?.plane.normal ?? null, anchor: anchorNow });
   });
@@ -1189,7 +1251,7 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
     if (!grab) return;
     grab.current = () => {
       if (!handle || animating || !handle.wears(visible) || !picture.current) return null;
-      if (cutModel && (sectionOf.current?.cut !== cutModel || sectionOf.current.handle !== handle)) return null;
+      if (cutModel && (sliced?.cut !== cutModel || sliced.handle !== handle)) return null;
       const [whole, small] = [document.createElement("canvas"), document.createElement("canvas")];
       picture.current.take(whole);
       small.width = AR_PICTURE;
@@ -1218,22 +1280,37 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
     };
   }, [split]);
 
-  // ---- cross-section (debounced CPU slicing) -----------------------------------------------------
+  // ---- cross-section (sliced by the processor) ---------------------------------------------------
+  // it follows the plane while it is dragged, as often as the device can: a pass that is due takes the latest plane, and
+  // after each of them the page has at least twice the time it took
+  const slicing = useRef({ timer: 0, free: 0 });
+  const slice = useRef(() => undefined as void);
+  slice.current = () => {
+    if (!cutModel || !handle || !cut.axis) return;
+    const started = performance.now();
+    const result = computeSection(handle.sliceTargets(), cut.axis, cutModel.plane);
+    setSliced({ section: result, cut: cutModel, handle, of: viewKey });
+    onSection({ result, axis: cut.axis, positionModel: cutModel.position, at: cutModel.at });
+    slicing.current.free = performance.now() + Math.max(100, 2 * (performance.now() - started));
+  };
   useEffect(() => {
+    const pass = slicing.current;
     if (!cutModel || !handle || !cut.axis) {
-      setSection(null);
+      window.clearTimeout(pass.timer);
+      pass.timer = 0;
+      setSliced(null);
       onSection(null);
-      return;
+    } else if (!pass.timer) {
+      pass.timer = window.setTimeout(() => {
+        pass.timer = 0;
+        slice.current();
+      }, Math.max(40, pass.free - performance.now()));
     }
-    const axis = cut.axis;
-    const timer = window.setTimeout(() => {
-      const result = computeSection(handle.sliceTargets(), axis, cutModel.plane);
-      sectionOf.current = { handle, cut: cutModel };
-      setSection(result);
-      onSection({ result, axis, positionModel: cutModel.position });
-    }, 140);
-    return () => window.clearTimeout(timer);
   }, [cutModel, handle, cut.axis, onSection]);
+  useEffect(() => {
+    const pass = slicing.current;
+    return () => window.clearTimeout(pass.timer);
+  }, []);
 
 
   // ---- a better model takes the place of the one on the screen ------------------------------------
@@ -1406,12 +1483,12 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
               )}
               {landmarkItems.length > 0 && <LandmarkDots items={landmarkItems} selected={selectedLandmark} review={reviewStatus} showNames={labelMode !== "hidden" || Boolean(selectedLandmark)} />}
               {attachmentItems.length > 0 && !animating && (
-                <AttachmentAreas items={attachmentItems} buffers={buffers} planes={cutModel && cut.scope === "all" ? [cutWorld] : []} mats={settledPose ? mats : null} onPick={(item) => onPickAttachment?.(item)} />
+                <AttachmentAreas items={attachmentItems} buffers={buffers} planes={openings.within} mats={settledPose ? mats : null} onPick={(item) => onPickAttachment?.(item)} />
               )}
-              {fibreItems.length > 0 && !animating && <FibreLines items={fibreItems} buffers={buffers} pose={settledPose} />}
-              {selectedRegion && !animating && <RegionHighlight key={settledPose ?? "rest"} root={handle?.root ?? null} structure={selectedRegion.structure} labelIndex={selectedRegion.labelIndex} buffers={buffers} />}
-              {markings.length > 0 && <SkinMarkings markings={markings} />}
-              {zones.length > 0 && <PerforatorZones zones={zones} />}
+              {fibreItems.length > 0 && !animating && <FibreLines items={fibreItems} buffers={buffers} planes={openings.within} pose={settledPose} />}
+              {selectedRegion && !animating && <RegionHighlight key={settledPose ?? "rest"} root={handle?.root ?? null} structure={selectedRegion.structure} labelIndex={selectedRegion.labelIndex} buffers={buffers} planes={openings.within} />}
+              {markings.length > 0 && <SkinMarkings markings={markings} planes={openings.onSkin} />}
+              {zones.length > 0 && <PerforatorZones zones={zones} planes={openings.onSkin} />}
               {skinTools.found && <FingerMark found={skinTools.found} />}
               {skinTools.tape && <TapeMark ends={skinTools.tape.ends} way={skinTools.tape.way} />}
               {skinTools.answer && quiz && <PalpateFeedback {...skinTools.answer} name={quiz.name} />}
@@ -1419,10 +1496,10 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
               {drawing && !drawing.compared && skinTools.body && handle && onStrokes && <SkinPen body={skinTools.body} root={handle.root} onStrokes={onStrokes} />}
               {palpating && <SkinLens centre={lensAt} radius={lensMm(lensOver)} />}
               {quizPoint && quiz && <QuizFeedback target={quizPoint} guess={quiz.guess} name={quiz.name} />}
-              <SectionCaps section={section} planeNormal={cutModel ? cutModel.plane.normal : null} selected={selected} />
+              <SectionCaps section={section} planeNormal={cutModel ? cutModel.plane.normal : null} selected={selected} tint={highlight} />
               {!unsettled && !closed && !asked && <PackOverlay view={view} snap={handle?.snap ?? null} annotations={annotations} store={pinStore} />}
               <MotionArrows motion={motion} technique={view.surgery?.technique ?? null} />
-              {space && !unsettled && !closed && !asked && <SpaceOverlay space={space} snap={handle?.snap ?? null} annotations={annotations} store={pinStore} />}
+              {space && !unsettled && !closed && !asked && <SpaceOverlay space={space} snap={handle?.snap ?? null} sight={sight} annotations={annotations} store={pinStore} />}
               {asked && handle && !animating && <ShownThrough root={handle.root} about={asked.about} color={askedColor} />}
               {selected && !animating && <SelectionMarker structure={selected} snap={handle?.snap ?? null} showName={!mobile && labelMode !== "hidden"} />}
             </group>
@@ -1432,7 +1509,7 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
             ) : (
               <>
                 {!lowPower && <FloorShadow y={FLOOR} />}
-                <CameraDirector position={frame.position} target={frame.target} signature={cameraSignature} scene={`${viewKey}|${focus?.nonce ?? ""}`} smooth={Boolean(view.surgery)} settled={anchorShift.lengthSq() === 0} />
+                <CameraDirector frame={frame} signature={cameraSignature} stage={view.surgery ? viewKey : ""} scene={`${viewKey}|${focus?.nonce ?? ""}`} smooth={Boolean(view.surgery)} settled={anchorShift.lengthSq() === 0} />
                 <CameraFollow shift={anchorShift} signature={cameraSignature} />
                 <CameraHold signature={cameraSignature} held={heldCamera} />
                 <CameraKeys />

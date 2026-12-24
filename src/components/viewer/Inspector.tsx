@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
+import { endSwing, type Orbit } from "@/lib/orbit";
 import type { PinStore } from "@/lib/pinStore";
 
 declare global {
@@ -49,11 +50,12 @@ export function Inspector({ busy, store }: { busy: boolean; store: PinStore }) {
   });
   useEffect(() => {
     if (!new URLSearchParams(window.location.search).has("inspect")) return;
-    const orbit = controls as unknown as { target: THREE.Vector3; update: () => void } | null;
+    const orbit = controls as unknown as Orbit | null;
     window.__viewer = {
       ready: () => !busyRef.current && !store.seeking && last.current > asked.current && performance.now() - last.current > STILL_MS,
       orbit: (right, up, distance) => {
         if (!orbit) return;
+        endSwing(camera, orbit);
         base.current ??= camera.position.clone().sub(orbit.target);
         const spherical = new THREE.Spherical().setFromVector3(base.current);
         spherical.theta += THREE.MathUtils.degToRad(right);

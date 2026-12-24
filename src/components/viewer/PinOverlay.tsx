@@ -43,6 +43,8 @@ for (const dy of [30, 60, 90, 120]) offsets.push([0, -dy], [0, dy]);
 for (const dx of [40, 80]) for (const dy of [0, -30, 30, -60, 60]) offsets.push([dx, dy], [-dx, dy]);
 offsets.sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
 const DISC = 28;
+/** a point this near to the side of the picture is out of it */
+const EDGE = 4;
 /** room left free round the point of another pin, and how far past the middle a point goes before its pill changes side */
 const POINT = 6;
 const SWAY = 24;
@@ -61,7 +63,8 @@ const PALE = 0.66;
  * nearest free slot. The pill grows away from the middle of the screen, where the model is, or to the other side where
  * there is no room, and never back over its own anchor; it covers the anchor of another pin only when nothing else is
  * left, and becomes a disc when it finds no room at all. Anchors outside the visible area are held at the edge with a dashed leader, and a pin with no
- * free slot at all is drawn on its anchor. Points on the other side of the body have no pin (unless it is the open one);
+ * free slot at all is drawn on its anchor. Points on the other side of the body have no pin (unless it is the open one, or
+ * the view points at them on purpose);
  * those behind another structure come after the others and are drawn pale. What a question asks for always has its pin.
  * The names of the lines of the skin come last, each at the first of its places that is seen, and only where there is room.
  */
@@ -72,11 +75,12 @@ function declutter(pins: ProjectedPin[], entries: Map<string, AnnotationEntry>, 
   const minY = safe.top + 6;
   const maxY = height - safe.bottom - 6;
   const always = (pin: ProjectedPin) => pin.key === active || Boolean(entries.get(pin.key)?.mark);
+  const seen = (pin: ProjectedPin) => pin.state !== "far" || always(pin) || Boolean(entries.get(pin.key)?.behind);
   const isMark = (pin: ProjectedPin) => entries.get(pin.key)?.kind === "mark";
   const later = (pin: ProjectedPin) => (isMark(pin) ? 2 : Number(pin.state !== "front" && !always(pin)));
   const named = new Set<string>();
   const sorted = [...pins]
-    .filter((pin) => pin.visible && entries.has(pin.key) && (pin.state !== "far" || always(pin)) && (pin.state === "front" || !isMark(pin)))
+    .filter((pin) => pin.visible && entries.has(pin.key) && seen(pin) && (pin.state === "front" || !isMark(pin)))
     .sort((a, b) => later(a) - later(b) || order.indexOf(a.key) - order.indexOf(b.key));
   const hit = (a: { x: number; y: number; w: number; h: number }) => placed.some((b) => a.x < b.x + b.w + GAP && b.x < a.x + a.w + GAP && a.y < b.y + b.h + GAP && b.y < a.y + a.h + GAP);
   const points = sorted.filter((pin) => !isMark(pin) && pin.state === "front");
@@ -93,7 +97,8 @@ function declutter(pins: ProjectedPin[], entries: Map<string, AnnotationEntry>, 
     const pillH = mark ? TAG_H : compact ? 26 : 28;
     const cx = Math.min(maxX - DISC / 2, Math.max(minX + DISC / 2, pin.x));
     const cy = Math.min(maxY - DISC / 2, Math.max(minY + DISC / 2, pin.y));
-    const offscreen = Math.abs(cx - pin.x) > 1 || Math.abs(cy - pin.y) > 1;
+    // (under the buttons at the side a point is still seen, between the bars it is not)
+    const offscreen = pin.x < EDGE || pin.x > width - EDGE || Math.abs(cy - pin.y) > 1;
     const covered = pin.state !== "front" && !entry.mark;
     if (Math.abs(pin.x - middle) > SWAY || !left.has(pin.key)) left.set(pin.key, pin.x < middle);
     const outwards = left.get(pin.key)!;

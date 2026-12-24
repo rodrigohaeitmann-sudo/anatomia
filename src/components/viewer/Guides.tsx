@@ -3,10 +3,11 @@
 import { useEffect, useMemo } from "react";
 import { Html, Line } from "@react-three/drei";
 import * as THREE from "three";
-import type { AnchoredPoint, PackView } from "@/data/packs";
+import type { AnchoredPoint, PackLabel, PackView } from "@/data/packs";
 import type { SurgicalSpace } from "@/data/surgicalSpaces";
 import type { AnnotationEntry, LabelMode } from "@/lib/annotations";
 import type { Landmark } from "@/lib/modelConfig";
+import type { CutFace } from "@/lib/sectionPlaces";
 import { usePinState, type PinStore } from "@/lib/pinStore";
 import { mm, resolvePoint, structureById, v3, type Snapper } from "./shared";
 
@@ -78,7 +79,7 @@ function SpaceWall({ index, centre, nearest, entry, annotations, store }: { inde
 }
 
 /** Marks each wall of the active surgical space at the wall structure's point nearest the space centre. */
-export function SpaceOverlay({ space, snap, annotations, store }: { space: SurgicalSpace; snap: Snapper | null; annotations: AnnotationProps; store: PinStore }) {
+export function SpaceOverlay({ space, snap, sight, annotations, store }: { space: SurgicalSpace; snap: Snapper | null; sight: Sight; annotations: AnnotationProps; store: PinStore }) {
   const centre = resolvePoint(space.centre);
   if (!centre) return null;
   return (
@@ -86,7 +87,7 @@ export function SpaceOverlay({ space, snap, annotations, store }: { space: Surgi
       <Marker position={centre} color="#221C20" />
       {space.walls.map((wall, index) => {
         const entry = annotations.entries.get(`wall:${index}`);
-        const nearest = wallPoint(wall.structures, centre, snap);
+        const nearest = wallPoint(wall.structures, centre, snap, sight);
         if (!nearest || !entry) return null;
         return <SpaceWall key={wall.label} index={index} centre={centre} nearest={nearest} entry={entry} annotations={annotations} store={store} />;
       })}
@@ -106,11 +107,44 @@ export function SelectionMarker({ structure, snap, showName }: { structure: stri
   );
 }
 
+/** What is there to point at: the structures that are drawn, and what a cut or the window in the skin has left of them. */
+export type Sight = {
+  visible: (structure: string) => boolean;
+  /** whether a plane took this place of a structure away */
+  away: (structure: string, point: Landmark) => boolean;
+  /** the faces the plane of the cut opens; null without a cut */
+  face: CutFace | null;
+};
+
+/** a point of the skin is a place: its label does not leave it */
+const SKIN_ROAM_MM = 10;
+/** how far from its point a label may go and still tell the truth */
+const roamOf = ({ structure, roamMm }: PackLabel) => roamMm ?? (!structure.endsWith("skin") ? Infinity : SKIN_ROAM_MM);
+
+/** The point of a label. The name of a face of the cut is on that face; a point the cut took away goes to what it left of the same mesh. */
+function labelPoint(label: PackLabel, snap: Snapper | null, sight: Sight): Landmark | undefined {
+  const { structure } = label;
+  const near = nearOf(label);
+  if (!near || !sight.visible(structure)) return undefined;
+  if (label.onCut) return facePlaces(label, snap, sight, 1)[0];
+  const own = resolveAnchored(label, snap);
+  if (!own || !sight.away(structure, own)) return own;
+  const [left] = sight.face?.(structure, own, 1, { mesh: snap?.owner(structure, near) }) ?? [];
+  return left && v3(left).distanceTo(v3(own)) <= roamOf(label) * mm ? left : undefined;
+}
+
+function facePlaces(label: PackLabel, snap: Snapper | null, sight: Sight, count: number): Landmark[] {
+  const near = nearOf(label);
+  if (!near || !sight.face) return [];
+  const mesh = label.part && snap?.owner(label.structure, near);
+  return sight.face(label.structure, snap?.follow(near) ?? near, count, { mesh, withinMm: label.roamMm });
+}
+
 /** Model-space anchor of every annotation key (labels, zone edges, space walls). */
-export function annotationAnchors(view: PackView, space: SurgicalSpace | null, snap: Snapper | null): Map<string, Landmark> {
+export function annotationAnchors(view: PackView, space: SurgicalSpace | null, snap: Snapper | null, sight: Sight): Map<string, Landmark> {
   const anchors = new Map<string, Landmark>();
   view.labels?.forEach((label, index) => {
-    const position = resolveAnchored(label, snap);
+    const position = labelPoint(label, snap, sight);
     if (position) anchors.set(`label:${index}`, position);
   });
   view.zones?.forEach((zone, zoneIndex) => {
@@ -124,32 +158,32 @@ export function annotationAnchors(view: PackView, space: SurgicalSpace | null, s
   const centre = space ? resolvePoint(space.centre) : undefined;
   if (space && centre) {
     space.walls.forEach((wall, index) => {
-      const nearest = wallPoint(wall.structures, centre, snap);
+      const nearest = wallPoint(wall.structures, centre, snap, sight);
       if (nearest) anchors.set(`wall:${index}`, nearest);
     });
   }
   return anchors;
 }
 
-/** a point of the skin is a place: its label does not leave it */
-const SKIN_ROAM_MM = 10;
-
 /** For each label, where else on its mesh it could point at (viewer/PinSeeker.tsx); the first is its own point. */
-export function labelPlaces(view: PackView, space: SurgicalSpace | null, snap: Snapper): Map<string, (count: number) => Landmark[]> {
+export function labelPlaces(view: PackView, space: SurgicalSpace | null, snap: Snapper, sight: Sight): Map<string, (count: number) => Landmark[]> {
   const places = new Map<string, (count: number) => Landmark[]>();
+  const left = (structure: string) => (point: Landmark) => !sight.away(structure, point);
   view.labels?.forEach((label, index) => {
+    const own = labelPoint(label, snap, sight);
     const near = nearOf(label);
-    if (!near || label.behind || label.offsetMm) return;
-    const within = label.roamMm ?? (label.structure === "skin" || label.structure === "arm-skin" ? SKIN_ROAM_MM : Infinity);
-    places.set(`label:${index}`, (count) => snap.around(label.structure, near, count, within));
+    if (!own || !near || label.behind || label.offsetMm) return;
+    const { structure } = label;
+    places.set(`label:${index}`, (count) => (label.onCut ? facePlaces(label, snap, sight, count) : [own, ...snap.around(structure, near, count, roamOf(label)).slice(1).filter(left(structure))]));
   });
   const centre = space ? resolvePoint(space.centre) : undefined;
   if (space && centre) {
     const from = (p: Landmark) => v3(p).distanceTo(v3(centre));
     space.walls.forEach((wall, index) => {
       places.set(`wall:${index}`, (count) => {
-        const own = wallPoint(wall.structures, centre, snap);
-        const rest = count < 2 ? [] : wall.structures.flatMap((id) => snap.around(id, centre, Math.ceil(count / wall.structures.length)));
+        const own = wallPoint(wall.structures, centre, snap, sight);
+        const shown = wall.structures.filter(sight.visible);
+        const rest = count < 2 ? [] : shown.flatMap((id) => snap.around(id, centre, Math.ceil(count / shown.length)).filter(left(id)));
         return own ? [own, ...rest.sort((a, b) => from(a) - from(b))] : [];
       });
     });
@@ -158,14 +192,20 @@ export function labelPlaces(view: PackView, space: SurgicalSpace | null, snap: S
 }
 
 /** The point a question of the self-assessment is about: a label of the view ("label:2") or one of its points to ask ("ask:0"). */
-export function askedPoint(view: PackView, pin: string, snap: Snapper | null): Landmark | undefined {
+export function askedPoint(view: PackView, pin: string, snap: Snapper | null, sight: Sight): Landmark | undefined {
   const [list, index] = pin.split(":");
-  const point = (list === "ask" ? view.ask : view.labels)?.[Number(index)];
-  return point && resolveAnchored(point, snap);
+  const point: PackLabel | AnchoredPoint | undefined = (list === "ask" ? view.ask : view.labels)?.[Number(index)];
+  return point && labelPoint({ text: "", ...point }, snap, sight);
 }
 
-function wallPoint(structures: string[], centre: Landmark, snap: Snapper | null) {
-  const points = structures.map((id) => (snap ? snap(id, centre) : structureById.get(id)?.labelAnchor)).filter((p): p is Landmark => Boolean(p));
+function wallPoint(structures: string[], centre: Landmark, snap: Snapper | null, sight: Sight) {
+  const points = structures
+    .filter(sight.visible)
+    .map((id) => {
+      const own = snap ? snap(id, centre) : structureById.get(id)?.labelAnchor;
+      return own && sight.away(id, own) ? sight.face?.(id, centre, 1)[0] : own;
+    })
+    .filter((p): p is Landmark => Boolean(p));
   return points.sort((a, b) => v3(a).distanceTo(v3(centre)) - v3(b).distanceTo(v3(centre)))[0];
 }
 

@@ -95,6 +95,7 @@ export const Btn = forwardRef<HTMLButtonElement, BtnProps>(function Btn({ varian
         !sets(className, /^gap-/) && "gap-2.5",
         !sets(className, /^text-(xs|sm|base|lg|xl|\[)/) && "text-base",
         full && !sets(className, /^w-/) && "w-full",
+        full && !sets(className, /^px-/) && "px-4", // (a long name never touches the edge)
         btnVariants[variant],
         className,
       )}
@@ -223,7 +224,8 @@ export function Circ({ icon, size = 44, iconSize = 20, tone = "surface", onClick
 }
 
 /** Tool of the dock / toolbar: icon over label (vertical) or icon beside label (row). */
-export function ToolButton({ icon, label, on, row = false, onClick, className, badge }: { icon: IconName; label: string; on?: boolean; row?: boolean; onClick?: () => void; className?: string; badge?: boolean }) {
+/** `row`: the name beside the icon; in the "dock" over the model it goes under it where the panels leave little room. */
+export function ToolButton({ icon, label, on, row = false, onClick, className, badge }: { icon: IconName; label: string; on?: boolean; row?: boolean | "dock"; onClick?: () => void; className?: string; badge?: boolean }) {
   return (
     <button
       type="button"
@@ -232,12 +234,13 @@ export function ToolButton({ icon, label, on, row = false, onClick, className, b
       className={cx(
         "relative flex items-center transition-colors",
         row ? "h-10 flex-row justify-start gap-2 rounded-xl px-3.5" : "flex-col justify-center gap-1 rounded-2xl px-1 py-2",
+        row === "dock" && "narrow:h-[46px] narrow:w-[62px] narrow:flex-col narrow:justify-center narrow:gap-[3px] narrow:px-1",
         on ? "bg-warm text-ink" : "text-ink-2 active:bg-surface-alt",
         className,
       )}
     >
       <Icon name={icon} size={21} stroke={on ? 2 : 1.6} />
-      <span className={cx(row ? "text-[13.5px]" : "text-[11px]", on ? "font-semibold" : "font-medium")}>{label}</span>
+      <span className={cx(row ? "text-[13.5px]" : "text-[11px]", row === "dock" && "narrow:text-[11px]", on ? "font-semibold" : "font-medium")}>{label}</span>
       {badge && <span className="absolute right-[22%] top-1.5 h-2 w-2 rounded-full bg-rose-deep" />}
     </button>
   );

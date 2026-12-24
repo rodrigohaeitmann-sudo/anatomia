@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { Cover } from "@/components/ui/Cover";
 import { typing, useDialog, usePanelFocus } from "@/components/ui/focus";
 import { Icon } from "@/components/ui/Icon";
@@ -117,14 +117,14 @@ function TopBar({ ctl, nav, menu, onMenu }: { ctl: ViewerController; nav: AppNav
   const box = useDialog(menu, () => onMenu(false));
   return (
     <header className="relative z-40 flex h-[60px] shrink-0 items-center gap-3.5 border-b border-line bg-surface px-5">
-      <button type="button" onClick={() => (ctl.free ? nav.go({ name: "home" }) : nav.go({ name: "library", group: ctl.group.id }))} className="text-sm text-muted hover:text-ink">
+      <button type="button" onClick={() => (ctl.free ? nav.go({ name: "home" }) : nav.go({ name: "library", group: ctl.group.id }))} className="min-w-0 truncate text-sm text-muted hover:text-ink narrow:max-w-[170px]">
         {ctl.free ? "Modo livre" : ctl.group.title}
       </button>
       <Icon name="chevR" size={14} color="#B6ADB1" />
       <h1 className="min-w-0 truncate text-base font-semibold">{ctl.free ? "Modelo completo" : ctl.pack.title}</h1>
       <div className="flex-1" />
-      <ModeToggle options={modeOptions} value={ctl.mode} onChange={ctl.setMode} className="[&>button]:px-4 [&>button]:py-[7px] [&>button]:text-[13.5px]" />
-      <Btn variant="ghost" full={false} leading="present" className="h-10 gap-2 px-3.5 text-sm" onClick={() => nav.present(true)}>
+      <ModeToggle options={modeOptions} value={ctl.mode} onChange={ctl.setMode} className="shrink-0 [&>button]:px-4 [&>button]:py-[7px] [&>button]:text-[13.5px]" />
+      <Btn variant="ghost" full={false} leading="present" className="h-10 shrink-0 gap-2 whitespace-nowrap px-3.5 text-sm" onClick={() => nav.present(true)}>
         Modo aula
       </Btn>
       <Circ icon="more" size={40} onClick={() => onMenu(!menu)} label="Mais ferramentas" opens={menu} />
@@ -151,12 +151,18 @@ function TopBar({ ctl, nav, menu, onMenu }: { ctl: ViewerController; nav: AppNav
   );
 }
 
-function ViewList({ ctl }: { ctl: ViewerController }) {
+/** `box`: takes the focus when the tool that stood in its place closes and what opened it is gone. */
+function ViewList({ ctl, box }: { ctl: ViewerController; box: RefObject<HTMLElement> }) {
+  // the current view stays in sight, however long the list is
+  const current = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    current.current?.scrollIntoView({ block: "nearest" }); // (it returns a promise in new browsers: never from an effect)
+  }, [ctl.viewIndex]);
   const progress = usePackProgress(ctl.pack.id);
   const practice = usePractice(ctl.pack.id);
   const noteCount = ctl.viewNotes.length;
   return (
-    <aside aria-label="Vistas do pack" className="flex w-[280px] shrink-0 flex-col border-r border-line bg-surface narrow:w-[236px]">
+    <aside ref={box} tabIndex={-1} aria-label="Vistas do pack" className="flex w-[280px] shrink-0 flex-col border-r border-line bg-surface outline-none narrow:w-[236px]">
       <div className="px-[18px] pb-3 pt-[18px]">
         <Lbl as="h2">
           {ctl.pack.views.length} vistas · {progress.count} já {progress.count === 1 ? "vista" : "vistas"}
@@ -167,7 +173,7 @@ function ViewList({ ctl }: { ctl: ViewerController }) {
           const here = index === ctl.viewIndex;
           const seen = progress.seen.includes(view.id);
           return (
-            <button key={view.id} type="button" onClick={() => ctl.setViewIndex(index)} aria-current={here ? "step" : undefined} className={cx("mx-2 flex items-center gap-3 rounded-[14px] px-3.5 py-[9px] text-left transition-colors", here ? "bg-warm" : "hover:bg-surface-alt")}>
+            <button key={view.id} ref={here ? current : undefined} type="button" onClick={() => ctl.setViewIndex(index)} aria-current={here ? "step" : undefined} className={cx("mx-2 flex items-center gap-3 rounded-[14px] px-3.5 py-[9px] text-left transition-colors", here ? "bg-warm" : "hover:bg-surface-alt")}>
               <Cover packId={ctl.pack.id} groupId={ctl.group.id} viewId={view.id} className="h-[52px] w-[52px]" rounded="rounded-[11px]" />
               <span className="min-w-0 flex-1">
                 <span className={cx("block text-[14.5px] leading-snug", here ? "font-semibold" : "font-medium")}>{view.title}</span>
@@ -252,7 +258,7 @@ function ToolFrame({ ctl, closable = true }: { ctl: ViewerController; closable?:
       <div className="flex shrink-0 items-center gap-3 px-5 pb-1 pt-4">
         <div className="min-w-0 flex-1">
           <Lbl className="text-rose-deep">{meta.eyebrow}</Lbl>
-          <h2 className="mt-0.5 truncate text-lg font-semibold tracking-[-0.3px]">{meta.title}</h2>
+          <h2 className="mt-0.5 text-lg font-semibold leading-tight tracking-[-0.3px]">{meta.title}</h2>
         </div>
         {meta.action && (
           <button type="button" onClick={meta.action.run} className="shrink-0 text-sm font-semibold text-ink-2 hover:text-ink">
@@ -268,7 +274,7 @@ function ToolFrame({ ctl, closable = true }: { ctl: ViewerController; closable?:
   );
 }
 
-/** Desktop viewer, "three panels" layout: views | model with tools | view text or anatomical card. */
+/** Desktop viewer, "three panels" layout: views or the open tool | model with its dock | view text or anatomical card. */
 export function WebViewer({ ctl, nav }: { ctl: ViewerController; nav: AppNav }) {
   const [focus, setFocus] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -289,8 +295,8 @@ export function WebViewer({ ctl, nav }: { ctl: ViewerController; nav: AppNav }) 
     <div className="flex min-w-0 flex-1 flex-col">
       <TopBar ctl={ctl} nav={nav} menu={menu} onMenu={setMenu} />
       <div className="flex min-h-0 flex-1">
-        {!focus &&
-          (ctl.free ? (
+        {ctl.free ? (
+          !focus && (
             <aside aria-label="Ferramentas" className="flex w-[300px] shrink-0 flex-col border-r border-line bg-surface">
               <div className="grid shrink-0 grid-cols-5 gap-0.5 border-b border-line-soft px-2 py-2">
                 {dockTools.map((item) => (
@@ -301,9 +307,15 @@ export function WebViewer({ ctl, nav }: { ctl: ViewerController; nav: AppNav }) 
                 <ToolFrame ctl={ctl} closable={ctl.tool !== "layers"} />
               </div>
             </aside>
-          ) : (
-            <ViewList ctl={ctl} />
-          ))}
+          )
+        ) : ctl.tool ? (
+          // beside the model, never over what it changes, also in focus; closed, the list of the views comes back
+          <aside ref={toolBox} tabIndex={-1} aria-label={toolMeta(ctl)?.title} className="flex w-[300px] shrink-0 flex-col border-r border-line bg-surface outline-none narrow:w-[272px]">
+            <ToolFrame ctl={ctl} />
+          </aside>
+        ) : (
+          !focus && <ViewList ctl={ctl} box={toolBox} />
+        )}
         <main className="relative min-w-0 flex-1">
           {ctl.renderViewer("desktop", { top: 0, bottom: ctl.free ? 16 : timeline ? 140 : 92, right: 72 })}
           {timeline && <StepTimeline ctl={ctl} card className="absolute inset-x-[18px] bottom-[86px] z-20 mx-auto max-w-[560px]" />}
@@ -312,22 +324,13 @@ export function WebViewer({ ctl, nav }: { ctl: ViewerController; nav: AppNav }) 
             <Circ icon={ctl.labelsHidden ? "eyeOff" : "label"} tone="glass" size={40} iconSize={18} onClick={ctl.toggleLabels} label={ctl.labelsHidden ? "Mostrar rótulos (L)" : "Ocultar rótulos (L)"} />
             <Circ icon={focus ? "collapse" : "expand"} tone="glass" size={40} iconSize={18} onClick={() => setFocus((on) => !on)} label={focus ? "Mostrar painéis (F)" : "Foco no modelo (F)"} />
           </div>
-          {/* over the dock; on top while a panel stands there (the shape or the arm, changed under the tape) */}
-          {!question && <ViewerPrompts ctl={ctl} className={cx("absolute mx-auto", ctl.free ? "inset-x-[18px] bottom-[18px] max-w-[520px]" : ctl.tool ? "left-[18px] right-[80px] top-[18px] max-w-[560px]" : "inset-x-[18px] bottom-[86px] max-w-[520px]")} />}
+          {!question && <ViewerPrompts ctl={ctl} className={cx("absolute inset-x-[18px] mx-auto max-w-[520px]", ctl.free ? "bottom-[18px]" : "bottom-[86px]")} />}
           {!ctl.free && (
-            <>
-              {ctl.tool && (
-                // the review is done looking at the view: its list stays in the lower half
-                <section ref={toolBox} tabIndex={-1} aria-label={toolMeta(ctl)?.title} className={cx("absolute left-1/2 z-30 flex w-[400px] -translate-x-1/2 flex-col rounded-[22px] border border-line bg-surface shadow-menu outline-none", timeline ? "bottom-[142px]" : "bottom-[86px]", ctl.tool === "review" && !ctl.finding ? "max-h-[min(48%,360px)]" : timeline ? "max-h-[calc(100%-176px)]" : "max-h-[calc(100%-120px)]")}>
-                  <ToolFrame ctl={ctl} />
-                </section>
-              )}
-              <nav aria-label="Ferramentas" className="absolute bottom-[18px] left-1/2 z-20 flex -translate-x-1/2 gap-0.5 rounded-[18px] border border-line bg-surface p-[5px] shadow-card">
-                {dockTools.map((item) => (
-                  <ToolButton key={item.id} row icon={item.icon} label={item.label} on={ctl.tool === item.id || (item.id === "layers" && ctl.tool === "structures")} badge={toolBadge(ctl, item.id)} onClick={() => ctl.openTool(item.id)} />
-                ))}
-              </nav>
-            </>
+            <nav aria-label="Ferramentas" className="absolute bottom-[18px] left-1/2 z-20 flex -translate-x-1/2 gap-0.5 rounded-[18px] border border-line bg-surface p-[5px] shadow-card">
+              {dockTools.map((item) => (
+                <ToolButton key={item.id} row="dock" icon={item.icon} label={item.label} on={ctl.tool === item.id || (item.id === "layers" && ctl.tool === "structures")} badge={toolBadge(ctl, item.id)} onClick={() => ctl.openTool(item.id)} />
+              ))}
+            </nav>
           )}
         </main>
         {!focus && (

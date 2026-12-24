@@ -24,7 +24,9 @@ function SearchPalette({ nav, onClose }: { nav: AppNav; onClose: () => void }) {
   const hits = useMemo(() => search(query).slice(0, 12), [query]);
   useEffect(() => input.current?.focus(), []);
   const list = useRef<HTMLDivElement>(null);
-  useEffect(() => list.current?.querySelector("[aria-selected='true']")?.scrollIntoView({ block: "nearest" }), [index]);
+  useEffect(() => {
+    list.current?.querySelector("[aria-selected='true']")?.scrollIntoView({ block: "nearest" }); // (a promise in new browsers: never the answer of an effect)
+  }, [index]);
   useEffect(() => setIndex(0), [query]);
   const open = (hit: SearchHit) => {
     onClose();

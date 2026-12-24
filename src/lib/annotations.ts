@@ -18,6 +18,8 @@ export type AnnotationEntry = {
   group?: string;
   /** shown on the pin in place of the number: the question mark of an exercise */
   mark?: string;
+  /** what it points at is behind something on purpose (PackLabel.behind): it has its pin although nothing of it is seen */
+  behind?: boolean;
 };
 
 /** What a question of the self-assessment is about: a hue that no tissue of the model has. */
@@ -30,7 +32,7 @@ export const askedColor = "#16b4dd";
 export function viewAnnotations(view: PackView, space: SurgicalSpace | null): AnnotationEntry[] {
   const entries: AnnotationEntry[] = [];
   const push = (entry: Omit<AnnotationEntry, "number">) => entries.push({ ...entry, number: entries.length + 1 });
-  view.labels?.forEach((label, index) => push({ key: `label:${index}`, text: label.text, color: labelColor, kind: "label", structure: label.structure }));
+  view.labels?.forEach((label, index) => push({ key: `label:${index}`, text: label.text, color: labelColor, kind: "label", structure: label.structure, behind: label.behind }));
   view.zones?.forEach((zone, zoneIndex) =>
     zone.edgeLabels?.forEach((text, edgeIndex) => push({ key: `zone:${zoneIndex}:${edgeIndex}`, text, color: zone.color, kind: "edge", group: zone.label })),
   );

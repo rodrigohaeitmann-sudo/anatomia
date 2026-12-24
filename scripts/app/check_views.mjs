@@ -8,7 +8,7 @@
  * model gives no error in the app, only a label that never shows or points to something else. Here each of them has to
  * exist, what a view emphasises, tints or labels has to be among the structures it shows, and no list says a thing twice.
  * With the meshes of the model decoded (assets/build/model-meshes), labels are also placed: one that lands far from
- * where it was meant to is reported. The cards are checked too: every structure of the anatomy has its name in English
+ * where it was meant to is reported, and so is the name of a face of a cut that the plane does not open there. The cards are checked too: every structure of the anatomy has its name in English
  * (and in Latin, where the Terminologia Anatomica has one), its source and licence; every landmark a whole card.
  * And no view draws more triangles, nor makes anybody download more, than the budget of each kind of device.
  */
@@ -17,6 +17,9 @@ import { register } from "node:module";
 import { fileURLToPath } from "node:url";
 
 register("./ts-hook.mjs", import.meta.url);
+const THREE = await import("three");
+const { axisComponent, computeSection, sectionPlane } = await import("@/lib/sectioning");
+const { cutFaceOf } = await import("@/lib/sectionPlaces");
 const { allPacks, packGroups, packFolders } = await import("@/data/packs");
 const { hybridTorsoModel, modelMeshes, modelStructures, modelLandmarks } = await import("@/lib/modelConfig");
 const { resolvePoint } = await import("@/components/viewer/shared");
@@ -36,6 +39,11 @@ const { modelSources, sourceOf } = await import("@/lib/modelSources");
 
 /** a label may land this far from the point it names, between its place in the text and the nearest vertex of its structure */
 const FAR_MM = 90;
+/** the name of a face of a cut stands this near to where it was meant to, along the plane, and this far from the other names */
+const FACE_MM = 15;
+const APART_MM = 2;
+/** it is written for the plane of the view, on it */
+const OFF_PLANE_MM = 2;
 
 /** what a view may draw (triangles) and the model file weigh (bytes), by its two levels of detail */
 const BUDGET = {
@@ -81,6 +89,48 @@ const distanceTo = (id, point) => {
   return best < Infinity ? Math.sqrt(best) / mm : null;
 };
 const placed = new Map();
+const solids = new Map();
+const solidOf = ({ name }) => {
+  if (!solids.has(name)) {
+    const [positions, index] = ["pos", "idx"].map((part) => new Uint8Array(readFileSync(`${meshes}${name}.${part}.bin`)).buffer);
+    const geometry = new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(new Float32Array(positions), 3)).setIndex(new THREE.BufferAttribute(new Uint32Array(index), 1));
+    solids.set(name, new THREE.Mesh(geometry));
+  }
+  return solids.get(name);
+};
+const nearestVertex = ({ geometry }, { x, y, z }) => {
+  const { array } = geometry.getAttribute("position");
+  let best = Infinity;
+  for (let i = 0; i < array.length; i += 3) best = Math.min(best, (array[i] - x) ** 2 + (array[i + 1] - y) ** 2 + (array[i + 2] - z) ** 2);
+  return best;
+};
+let faces = 0;
+/** the names a view gives to the faces of its cut, at rest: each on its structure, near the place it was written for */
+function checkFaces({ axis, at, offsetMm = 0, flip = false }, names) {
+  const plane = sectionPlane(axis, resolvePoint(at)[axisComponent(axis)] + offsetMm * mm, flip);
+  const named = new Set(names.map((label) => label.structure));
+  const targets = modelMeshes.filter((mesh) => named.has(mesh.structure) && existsSync(`${meshes}${mesh.name}.pos.bin`)).map((mesh) => ({ mesh: solidOf(mesh), structure: mesh.structure, tissue: mesh.tissue, meshName: mesh.name, toModel: new THREE.Matrix4() }));
+  const face = cutFaceOf(computeSection(targets, axis, plane), plane.normal);
+  const spots = [];
+  for (const { structure, near, nearOffsetMm = [0, 0, 0], text, part } of names) {
+    faces += 1;
+    const wanted = new THREE.Vector3(...resolvePoint(near).map((value, i) => value + nearOffsetMm[i] * mm));
+    const height = Math.abs(plane.distanceToPoint(wanted)) / mm;
+    if (height > OFF_PLANE_MM) say(`rótulo "${text}": escrito a ${Math.round(height)} mm do plano do corte`);
+    // the name of a bone or of a vessel goes with the mesh nearest to it, as in the app (Snapper.owner)
+    const mesh = part && targets.filter((item) => item.structure === structure).sort((a, b) => nearestVertex(a.mesh, wanted) - nearestVertex(b.mesh, wanted))[0]?.meshName;
+    const [found] = face(structure, wanted.toArray(), 1, { mesh });
+    if (!found) {
+      say(`rótulo "${text}": o plano não abre ${structure}`);
+      continue;
+    }
+    const spot = new THREE.Vector3(...found);
+    const off = plane.projectPoint(wanted, new THREE.Vector3()).distanceTo(plane.projectPoint(spot, new THREE.Vector3())) / mm;
+    if (off > FACE_MM) say(`rótulo "${text}": a face está a ${Math.round(off)} mm do lugar escrito`);
+    spots.filter((other) => other.spot.distanceTo(spot) < APART_MM * mm).forEach((other) => say(`rótulos "${other.text}" e "${text}" no mesmo ponto do corte`));
+    spots.push({ spot, text });
+  }
+}
 
 // ---- packs ----------------------------------------------------------------------------------------------------------
 where = "biblioteca";
@@ -142,6 +192,11 @@ for (const { pack } of allPacks) {
       ...(view.zones ?? []).flatMap((zone) => zone.corners.map((corner, i) => ({ what: `zona "${zone.label}", ponto ${i + 1}`, point: corner }))),
     ];
     once("rótulo", (view.labels ?? []).map((label) => label.text));
+    const onCut = (view.labels ?? []).filter((label) => label.onCut);
+    if (onCut.length && !view.cut) say("nomes de faces numa vista sem corte");
+    if (view.cut && !onCut.length) say("corte sem nomes nas faces");
+    (view.labels ?? []).filter((label) => label.part && !label.onCut).forEach((label) => say(`rótulo "${label.text}": "part" só vale numa face do corte`));
+    if (view.cut && existsSync(meshes)) checkFaces(view.cut, onCut);
     for (const zone of view.zones ?? []) if (zone.edgeLabels && zone.edgeLabels.length !== zone.corners.length) say(`zona "${zone.label}": ${zone.edgeLabels.length} nomes para ${zone.corners.length} lados`);
     for (const { what, point } of points) {
       labels += 1;
@@ -292,5 +347,5 @@ for (const [device, { file, triangles, bytes }] of Object.entries(BUDGET)) {
 }
 
 problems.forEach((line) => console.log(line));
-console.log(`${views} vistas, ${labels} rótulos e pontos de zona${existsSync(meshes) ? `, ${placed.size} postos sobre as malhas` : " (sem as malhas decodificadas: posições não conferidas)"}; ${anatomy.length} nomes de estruturas, ${layerLandmarks.length} fichas de marcos, ${tracks} linhas do tempo, ${pairs} comparações; a vista mais pesada: ${heaviest.join(", ")}: ${problems.length ? `${problems.length} problemas` : "ok"}`);
+console.log(`${views} vistas, ${labels} rótulos e pontos de zona${existsSync(meshes) ? `, ${placed.size} postos sobre as malhas, ${faces} em faces de corte` : " (sem as malhas decodificadas: posições não conferidas)"}; ${anatomy.length} nomes de estruturas, ${layerLandmarks.length} fichas de marcos, ${tracks} linhas do tempo, ${pairs} comparações; a vista mais pesada: ${heaviest.join(", ")}: ${problems.length ? `${problems.length} problemas` : "ok"}`);
 process.exit(problems.length ? 1 : 0);

@@ -4,20 +4,19 @@ import { useEffect, useMemo } from "react";
 import { useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { meshColor, type Tissue } from "@/lib/modelConfig";
-import { filledTissues, shapesFor, type SectionLoop, type SectionResult } from "@/lib/sectioning";
+import { filledTissues, fromSection, shapesFor, type SectionLoop, type SectionResult } from "@/lib/sectioning";
 import { mm } from "./shared";
 
+/** how far they lie over the plane */
+const LIFT_MM = 0.35;
+
 /** Filled cross-section caps (volumes) and contour lines (all loops), drawn on the section plane. */
-export function SectionCaps({ section, planeNormal, selected }: { section: SectionResult | null; planeNormal: THREE.Vector3 | null; selected: string | null }) {
+export function SectionCaps({ section, planeNormal, selected, tint }: { section: SectionResult | null; planeNormal: THREE.Vector3 | null; selected: string | null; tint?: Map<string, string> }) {
   const invalidate = useThree((state) => state.invalidate);
   const group = useMemo(() => {
     const root = new THREE.Group();
     if (!section || !planeNormal) return root;
-    const { u, v, n } = section.basis;
-    // model-space point of (a, b) on the plane, nudged towards the removed half so it is not clipped
-    const w = -section.basis.offset * n.dot(planeNormal);
-    const lift = planeNormal.clone().multiplyScalar(-0.35 * mm);
-    const to3 = (a: number, b: number, target: THREE.Vector3) => target.copy(u).multiplyScalar(a).addScaledVector(v, b).addScaledVector(n, w).add(lift);
+    const to3 = fromSection(section, planeNormal, LIFT_MM * mm);
 
     const byMesh = new Map<string, SectionLoop[]>();
     section.loops.forEach((loop) => byMesh.set(loop.meshName, [...(byMesh.get(loop.meshName) ?? []), loop]));
@@ -25,8 +24,9 @@ export function SectionCaps({ section, planeNormal, selected }: { section: Secti
 
     ranked.forEach((loops, rank) => {
       const tissue = loops[0].tissue as Tissue;
-      const isSelected = loops[0].structure === selected;
-      const color = new THREE.Color(isSelected ? "#fde68a" : meshColor(loops[0].meshName, tissue) ?? "#cbd5e1");
+      const { structure, meshName } = loops[0];
+      // (what the model has in a colour of its own, the wall of a space or what is asked for, has it on the cut too)
+      const color = new THREE.Color(structure === selected ? "#fde68a" : tint?.get(meshName) ?? tint?.get(structure) ?? meshColor(meshName, tissue) ?? "#cbd5e1");
       if (filledTissues.has(tissue)) {
         const material = new THREE.MeshBasicMaterial({ color: color.clone().multiplyScalar(0.92), side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 - rank });
         for (const { outer, holes } of shapesFor(loops)) {
@@ -56,7 +56,7 @@ export function SectionCaps({ section, planeNormal, selected }: { section: Secti
       }
     });
     return root;
-  }, [section, planeNormal, selected]);
+  }, [section, planeNormal, selected, tint]);
 
   useEffect(() => {
     invalidate();

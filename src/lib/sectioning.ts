@@ -45,6 +45,15 @@ export function sectionPlane(axis: SectionAxis, position: number, flip: boolean)
   return new THREE.Plane().setFromNormalAndCoplanarPoint(normal, point);
 }
 
+/**
+ * Takes the points (u, v) of a section back to the model, `lift` over the plane towards the half that was taken away, or
+ * the plane itself would clip what is drawn there. `facing` is the normal of the plane, that looks at the half that stays.
+ */
+export function fromSection({ basis: { u, v, n, offset } }: SectionResult, facing: THREE.Vector3, lift: number) {
+  const depth = -offset * n.dot(facing);
+  return (a: number, b: number, target = new THREE.Vector3()) => target.copy(u).multiplyScalar(a).addScaledVector(v, b).addScaledVector(n, depth).addScaledVector(facing, -lift);
+}
+
 type Decoded = { positions: Float32Array; index: ArrayLike<number>; box: THREE.Box3; signature: string };
 const decodedCache = new WeakMap<THREE.BufferGeometry, Decoded>();
 

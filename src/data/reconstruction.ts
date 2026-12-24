@@ -6,7 +6,7 @@
  */
 import type { AnatomyDetail } from "@/data/anatomyDetails";
 import type { Pack, PackGroup, PackLabel, PackView } from "@/data/packs";
-import { reconstructionMeasures, stepFramesOf, stepPoints } from "@/lib/mammaplastySteps";
+import { apartDistance, reconstructionMeasures, stepFramesOf, stepPoints } from "@/lib/mammaplastySteps";
 import { onlyShown } from "@/lib/onlyShown";
 
 const cm = (mm: number) => (mm / 10).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -99,7 +99,8 @@ const mastectomyViews: PackView[] = [
   },
   {
     ...mastCommon,
-    distance: 0.78,
+    anchor: `step:${M}:apart`,
+    distance: apartDistance(M),
     id: "mastectomia-exerese",
     title: "4. Exérese da mama",
     description: `A mama sai em bloco: ${specimenText}. A dissecção vai de medial para lateral, junto ao músculo, e inclui a cauda axilar.`,

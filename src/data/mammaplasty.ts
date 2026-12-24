@@ -12,7 +12,7 @@ import { planCaseIds, planCaseSuffix, planFiles, type PlanCaseId } from "@/data/
 import type { Pack, PackFolder, PackGroup, PackLabel, PackView } from "@/data/packs";
 import { measurementsOf } from "@/lib/breastStates";
 import { onlyShown } from "@/lib/onlyShown";
-import { stepBranches, stepFramesOf, stepMeasurements, stepMeasures, stepPillarVolumes, stepPoints, stepStructuresOf, type StepMeasurements } from "@/lib/mammaplastySteps";
+import { apartDistance, stepBranches, stepFramesOf, stepMeasurements, stepMeasures, stepPillarVolumes, stepPoints, stepStructuresOf, type StepMeasurements } from "@/lib/mammaplastySteps";
 
 type Measurements = {
   notchToAMm: number;
@@ -611,7 +611,8 @@ function stepViews(key: string): PackView[] {
   const surgery = (frame: number, extra: Partial<NonNullable<PackView["surgery"]>> = {}) => ({ technique: key, frame, replayFrom: stageBefore(frame), ...extra });
   const areolaText = `Aréola: ${cm(sizes.areolaNowMm)} cm, alargada pela hipertrofia → ${cm(sizes.areolaNewMm)} cm com o areolótomo`;
   const ascension = `Ascensão do complexo areolopapilar (mamilo → A, sobre a pele): ${cm(sizes.ascensionMm)} cm`;
-  const lineLabels = Object.entries(s.lines).map(([line, text]) => ({ structure: marking, near: `step:${key}:line:${line}`, text: text.replace("{mm}", `${cm(m.linesMm[line] ?? 0)} cm`) }));
+  // (the fold is behind the breast that hangs over it: of its line only the ends are seen)
+  const lineLabels: PackLabel[] = Object.entries(s.lines).map(([line, text]) => ({ structure: marking, near: `step:${key}:line:${line}`, text: text.replace("{mm}", `${cm(m.linesMm[line] ?? 0)} cm`), ...(line === "sulco" && { behind: true }) }));
   const measureLabels: PackLabel[] = [label(measures, "measure-ascension", `Ascensão ${cm(sizes.ascensionMm)} cm`), ...(sizes.bcMm ? [label(measures, "measure-bc", `B–C ${cm(sizes.bcMm)} cm`)] : [])];
   const seamLabels = (seams: string[]) => seams.map((seam) => label(seam === "areola" ? areolaSuture : sutures, `seam-${seam}`, s.seams[seam]));
   const removed = ringSkin
@@ -686,6 +687,8 @@ function stepViews(key: string): PackView[] {
     },
     {
       ...common,
+      anchor: `step:${key}:apart`,
+      distance: apartDistance(key),
       id: `${key}-passo-resseccao`,
       title: graft ? "4. Amputação do polo inferior" : "4. Ressecção",
       description: s.resection,

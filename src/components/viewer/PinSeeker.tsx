@@ -11,6 +11,10 @@ import { mm } from "./shared";
 /** a point whose neighbours are hidden is only seen through a gap: it counts as this much further away (mm) */
 const GAP_MM = 15;
 const NEIGHBOURS = 4;
+/** places a covered label looks at */
+const PLACES = 100;
+/** the places may change again and again, while a cut is dragged along the model: the search waits this long (ms) for them */
+const WAIT = 200;
 
 /** The nearest of the points that are seen; the first is the one that was asked for. */
 export function nearestSeen(points: Landmark[], seen: boolean[]): number {
@@ -52,6 +56,7 @@ export function PinSeeker({ places, rotation, store, onFound }: { places: Map<st
     let timer = 0;
     let latest = 0;
     let over = false;
+    let ready = false;
     const world = new THREE.Vector3();
     const towards = new THREE.Vector3();
     const clear = () => {
@@ -81,7 +86,7 @@ export function PinSeeker({ places, rotation, store, onFound }: { places: Map<st
       clear();
       if (told.every(({ points }) => points.length === 1)) {
         // the points that were asked for: only those that are covered look further
-        const covered = told.filter(({ seen }) => !seen[0]).map(({ key }) => ({ key, points: places.get(key)!(60) }));
+        const covered = told.filter(({ seen }) => !seen[0]).map(({ key }) => ({ key, points: places.get(key)!(PLACES) }));
         if (covered.some(({ points }) => points.length > 1)) return ask(covered.filter(({ points }) => points.length > 1));
         return finish(new Map());
       }
@@ -122,7 +127,7 @@ export function PinSeeker({ places, rotation, store, onFound }: { places: Map<st
     let still = 0;
     store.seeking = true;
     work.current = () => {
-      if (over || round.length) return;
+      if (!ready || over || round.length) return;
       const now = cameraRef.current.matrixWorld;
       still = last.equals(now) ? still + 1 : 0;
       last.copy(now);
@@ -130,8 +135,12 @@ export function PinSeeker({ places, rotation, store, onFound }: { places: Map<st
       if (!places.size) return finish(new Map());
       ask([...places].map(([key, find]) => ({ key, points: find(1) })));
     };
-    invalidate();
+    const wait = window.setTimeout(() => {
+      ready = true;
+      invalidate();
+    }, WAIT);
     return () => {
+      window.clearTimeout(wait);
       window.clearTimeout(timer);
       window.clearTimeout(latest);
       store.seeking = false;

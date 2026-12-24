@@ -156,7 +156,7 @@ export function AttachmentAreas({ items, buffers, planes, mats = null, onPick }:
 }
 
 // ---- fibre directions -----------------------------------------------------------------------------
-export function FibreLines({ items, buffers, pose = null }: { items: LayerFibre[]; buffers: LayerBuffers | null; pose?: string | null }) {
+export function FibreLines({ items, buffers, planes, pose = null }: { items: LayerFibre[]; buffers: LayerBuffers | null; planes: THREE.Plane[]; pose?: string | null }) {
   // in an arm pose the fibres ride on the deformed muscles (offsets computed offline from the pose deltas)
   const [offsets, setOffsets] = useState<{ pose: string; data: Int16Array } | null>(null);
   useEffect(() => {
@@ -201,7 +201,7 @@ export function FibreLines({ items, buffers, pose = null }: { items: LayerFibre[
   return (
     <group>
       {sets.map((entry) => (
-        <Line key={entry.id} points={entry.points} segments color="#fff1f2" lineWidth={1.4} transparent opacity={0.9} renderOrder={2} raycast={() => undefined} />
+        <Line key={entry.id} points={entry.points} segments color="#fff1f2" lineWidth={1.4} transparent opacity={0.9} clippingPlanes={planes} renderOrder={2} raycast={() => undefined} />
       ))}
     </group>
   );
@@ -209,7 +209,7 @@ export function FibreLines({ items, buffers, pose = null }: { items: LayerFibre[
 
 // ---- computed region (serratus digitation / pectoralis minor slip) ---------------------------------
 /** Highlights one region of a partitioned muscle: an overlay mesh attached to the muscle's own mesh. */
-export function RegionHighlight({ root, structure, labelIndex, buffers }: { root: THREE.Object3D | null; structure: string; labelIndex: number; buffers: LayerBuffers | null }) {
+export function RegionHighlight({ root, structure, labelIndex, buffers, planes }: { root: THREE.Object3D | null; structure: string; labelIndex: number; buffers: LayerBuffers | null; planes: THREE.Plane[] }) {
   const invalidate = useThree((state) => state.invalidate);
   useEffect(() => {
     if (!root || !buffers) return;
@@ -218,7 +218,7 @@ export function RegionHighlight({ root, structure, labelIndex, buffers }: { root
     root.updateMatrixWorld(true);
     const toModel = root.matrixWorld.clone().invert();
     const added: THREE.Mesh[] = [];
-    const material = new THREE.MeshBasicMaterial({ color: "#fbbf24", transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, side: THREE.DoubleSide });
+    const material = new THREE.MeshBasicMaterial({ color: "#fbbf24", transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, side: THREE.DoubleSide, clippingPlanes: planes });
     root.traverse((object) => {
       if (!isMesh(object) || recordFor(object)?.structure !== structure) return;
       const geometry = object.geometry;
@@ -262,7 +262,7 @@ export function RegionHighlight({ root, structure, labelIndex, buffers }: { root
       material.dispose();
       invalidate();
     };
-  }, [root, structure, labelIndex, buffers, invalidate]);
+  }, [root, structure, labelIndex, buffers, planes, invalidate]);
   return null;
 }
 
@@ -324,26 +324,26 @@ export function skinMarkNames(markings: Marking[], zones: Zone[]): { entry: Anno
 }
 
 /** Lines and points of the skin: a light edge round each keeps it readable over the skin and over the muscles. */
-export function SkinMarkings({ markings }: { markings: Marking[] }) {
+export function SkinMarkings({ markings, planes }: { markings: Marking[]; planes: THREE.Plane[] }) {
   return (
     <group>
       {markings.map((item) => {
         if (item.kind === "line")
           return item.points.length > 1 ? (
             <group key={item.id}>
-              <Line points={item.points} color="#FFFFFF" lineWidth={4.6} transparent opacity={0.85} renderOrder={6} raycast={() => undefined} />
-              <Line points={item.points} color={item.color} lineWidth={2.4} dashed dashSize={5 * mm} gapSize={3 * mm} renderOrder={6.5} raycast={() => undefined} {...beforeSkin} />
+              <Line points={item.points} color="#FFFFFF" lineWidth={4.6} transparent opacity={0.85} clippingPlanes={planes} renderOrder={6} raycast={() => undefined} />
+              <Line points={item.points} color={item.color} lineWidth={2.4} dashed dashSize={5 * mm} gapSize={3 * mm} clippingPlanes={planes} renderOrder={6.5} raycast={() => undefined} {...beforeSkin} />
             </group>
           ) : null;
         return (
           <group key={item.id} position={item.points[0]}>
             <mesh renderOrder={6} raycast={() => undefined}>
               <sphereGeometry args={[2.9 * mm, 14, 10]} />
-              <meshBasicMaterial color="#FFFFFF" side={THREE.BackSide} />
+              <meshBasicMaterial color="#FFFFFF" side={THREE.BackSide} clippingPlanes={planes} />
             </mesh>
             <mesh renderOrder={6.5} raycast={() => undefined}>
               <sphereGeometry args={[2.3 * mm, 14, 10]} />
-              <meshBasicMaterial color={item.color} />
+              <meshBasicMaterial color={item.color} clippingPlanes={planes} />
             </mesh>
           </group>
         );
@@ -352,7 +352,7 @@ export function SkinMarkings({ markings }: { markings: Marking[] }) {
   );
 }
 
-export function PerforatorZones({ zones }: { zones: Zone[] }) {
+export function PerforatorZones({ zones, planes }: { zones: Zone[]; planes: THREE.Plane[] }) {
   const built = useMemo(
     () =>
       zones.map((zone) => ({
@@ -368,11 +368,11 @@ export function PerforatorZones({ zones }: { zones: Zone[] }) {
       {built.map(({ zone, main, emphasis }) => (
         <group key={zone.id}>
           <mesh geometry={main} renderOrder={7} raycast={() => undefined}>
-            <meshBasicMaterial color={zone.color} transparent opacity={0.32} depthWrite={false} side={THREE.DoubleSide} />
+            <meshBasicMaterial color={zone.color} transparent opacity={0.32} depthWrite={false} side={THREE.DoubleSide} clippingPlanes={planes} />
           </mesh>
           {emphasis && (
             <mesh geometry={emphasis} renderOrder={8} raycast={() => undefined}>
-              <meshBasicMaterial color={zone.color} transparent opacity={0.6} depthWrite={false} side={THREE.DoubleSide} />
+              <meshBasicMaterial color={zone.color} transparent opacity={0.6} depthWrite={false} side={THREE.DoubleSide} clippingPlanes={planes} />
             </mesh>
           )}
         </group>
