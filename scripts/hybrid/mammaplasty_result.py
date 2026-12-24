@@ -247,7 +247,8 @@ def swap_edges(tri: np.ndarray, locked: np.ndarray, spaces: list, normals: list,
     one way standing and another in the result, halved wherever it is long in either, would otherwise end as needles in
     both. `normals`: those of the surface at the vertices, per state: where it bends more than `bend` degrees inside the
     pair the other diagonal would cut across the bend, and the edge stays. `locked`: edges (pairs of vertices, sorted) that
-    stay whatever their shape; `planes`: the charts where no triangle may turn over. Returns the triangles and the count."""
+    stay whatever their shape; `planes`: the charts where no triangle may turn over, each a function that gives the signed
+    areas of triangles there. Returns the triangles and the count."""
     tri = tri.copy()
     size = int(max(tri.max(), locked.max() if len(locked) else 0)) + 1
     code = np.array([size, 1])
@@ -286,7 +287,7 @@ def swap_edges(tri: np.ndarray, locked: np.ndarray, spaces: list, normals: list,
         first, second = np.stack([c, a, d], 1), np.stack([d, b, c], 1)
         made = np.sort(np.stack([c, d], 1), 1).astype(np.int64) @ code
         ask = ask[~np.isin(made[ask], key) & smooth(np.stack([a, b, c, d], 1)[ask])]
-        ask = ask[np.all([(signed_areas(x, first[ask]) > 1e-3) & (signed_areas(x, second[ask]) > 1e-3) for x in planes], axis=0)]
+        ask = ask[np.all([(areas(first[ask]) > 1e-3) & (areas(second[ask]) > 1e-3) for areas in planes], axis=0)]
         if not len(ask):
             break
         # each triangle takes part in one swap of a round: that of its most obtuse pair
@@ -533,11 +534,11 @@ def signed_areas(points: np.ndarray, tri: np.ndarray) -> np.ndarray:
     return (b - a)[:, 0] * (c - a)[:, 1] - (b - a)[:, 1] * (c - a)[:, 0]
 
 
-def relax(rest: np.ndarray, tri: np.ndarray, fixed: np.ndarray, slide: np.ndarray, curve_of: np.ndarray, curves: list, target: np.ndarray, rounds: int = 600, threshold: float = 0.2):
+def relax(rest: np.ndarray, tri: np.ndarray, fixed: np.ndarray, slide: np.ndarray, curve_of: np.ndarray, curves: list, target: np.ndarray, areola: "Rim", rounds: int = 600, threshold: float = 0.2):
     """Local Laplacian relaxation round triangles that the closure turned over or squashed (below a fifth of their
-    rest area): free vertices move to the mean of their neighbours, vertices of the marking (`slide`) do the same and
-    are put back on their suture line. Returns the positions, how many triangles needed it and how far (at most) a
-    vertex of the marking slid along its line."""
+    rest area): free vertices move to the mean of their neighbours (round the areola next to it, never into it), vertices
+    of the marking (`slide`) do the same and are put back on their suture line. Returns the positions, how many triangles
+    needed it and how far (at most) a vertex of the marking slid along its line."""
     target = target.copy()
     start = target.copy()
     reference = signed_areas(rest, tri)
@@ -548,7 +549,7 @@ def relax(rest: np.ndarray, tri: np.ndarray, fixed: np.ndarray, slide: np.ndarra
         neighbours[c] |= {a, b}
     first = None
     for _ in range(rounds):
-        area = signed_areas(target, tri)
+        area = areola.areas(target, tri)
         bad = np.nonzero(area * np.sign(reference) < threshold * np.abs(reference))[0]
         if first is None:
             first = len(bad)
@@ -559,7 +560,7 @@ def relax(rest: np.ndarray, tri: np.ndarray, fixed: np.ndarray, slide: np.ndarra
         for v in ring:
             if fixed[v] and not slide[v]:
                 continue
-            mean = np.mean(target[list(neighbours[v])], axis=0)
+            mean = areola.middle(target[list(neighbours[v])][None])[0]
             if slide[v]:
                 line = curves[curve_of[v]]
                 mean = np.array(line.interpolate(line.project(Point(mean))).coords[0])
@@ -570,7 +571,12 @@ def relax(rest: np.ndarray, tri: np.ndarray, fixed: np.ndarray, slide: np.ndarra
 
 class Rim:
     """The border of the new areola in the isotropic rest chart: its radius at every angle about the nipple (0 up,
-    + lateral, +-pi down)."""
+    + lateral, +-pi down). The skin that stays closes round it and never goes into it."""
+
+    # mm beyond the border: ways that come as near as the first go round it, those farther than the second straight. (Tried
+    # with the distance of the ends in place of that of the way: thin triangles beside the vertical suture turned over.)
+    ROUND = (4.0, 16.0)
+    NEAR = 12.0  # mm beyond the border: triangles as near as this are judged round it
 
     def __init__(self, theta: np.ndarray, radius: np.ndarray) -> None:
         order = np.argsort(theta)
@@ -589,6 +595,34 @@ class Rim:
     def beyond(self, iso: np.ndarray) -> np.ndarray:
         """How far outside the border points of the chart are (negative inside)."""
         return np.hypot(iso[:, 0], iso[:, 1]) - self(np.arctan2(iso[:, 0], iso[:, 1]))
+
+    def middle(self, groups: np.ndarray) -> np.ndarray:
+        """The mean of every group of points (n, k, 2) of the skin that stays. Where the straight way between them comes near
+        the areola, or cuts across it, it goes round it: by the mean of their angles and of their distances to the border."""
+        straight = groups.mean(1)
+        theta = np.arctan2(groups[..., 0], groups[..., 1])
+        # the angles are told from that of the straight mean, or a group on both sides of the meridian below would go up
+        about = np.arctan2(straight[:, 0], straight[:, 1])
+        theta = about + ((theta - about[:, None] + np.pi) % (2 * np.pi) - np.pi).mean(1)
+        theta = (theta + np.pi) % (2 * np.pi) - np.pi
+        r = self(theta) + self.beyond(groups.reshape(-1, 2)).reshape(groups.shape[:2]).mean(1)
+        x = np.clip((self.beyond(straight) - self.ROUND[0]) / (self.ROUND[1] - self.ROUND[0]), 0, 1)
+        weight = (x * x * (3 - 2 * x))[:, None]
+        return weight * straight + (1 - weight) * np.c_[r * np.sin(theta), r * np.cos(theta)]
+
+    def areas(self, points: np.ndarray, tri: np.ndarray) -> np.ndarray:
+        """signed_areas of triangles of the skin that stays. Next to the areola they are measured round it: a triangle wider
+        than its border bends looks turned over in the plane when it is not."""
+        out = signed_areas(points, tri)
+        beyond = self.beyond(points)
+        near = beyond[tri].min(1) < self.NEAR
+        corners = tri[near]
+        theta = np.arctan2(points[:, 0], points[:, 1])[corners]
+        turn = (theta - theta[:, :1] + np.pi) % (2 * np.pi) - np.pi
+        x = turn * np.hypot(points[:, 0], points[:, 1])[corners].mean(1)[:, None]
+        y = beyond[corners]
+        out[near] = (x[:, 1] - x[:, 0]) * (y[:, 2] - y[:, 0]) - (y[:, 1] - y[:, 0]) * (x[:, 2] - x[:, 0])
+        return out
 
     def region(self, margin: float) -> Polygon:
         theta = np.linspace(-np.pi, np.pi, 256, endpoint=False)
@@ -679,10 +713,13 @@ class Closure:
         x = np.clip((rho - near) / (far - near), 0, 1)
         weight = (x * x * (3 - 2 * x))[:, None] if method == "blend" else (np.zeros((len(used), 1)) if method == "polar" else np.ones((len(used), 1)))
         target = by_polar * (1 - weight) + by_shift * weight
+        # the displacement alone may carry skin into the areola
+        astray = (areola.beyond(target) < 0) & ~fixed
+        target[astray] = by_polar[astray]
         reference = np.sign(signed_areas(self.iso, self.tri))
-        self.flipped_before = int((signed_areas(target, self.tri) * reference <= 0).sum())
-        target, self.relaxed, _ = relax(self.iso, self.tri, fixed, np.zeros(len(used), bool), curve_of, curves, target, threshold=0.05)
-        self.flipped = int((signed_areas(target, self.tri) * reference <= 0).sum())
+        self.flipped_before = int((areola.areas(target, self.tri) * reference <= 0).sum())
+        target, self.relaxed, _ = relax(self.iso, self.tri, fixed, np.zeros(len(used), bool), curve_of, curves, target, areola, threshold=0.05)
+        self.flipped = int((areola.areas(target, self.tri) * reference <= 0).sum())
         self.target_iso = target
         self.target_uv = patch.rest.uv(target)
         self.goal = goal
@@ -726,11 +763,12 @@ class Closure:
 
     def halved(self, parents: np.ndarray) -> None:
         """The patch has new vertices, each half-way along an edge (`parents`: its two ends): in the skin that stays they
-        go half-way between the places of those ends; on the border, to their own point of the suture line."""
+        go half-way between the places of those ends (Rim.middle); on the border, to their own point of the suture line."""
         place = np.full((len(self.patch.iso), 2), np.nan)
         place[self.vertices] = self.target_iso
         first = len(place) - len(parents)
-        place[first:] = place[parents].mean(1)
+        both = ~np.isnan(place[parents]).any((1, 2))
+        place[np.arange(first, len(place))[both]] = self.areola.middle(place[parents[both]])
         self.renewed(place)
 
     def renewed(self, place: np.ndarray) -> None:
@@ -741,7 +779,7 @@ class Closure:
         self.target_uv = self.rest.uv(self.target_iso)
         self.goal = goal
         reference = np.sign(signed_areas(self.iso, self.tri))
-        self.flipped = int((signed_areas(self.target_iso, self.tri) * reference <= 0).sum())
+        self.flipped = int((self.areola.areas(self.target_iso, self.tri) * reference <= 0).sum())
 
     def outer(self, theta):
         return np.interp(theta, self._ang, self._rad)

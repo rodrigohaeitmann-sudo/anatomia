@@ -16,6 +16,8 @@ declare global {
       /** what is drawn, to be looked into by a check */
       scene: THREE.Scene;
       camera: THREE.Camera;
+      /** the point it looks at */
+      target: THREE.Vector3 | null;
       redraw: () => void;
     };
   }
@@ -65,6 +67,7 @@ export function Inspector({ busy, store }: { busy: boolean; store: PinStore }) {
       pins: () => store.pins.map(({ key, state, visible }) => ({ key, state, visible })),
       scene,
       camera,
+      target: orbit?.target ?? null,
       redraw: () => {
         asked.current = performance.now();
         invalidate();

@@ -24,26 +24,32 @@ def closest_on_triangles(p: np.ndarray, a: np.ndarray, b: np.ndarray, c: np.ndar
     total = va + vb + vc
     total = np.where(np.abs(total) < 1e-18, 1e-18, total)
     out = a + ab * (vb / total)[:, None] + ac * (vc / total)[:, None]
+    # (a side without length, where two corners fall on each other, has no nearest point of its own: the other two do)
     with np.errstate(divide="ignore", invalid="ignore"):
         w = ((d4 - d3) / ((d4 - d3) + (d5 - d6)))[:, None]
-        m = (va <= 0) & ((d4 - d3) >= 0) & ((d5 - d6) >= 0)
+        m = (va <= 0) & ((d4 - d3) >= 0) & ((d5 - d6) >= 0) & ((d4 - d3) + (d5 - d6) > 0)
         out[m] = (b + w * (c - b))[m]
         w = (d2 / (d2 - d6))[:, None]
-        m = (vb <= 0) & (d2 >= 0) & (d6 <= 0)
+        m = (vb <= 0) & (d2 >= 0) & (d6 <= 0) & (d2 - d6 > 0)
         out[m] = (a + w * ac)[m]
         w = (d1 / (d1 - d3))[:, None]
-        m = (vc <= 0) & (d1 >= 0) & (d3 <= 0)
+        m = (vc <= 0) & (d1 >= 0) & (d3 <= 0) & (d1 - d3 > 0)
         out[m] = (a + w * ab)[m]
     for m, corner in (((d6 >= 0) & (d5 <= d6), c), ((d3 >= 0) & (d4 <= d3), b), ((d1 <= 0) & (d2 <= 0), a)):
         out[m] = corner[m]
     return out
 
 
+FAR = 1e9
+
+
 class Surface:
     def __init__(self, v: np.ndarray, f: np.ndarray, ring: int = 10):
         self.v, self.f = np.asarray(v, float), np.asarray(f, np.int64)
         self.normals = np.asarray(trimesh.Trimesh(self.v, self.f, process=False).vertex_normals)
-        self.tree = cKDTree(self.v)
+        # vertices of no triangle (a part of a larger mesh) are out of the way of the search, or nothing would be found next to them
+        used = np.isin(np.arange(len(self.v)), self.f)
+        self.tree = cKDTree(np.where(used[:, None], self.v, FAR))
         order = np.argsort(self.f.ravel(), kind="stable")
         owner = np.repeat(np.arange(len(self.f)), 3)[order]
         start = np.searchsorted(self.f.ravel()[order], np.arange(len(self.v) + 1))

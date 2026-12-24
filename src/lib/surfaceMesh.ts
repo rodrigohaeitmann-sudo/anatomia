@@ -581,8 +581,11 @@ export class SurfaceMesh {
     const [i0, i1, i2] = [index[3 * faces[0]], index[3 * faces[0] + 1], index[3 * faces[0] + 2]];
     const [p0, p1, p2] = [this.corner(i0), this.corner(i1), this.corner(i2)];
     at.set(i0, [0, 0]);
-    at.set(i1, [apart(p0, p1), 0]);
-    at.set(i2, third(p0, p1, p2, [0, 0], [apart(p0, p1), 0], 1));
+    at.set(i1, [span(p0, p1), 0]);
+    at.set(i2, third(p0, p1, p2, [0, 0], [span(p0, p1), 0], 1));
+    // how the last triangle was laid: 1 = its corners, in their order, turn to the left. (It is followed from one to the
+    // next, not read from where they came to lie: a triangle without area does not tell, and the way would fold back there.)
+    let laid: 1 | -1 = 1;
     const origin = flat(faces[0], from.weights);
     const left: Vec2[] = [];
     const right: Vec2[] = [];
@@ -596,18 +599,21 @@ export class SurfaceMesh {
         if (facesOfEdge[2 * edge] === faces[i + 1] || facesOfEdge[2 * edge + 1] === faces[i + 1]) break;
       }
       const [u, v] = [edges[2 * edge], edges[2 * edge + 1]];
-      const [fu, fv, fw] = [at.get(u)!, at.get(v)!, at.get(index[3 * faces[i] + k])!];
-      const turn = cross2(fu, fv, fw);
+      const [fu, fv] = [at.get(u)!, at.get(v)!];
+      // the side of the edge the triangle lies on
+      const side = index[3 * faces[i] + ((k + 1) % 3)] === u ? laid : -laid;
       // going out over the edge with the triangle at its left, the end of the edge is on the left hand
-      const [l, r] = turn > 0 ? [v, u] : [u, v];
+      const [l, r] = side > 0 ? [v, u] : [u, v];
       left.push(at.get(l)!);
       right.push(at.get(r)!);
       leftOf.push(l);
       rightOf.push(r);
       // the corner of the next triangle goes to the other side of the edge
-      let w = 0;
-      for (let q = 0; q < 3; q++) if (index[3 * faces[i + 1] + q] !== u && index[3 * faces[i + 1] + q] !== v) w = index[3 * faces[i + 1] + q];
-      const place = third(this.corner(u), this.corner(v), this.corner(w), fu, fv, turn > 0 ? -1 : 1);
+      let q = 0;
+      while (index[3 * faces[i + 1] + q] === u || index[3 * faces[i + 1] + q] === v) q++;
+      const w = index[3 * faces[i + 1] + q];
+      const place = third(this.corner(u), this.corner(v), this.corner(w), fu, fv, side > 0 ? -1 : 1);
+      laid = (index[3 * faces[i + 1] + ((q + 1) % 3)] === u ? -side : side) as 1 | -1;
       // (a vertex can come back further on, laid somewhere else: only the last triangles count)
       at.set(w, place);
     }
@@ -686,14 +692,16 @@ export class SurfaceMesh {
 
 const same = (a: Vec2, b: Vec2) => a[0] === b[0] && a[1] === b[1];
 const flatAngle = (a: Vec2, o: Vec2, b: Vec2) => Math.abs(Math.atan2(cross2(o, a, b), (a[0] - o[0]) * (b[0] - o[0]) + (a[1] - o[1]) * (b[1] - o[1])));
+/** Length of an edge laid flat (mm). One without length, as where two pieces of skin are gathered, still has to show its two ends. */
+const span = (a: Vec3, b: Vec3) => Math.max(apart(a, b), 1e-3);
 function angleOf(a: Vec3, o: Vec3, b: Vec3): number {
-  const [x, y, z] = [apart(a, o), apart(b, o), apart(a, b)];
-  return Math.acos(Math.min(Math.max((x * x + y * y - z * z) / (2 * x * y || 1), -1), 1));
+  const [x, y, z] = [span(a, o), span(b, o), span(a, b)];
+  return Math.acos(Math.min(Math.max((x * x + y * y - z * z) / (2 * x * y), -1), 1));
 }
 /** Third corner of a triangle whose first two are laid at `fu`, `fv`, on the given side of them. */
 function third(u: Vec3, v: Vec3, w: Vec3, fu: Vec2, fv: Vec2, side: 1 | -1): Vec2 {
-  const base = apart(u, v) || 1e-12;
-  const [du, dv] = [apart(u, w), apart(v, w)];
+  const base = span(u, v);
+  const [du, dv] = [span(u, w), span(v, w)];
   const x = (du * du - dv * dv + base * base) / (2 * base);
   const y = side * Math.sqrt(Math.max(du * du - x * x, 0));
   const [ex, ey] = [(fv[0] - fu[0]) / base, (fv[1] - fu[1]) / base];

@@ -210,6 +210,8 @@ row("Marcações desenhadas por cima delas mesmas: maior desvio médio", worst.o
 row("Traço levantado: pontos a menos de 0,5 mm da pele", (100 * heights.filter((x) => x < 0.5).length) / heights.length, 0, 1, "%", 2);
 
 const ways = { notch: 0, open: 0 };
+// (triangles without area, where the skin is gathered, folded the way back over itself: shorter than what was drawn)
+let mislaid = 0;
 const operated = packs.filter((pack) => pack.views.some((view) => view.surgery));
 for (const pack of operated) {
   const view = pack.views.filter((item) => item.surgery).at(-1);
@@ -229,10 +231,12 @@ for (const pack of operated) {
     const end = surface.closest(at, 60);
     const way = end && surface.path(notch, end);
     must(`${pack.id}, ${view.id}: caminho pela pele da fúrcula até ${name}`, way);
+    if (way) mislaid = Math.max(mislaid, Math.abs(way.length - way.points.slice(1).reduce((sum, q, i) => sum + apart(q, way.points[i]), 0)));
     if (way) must(`${pack.id}, ${view.id}: o caminho até ${name} não é mais curto que a linha reta`, way.length > apart(notch.point, end.point) - 0.01);
     ways.notch += way ? 1 : 0;
   }
 }
+row("Caminhos pela pele operada: diferença entre a medida e a linha desenhada", mislaid, 0, 0.05);
 rows.push(`       caminhos conferidos na pele operada: ${ways.notch}, em ${operated.length} sequências`);
 
 console.log(rows.join("\n"));

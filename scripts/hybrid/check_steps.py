@@ -8,7 +8,10 @@ binaries of public/models/hybrid (build_mammaplasty_steps.py).
   * border: the outer edge of the patch, where it meets the trunk, stays where it is in every frame, and the opening of
     the trunk skin (`hole`, in the chart of the breast) lies inside it all round: a slit would show what is behind;
   * tissue: in the result, nothing of the pillars and of the pedicle more than `outsideMm` out of the closed skin with
-    the areola in place (points past the outer edge of the patch do not count: the skin of the trunk covers them);
+    the areola in place (points past the outer edge of the patch do not count: the skin of the trunk covers them), and
+    standing nothing of the specimen out of the skin that leaves with it;
+  * areola: in the result no skin that stays lies inside the circle of the new areola (it came out as slivers round it),
+    and the disc of skin that leaves for it, where there is one, is round;
   * rest: every piece of skin is spread out at the first frame, whether a view shows it there or not: the app reads the
     relief and the tone of the skin from that position (a disc gathered in a line was painted black);
   * measures: the nipple over the fold, the areola and the volume left are those of the plan.
@@ -35,6 +38,10 @@ LIMITS = {
     # the lateral flap of the inverted T comes out by about 3 mm where the skin is gathered into the fold (0.5% of it in G3)
     "outsideMm": 2.5,
     "outsidePct": 1.0,
+    "specimenMm": 0.5,  # the specimen under the skin that leaves with it (it had been pushed out, by up to 29 mm)
+    "specimenPct": 0.5,  # its points further out than that: one or two at the bottom of the fold, between its two walls
+    "coverEdgeMm": 12.0,  # of the disc of skin that leaves for the areola, 42 mm across: a point of its border out of place
+    "withinMm2": 5.0,  # skin inside the circle of the areola, of about 1385 mm2
     "gatheredPct": 10.0,  # points of a piece of skin whose triangles have no area at the first frame, and have it later
     "nippleMm": 1.0,
     "areolaMm": 2.5,
@@ -119,6 +126,33 @@ def outside(points: np.ndarray, p: np.ndarray, faces: np.ndarray, border: np.nda
     return height
 
 
+def skin_within(disc: np.ndarray, disc_faces: np.ndarray, p: np.ndarray, faces: np.ndarray) -> float:
+    """Area (mm2) of the skin inside the circle of the areola, seen along its axis, half a millimetre in from its border."""
+    centre = disc.mean(0)
+    axes = np.linalg.svd(disc - centre, full_matrices=False)[2]
+    flat, corners = (disc - centre) @ axes.T, ((p - centre) @ axes.T)[faces]
+    edges, pair = edges_of(disc_faces)
+    rim = shapely.polygonize(shapely.linestrings(flat[edges[pair[:, 1] < 0]][:, :, :2]).tolist())
+    circle = max(rim.geoms, key=lambda g: g.area).buffer(-0.5)
+    reach = 2 * np.linalg.norm(flat, axis=1).max()
+    near = (np.abs(corners[..., :2]).max((1, 2)) < reach) & (np.abs(corners[..., 2]).max(1) < 20)
+    return float(shapely.area(shapely.intersection(shapely.make_valid(shapely.polygons(corners[near][..., :2])), circle)).sum())
+
+
+def over_skin(points: np.ndarray, p: np.ndarray, faces: np.ndarray) -> np.ndarray:
+    """How far (mm) points stand out of a piece of skin that lies on them, along its normal (0 for those past its border).
+    The triangles of the pieces of skin face into the body."""
+    from surface import Surface
+
+    skin = Surface(p, faces)
+    at, _, face, weight = skin.locate(points)
+    normal = -(skin.normals[faces[face]] * weight[..., None]).sum(1)
+    normal /= np.maximum(np.linalg.norm(normal, axis=1, keepdims=True), 1e-9)
+    height = np.einsum("ij,ij->i", points - at, normal)
+    beside = np.linalg.norm(points - at - height[:, None] * normal, axis=1)
+    return np.where(beside < 1.0, height, 0.0)
+
+
 def carried_opening(hole: list, state: str) -> np.ndarray:
     """The outline of the opening of the trunk skin (rest chart), every millimetre, where the skin of that state is: carried
     by the map of the breast and by the habitus, as the vertices of the trunk are in the app. Points in the chart (u, v)."""
@@ -181,6 +215,17 @@ def check(key: str, technique: dict, opening: np.ndarray, units: float) -> tuple
         if name in meshes:
             height = outside(meshes[name][0][-1], whole, skin_faces, edge)
             out[name] = (float(height.max()), float((height > LIMITS["outsideMm"]).mean() * 100))
+    if "excised" in meshes:
+        height = over_skin(meshes["resection"][0][0], meshes["excised"][0][0], meshes["excised"][1])
+        share = (height > LIMITS["specimenMm"]).mean() * 100
+        if share > LIMITS["specimenPct"]:
+            failed.append(f"{key}: a peça ressecada sai da pele que vai com ela ({share:.1f}% dos pontos, até {height.max():.1f} mm)")
+    within = skin_within(disc, disc_faces, frames[-1], faces)
+    if "cover" in meshes:
+        # the frames of the marking and of the opening
+        astray = max(skin_shape(f, meshes["cover"][1], *edges_of(meshes["cover"][1]))[0] for f in meshes["cover"][0][-2:])
+        if astray > LIMITS["coverEdgeMm"]:
+            failed.append(f"{key}: o disco de pele da nova aréola tem uma aresta de {astray:.0f} mm")
     after, measures = technique["measurements"]["after"], technique["measures"]
     for name in ("skin", "excised", "nac_skin", "dermis", "cover"):
         if name in meshes:
@@ -196,6 +241,8 @@ def check(key: str, technique: dict, opening: np.ndarray, units: float) -> tuple
         failed.append(f"{key}: a borda da pele operada sai {moved:.1f} mm do tronco")
     if room < LIMITS["openingMm"]:
         failed.append(f"{key}: a abertura do tronco passa {-room:.1f} mm da borda da pele operada")
+    if within > LIMITS["withinMm2"]:
+        failed.append(f"{key}: {within:.0f} mm² da pele que fica dentro do círculo da nova aréola")
     for name, (far, share) in out.items():
         if share > LIMITS["outsidePct"]:
             failed.append(f"{key}: {name} atravessa a pele ({share:.1f}% dos pontos, até {far:.1f} mm)")
@@ -206,7 +253,7 @@ def check(key: str, technique: dict, opening: np.ndarray, units: float) -> tuple
     if not 0.2 * technique["measurements"]["before"]["volumeMl"] < after["volumeMl"] < technique["measurements"]["before"]["volumeMl"]:
         failed.append(f"{key}: volume de {after['volumeMl']} mL depois da operação")
     pieces = "; ".join(f"{name} até {far:.1f} mm ({share:.1f}%)" for name, (far, share) in out.items())
-    lines = [f"{key}: {len(frames[0])} vértices de pele, maior aresta {longest:.0f} mm, dobrada {folded:.0f} mm; borda {moved:.2f} mm, abertura {room:.1f} mm para dentro dela; fora da pele: {pieces}"]
+    lines = [f"{key}: {len(frames[0])} vértices de pele, maior aresta {longest:.0f} mm, dobrada {folded:.0f} mm; {within:.0f} mm² dentro da aréola; borda {moved:.2f} mm, abertura {room:.1f} mm para dentro dela; fora da pele: {pieces}"]
     return lines, failed
 
 
