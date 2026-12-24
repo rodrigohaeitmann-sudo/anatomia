@@ -8,25 +8,44 @@ const ink = "#221C20";
 const roseDeep = "#8A5864";
 const GAP = 4;
 const MAX_TEXT = 210;
+/** on the phone a longer pill would hide the model */
+const MAX_COMPACT_TEXT = 160;
 /** the name that answers a question is read whole */
-const maxText = (entry: AnnotationEntry) => (entry.mark ? 330 : MAX_TEXT);
+const maxText = (entry: AnnotationEntry, compact: boolean) => (entry.mark ? 330 : compact ? MAX_COMPACT_TEXT : MAX_TEXT);
+/** estimated width of a letter (Geist semibold, 12 or 13 px) */
+const letter = (compact: boolean) => (compact ? 6.8 : 7.3);
 
 /**
- * Width of a pin with a pill (dot, gap, badge, text), estimated from the text for the declutter (Geist semibold:
- * ≈ 7.3 px per character at 13 px, 6.8 at 12 px). The pill itself takes its natural width.
+ * Width of a pin with a pill (dot, gap, badge, text), estimated from the text for the declutter. The pill itself takes
+ * its natural width.
  */
 function pillWidth(text: string, compact: boolean, most: number) {
-  const perChar = compact ? 6.8 : 7.3;
   const chrome = compact ? 12 + 8 + 2 + 3 + 18 + 6 + 9 : 12 + 8 + 2 + 4 + 20 + 6 + 11;
-  return Math.round(Math.min(most, text.length * perChar) + chrome);
+  return Math.round(Math.min(most, text.length * letter(compact)) + chrome);
+}
+
+/** What a pill says: the whole text, or, where it is too long, its beginning up to one of these ("Zona I: sobre o reto…"). */
+const pauses = /: | \(|; |, /g;
+function pillText(entry: AnnotationEntry, compact: boolean) {
+  const { text } = entry;
+  if (entry.kind === "note") return text;
+  const fits = (part: string) => part.length * letter(compact) <= maxText(entry, compact);
+  if (fits(text)) return text;
+  const heads = [...text.matchAll(pauses)].map(({ index }) => text.slice(0, index)).filter((head) => head.length > 3);
+  return heads.reverse().find(fits) ?? heads.pop() ?? text;
 }
 
 type Box = { key: string; ax: number; ay: number; x: number; y: number; w: number; h: number; flip: boolean; offscreen: boolean; dot: boolean; covered: boolean };
 
+/** where a pin may go from its point, the nearest first */
 const offsets: [number, number][] = [[0, 0]];
 for (const dy of [30, 60, 90, 120]) offsets.push([0, -dy], [0, dy]);
 for (const dx of [40, 80]) for (const dy of [0, -30, 30, -60, 60]) offsets.push([dx, dy], [-dx, dy]);
+offsets.sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
 const DISC = 28;
+/** room left free round the point of another pin, and how far past the middle a point goes before its pill changes side */
+const POINT = 6;
+const SWAY = 24;
 /** names of the lines, points and zones of the skin: a small tag with a swatch of their colour */
 const TAG_H = 21;
 const tagWidth = (text: string) => Math.round(text.length * 6.2 + 31);
@@ -39,13 +58,14 @@ const PALE = 0.66;
 
 /**
  * Greedy screen-space declutter: each pin (a dot on its anchor and a pill beside it, or a numbered disc) takes the
- * nearest free slot; a pill that would leave the visible area turns to the other side of its dot, and one that finds
- * no room becomes a disc. Anchors outside the visible area are held at the edge with a dashed leader, and a pin with no
+ * nearest free slot. The pill grows away from the middle of the screen, where the model is, or to the other side where
+ * there is no room, and never back over its own anchor; it covers the anchor of another pin only when nothing else is
+ * left, and becomes a disc when it finds no room at all. Anchors outside the visible area are held at the edge with a dashed leader, and a pin with no
  * free slot at all is drawn on its anchor. Points on the other side of the body have no pin (unless it is the open one);
  * those behind another structure come after the others and are drawn pale. What a question asks for always has its pin.
  * The names of the lines of the skin come last, each at the first of its places that is seen, and only where there is room.
  */
-function declutter(pins: ProjectedPin[], entries: Map<string, AnnotationEntry>, width: number, height: number, safe: { top: number; bottom: number; right: number }, names: boolean, compact: boolean, order: string[], active: string | null): Box[] {
+function declutter(pins: ProjectedPin[], entries: Map<string, AnnotationEntry>, width: number, height: number, safe: { top: number; bottom: number; right: number }, names: boolean, compact: boolean, order: string[], active: string | null, left: Map<string, boolean>): Box[] {
   const placed: Box[] = [];
   const minX = 8;
   const maxX = width - safe.right - 8;
@@ -59,31 +79,37 @@ function declutter(pins: ProjectedPin[], entries: Map<string, AnnotationEntry>, 
     .filter((pin) => pin.visible && entries.has(pin.key) && (pin.state !== "far" || always(pin)) && (pin.state === "front" || !isMark(pin)))
     .sort((a, b) => later(a) - later(b) || order.indexOf(a.key) - order.indexOf(b.key));
   const hit = (a: { x: number; y: number; w: number; h: number }) => placed.some((b) => a.x < b.x + b.w + GAP && b.x < a.x + a.w + GAP && a.y < b.y + b.h + GAP && b.y < a.y + a.h + GAP);
+  const points = sorted.filter((pin) => !isMark(pin) && pin.state === "front");
+  const hides = (a: { x: number; y: number; w: number; h: number }, own: ProjectedPin) =>
+    points.some((pin) => pin !== own && pin.x > a.x - POINT && pin.x < a.x + a.w + POINT && pin.y > a.y - POINT && pin.y < a.y + a.h + POINT);
+  const middle = (minX + maxX) / 2;
   for (const pin of sorted) {
     const entry = entries.get(pin.key)!;
     const note = entry.kind === "note";
     const mark = entry.kind === "mark";
     if (mark && (named.has(entry.group!) || pin.x < minX || pin.x > maxX || pin.y < minY || pin.y > maxY)) continue;
     const wantsPill = names || note || mark;
-    const pillW = mark ? tagWidth(entry.text) : pillWidth(note ? entry.text.slice(0, NOTE_TEXT) : entry.text, compact, maxText(entry));
+    const pillW = mark ? tagWidth(entry.text) : pillWidth(note ? entry.text.slice(0, NOTE_TEXT) : pillText(entry, compact), compact, maxText(entry, compact));
     const pillH = mark ? TAG_H : compact ? 26 : 28;
     const cx = Math.min(maxX - DISC / 2, Math.max(minX + DISC / 2, pin.x));
     const cy = Math.min(maxY - DISC / 2, Math.max(minY + DISC / 2, pin.y));
     const offscreen = Math.abs(cx - pin.x) > 1 || Math.abs(cy - pin.y) > 1;
     const covered = pin.state !== "front" && !entry.mark;
+    if (Math.abs(pin.x - middle) > SWAY || !left.has(pin.key)) left.set(pin.key, pin.x < middle);
+    const outwards = left.get(pin.key)!;
     let best: Box | null = null;
-    for (const pill of mark ? [true] : wantsPill ? [true, false] : [false]) {
+    for (const [pill, strict] of mark ? [[true, true]] : wantsPill ? [[true, true], [true, false], [false, true], [false, false]] : [[false, true], [false, false]]) {
       const w = pill ? pillW : DISC;
       const h = pill ? pillH : DISC;
       for (const [dx, dy] of offsets) {
         const x0 = cx + dx;
         const y0 = cy + dy;
-        for (const flip of pill ? [false, true] : [false]) {
+        for (const flip of !pill ? [false] : dx ? [dx < 0] : [outwards, !outwards]) {
           // pill: the dot sits on the slot (x0) and the pill extends to the right (or to the left when flipped)
           const x = pill ? (flip ? x0 - w + 6 : x0 - 6) : x0 - w / 2;
           const box = { x, y: y0 - h / 2, w, h };
           if (box.x < minX || box.x + w > maxX || box.y < minY || box.y + h > maxY) continue;
-          if (hit(box)) continue;
+          if (hit(box) || (strict && hides(box, pin))) continue;
           best = { key: pin.key, ax: pin.x, ay: pin.y, ...box, flip, offscreen, dot: pill, covered };
           break;
         }
@@ -133,6 +159,7 @@ const spoken = (entry: AnnotationEntry) => (entry.kind === "note" ? `Sua anotaç
 export function PinOverlay({ store, entries, activePin, onPin, onOpenDetails, onOpenNote, showNames: namesOn, sparse = false, compact = false, width, height, insets }: OverlayProps) {
   const pins = usePins(store);
   const large = useRef(true);
+  const left = useRef(new Map<string, boolean>());
   if (!width || !height) return null;
   large.current = store.pxPerMm > (large.current ? NAMED.go : NAMED.come);
   const small = sparse && !large.current;
@@ -140,7 +167,7 @@ export function PinOverlay({ store, entries, activePin, onPin, onOpenDetails, on
   const shown = small ? pins.filter((pin) => pin.state === "front" || pin.key === activePin) : pins;
   const order = [...entries.keys()];
   const right = insets.right ?? 0;
-  const placed = declutter(shown, entries, width, height, { top: insets.top, bottom: insets.bottom, right }, showNames, compact, order, activePin);
+  const placed = declutter(shown, entries, width, height, { top: insets.top, bottom: insets.bottom, right }, showNames, compact, order, activePin, left.current);
   const active = placed.find((pin) => pin.key === activePin);
   const activeEntry = activePin ? entries.get(activePin) : undefined;
   const bubbleWidth = Math.min(280, width - right - 24);
@@ -204,11 +231,12 @@ export function PinOverlay({ store, entries, activePin, onPin, onOpenDetails, on
           );
         }
         const badge = compact ? 18 : 20;
+        const text = pillText(entry, compact);
         return (
           <button
             key={pin.key}
             type="button"
-            aria-label={note ? spoken(entry) : undefined}
+            aria-label={note || text !== entry.text ? spoken(entry) : undefined}
             onClick={press}
             title={pin.offscreen ? "Estrutura fora da área visível" : pin.covered ? `${entry.text} (atrás de outra estrutura)` : entry.text}
             className={`pointer-events-auto absolute flex w-max items-center gap-2 ${pin.flip ? "flex-row-reverse" : ""} ${isActive ? "z-10" : ""}`}
@@ -224,8 +252,8 @@ export function PinOverlay({ store, entries, activePin, onPin, onOpenDetails, on
               <span className="grid shrink-0 place-items-center rounded-full text-[11px] font-bold" style={{ width: badge, height: badge, background: strong ? "#FFFFFF" : tone, color: strong ? roseDeep : "#FCF9F6" }}>
                 {note ? <PenGlyph size={11} color={roseDeep} /> : entry.mark ?? entry.number}
               </span>
-              <span className="truncate" style={{ maxWidth: note ? NOTE_TEXT * (compact ? 6.8 : 7.3) : maxText(entry) }}>
-                {entry.text}
+              <span className="truncate" style={{ maxWidth: note ? NOTE_TEXT * letter(compact) : maxText(entry, compact) }}>
+                {text}
               </span>
             </span>
           </button>
