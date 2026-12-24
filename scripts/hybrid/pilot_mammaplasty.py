@@ -29,6 +29,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from copy import copy
 from pathlib import Path
 
 import numpy as np
@@ -64,6 +65,7 @@ class Standing:
 
     def __init__(self, breast: bb.Breast, state: int, samples: int = 500, min_rise: float = 0.0):
         self.b, self.k = breast, state
+        self.radius = breast.RS  # of the skin at rest
         ch = breast.ch
         lo, hi = breast.fold_range
         self.us = np.arange(lo - 6, hi + 6.01, 1.0)
@@ -107,8 +109,15 @@ class Standing:
         self.rho = float(moved[im, at_ref, 2] / RREF)  # mm of skin per mm of u at point A
         self.s_fold = self.S[:, -1] - self.Sref
 
+    def on_the_mesh(self) -> "Standing":
+        """The same, with the skin where its mesh has it (Breast.skin) instead of that of the designs, which is rougher and
+        lies a little over it."""
+        exact = copy(self)
+        exact.radius = self.b.skin
+        return exact
+
     def skin_r(self, u, v):
-        return map_coordinates(self.b.RS, [(u - bb.U_RANGE[0]) / CELL, (v - bb.V_RANGE[0]) / CELL], order=1, mode="nearest")
+        return map_coordinates(self.radius, [(u - bb.U_RANGE[0]) / CELL, (v - bb.V_RANGE[0]) / CELL], order=1, mode="nearest")
 
     def to_state(self, q: np.ndarray) -> np.ndarray:
         return q if self.k < 0 else bb.deform(self.b, q, only=self.k)[self.k]

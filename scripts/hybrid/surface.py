@@ -106,6 +106,22 @@ class Surface:
         return self.query(p)[1]
 
 
+def curved(v: np.ndarray, f: np.ndarray, rounds: int = 1) -> tuple[np.ndarray, np.ndarray]:
+    """The mesh with every triangle in four, `rounds` times: the new corners lie on the curved surface that its normals
+    describe, as the app halves the edges of its skin (src/lib/subdivide.ts)."""
+    v, f = np.asarray(v, float), np.asarray(f, np.int64)
+    for _ in range(rounds):
+        normals = np.asarray(trimesh.Trimesh(v, f, process=False).vertex_normals)
+        edges, of_side = np.unique(np.sort(f[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1), axis=0, return_inverse=True)
+        a, b = edges.T
+        way = v[b] - v[a]
+        rise = np.einsum("ij,ij->i", way, normals[a])[:, None] * normals[a] - np.einsum("ij,ij->i", way, normals[b])[:, None] * normals[b]
+        ab, bc, ca = (of_side.reshape(-1, 3) + len(v)).T
+        v = np.r_[v, (v[a] + v[b]) / 2 - rise / 8]
+        f = np.r_[np.c_[f[:, 0], ab, ca], np.c_[ab, f[:, 1], bc], np.c_[ca, bc, f[:, 2]], np.c_[ab, bc, ca]]
+    return v, f
+
+
 def slice_segments(v: np.ndarray, f: np.ndarray, axis: int, value: float) -> np.ndarray:
     """Segments [n, 2, 3] where the plane coordinate[axis] = value cuts the mesh."""
     d = v[:, axis] - value

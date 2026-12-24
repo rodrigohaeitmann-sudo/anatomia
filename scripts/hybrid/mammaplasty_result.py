@@ -3,10 +3,11 @@
 
 Library of build_mammaplasty_steps.py. Three pieces of machinery:
 
-1. Result state. The breast that is left, after the resection, is given the shape of a breast state of
-   build_breast.py (a small descent plus a growth) whose mound has the volume that remains and whose nipple
-   sits at a chosen height above the fold (`result_state`). In the coordinates of the rest breast the
-   nipple-areola complex is back home: it is the tissue round it that was taken away.
+1. Result state. The breast that is left, after the resection, is that of rest brought down by the flow of the ptotic
+   states until its nipple sits at a chosen height above the fold, grown (or shrunk) about its nipple until its mound
+   has the volume that remains, and rounded as their pouch is (`state_map`, `result_state`). The lower pole is as long
+   as makes it round seen from the front: its width over its length is that measured after these operations. In the
+   coordinates of the rest breast the nipple-areola complex is back home: it is the tissue round it that was taken away.
 2. Skin patch. The skin of the operated breast is meshed in the rest chart, in isotropic coordinates about the
    nipple (`Rest`), by a conforming Delaunay triangulation of the whole patch whose edges include the lines of
    the marking (`SkinPatch`): what is excised, the de-epithelialised skin of the pedicle, the areola and the
@@ -23,6 +24,7 @@ import numpy as np
 import shapely
 from scipy import sparse
 from scipy.ndimage import map_coordinates
+from scipy.optimize import brentq
 from scipy.sparse.linalg import spsolve
 from scipy.spatial import Delaunay
 from shapely.geometry import LineString, Point, Polygon
@@ -30,37 +32,70 @@ from shapely.ops import unary_union
 
 import build_breast as bb
 from meshio_utils import halve_edges, unique_edges  # noqa: F401 (the steps reach them through this module)
+from surface import slice_segments
 
 RREF, CELL = bb.RREF, bb.CELL
+# The growth of the breast that is left, a flow about its nipple: so a breast that is round stays round. (Growing as the
+# ptotic breasts do, down from the fold and least above, it came out as a slab with a straight base and two corners.)
+# `width`: the share of the growth in depth that it gets; above the nipple the tissue goes up by `upper` of what it goes
+# down below it (one passes into the other over `blendMm` to either side), less and less up to `fadeMm` over it.
+GROWTH = {"width": 0.8, "upper": 0.4, "blendMm": 45.0, "fadeMm": 190.0, "steps": 6}
+# its pouch hangs less than a ptotic one, and is rounded less
+ROUND = {**bb.ROUND, **{key: 0.45 * bb.ROUND[key] for key in ("depth", "length", "narrow", "most", "lean")}}
+STANDS = 15.0  # mm: skin that stands more than this out of the wall belongs to the breast seen from the front (lower_pole)
 
 
 # --------------------------------------------------------------------------------------------------
 # 1. result state
 # --------------------------------------------------------------------------------------------------
+def grown(breast: bb.Breast, u, a, d, level, growth: dict, fade):
+    """Tissue at (u, a, d) after the growth of the breast that is left (RK4 over unit time: it cannot fold the tissue, and
+    the wall keeps its place). `level`: the height of the nipple over the hinge of each column."""
+    um = round(float(breast.ch.nipple[0]), 2)
+    wide, long, deep = (np.log(growth[key]) for key in ("width", "length", "depth"))
+
+    def velocity(u, a, d):
+        taper = breast.taper(u)
+        free = bb.smoothstep(d / bb.GROWTH["shear"]) * taper
+        over = a - level
+        share = GROWTH["upper"] + (1 - GROWTH["upper"]) * bb.smootherstep((GROWTH["blendMm"] - over) / (2 * GROWTH["blendMm"]))
+        return wide * free * (u - um), long * free * share * (1 - bb.smootherstep(over / GROWTH["fadeMm"])) * over, d * deep * taper * fade
+
+    h = 1.0 / GROWTH["steps"]
+    step = lambda k, t: (u + t * k[0], a + t * k[1], np.maximum(d + t * k[2], 0))  # noqa: E731
+    for _ in range(GROWTH["steps"]):
+        k1 = velocity(u, a, d)
+        k2 = velocity(*step(k1, h / 2))
+        k3 = velocity(*step(k2, h / 2))
+        k4 = velocity(*step(k3, h))
+        u, a, d = step([(p + 2 * q + 2 * r + s) / 6 for p, q, r, s in zip(k1, k2, k3, k4)], h)
+    return u, a, d
+
+
 def state_map(breast: bb.Breast, q: np.ndarray, state: dict) -> np.ndarray:
-    """Chart points (u, v, r) carried from rest by one breast state (as bb.deform does for the shipped states)."""
+    """Chart points (u, v, r) carried from rest to the breast that is left: `descent` (mm), `growth` about the nipple, whose
+    height in the chart is `level`, and the `pouch` that is made round (none: as it is before that)."""
     u, v, r = q[:, 0], q[:, 1], q[:, 2]
     d = r - breast.base(u, v)
-    amp = breast.taper(u)
     gate = breast.gate(u, v)
-    sel = (d > 0) & (amp > 1e-4) & (gate > 1e-4)
+    sel = (d > 0) & (gate > bb.NOTHING)
+    amp = breast.taper(u[sel])
     fade = bb.smootherstep(breast.thickness(u[sel], v[sel]) / bb.GROWTH["fadeMm"])
     hinge = breast.curve("hinge", u[sel])
-    top = breast.curve("top", u[sel]) - hinge
-    a, dd = bb.flow_advance(v[sel] - hinge, d[sel], amp[sel], top, 0.0, state["descent"])
-    a, dd = bb.tilt_advance(a, dd, amp[sel], state.get("tilt", 0.0))
-    um = round(float(breast.ch.nipple[0]), 2)
-    u2, a2, d2 = bb.grow(breast, u[sel], a, dd, um, state["growth"], fade)
+    a, dd = bb.flow_advance(v[sel] - hinge, d[sel], np.where(amp > bb.NOTHING, amp, 0.0), breast.curve("top", u[sel]) - hinge, 0.0, state["descent"])
+    u2, a2, d2 = grown(breast, u[sel], a, dd, state["level"] - hinge, state["growth"], fade)
+    v2 = hinge + a2
+    if state.get("pouch"):
+        u2, v2, d2 = bb.round_pouch(breast, state["pouch"], u2, v2, d2, ROUND)
     moved = q.copy()
-    moved[sel, 0] = u2
-    moved[sel, 1] = hinge + a2
-    moved[sel, 2] = breast.base(u2, moved[sel, 1]) + d2
+    moved[sel] = np.stack([u2, v2, breast.base(u2, v2) + d2], 1)
     moved[sel] = q[sel] + gate[sel][:, None] * (moved[sel] - q[sel])
     return moved
 
 
-def mound_volume(breast: bb.Breast, mapper) -> float:
-    """Volume (mL) of the mound carried by `mapper` (chart -> chart): rest volume elements times the Jacobian."""
+def mound(breast: bb.Breast, state: dict) -> tuple[float, float]:
+    """Volume (mL) of the mound in a state (rest volume elements times the Jacobian of the map) and the smallest
+    determinant of that map in it (negative: tissue turned over)."""
     ch = breast.ch
     lo, hi = breast.reach
     step, layers, h = 3.0, 8, 0.05  # a wider difference turns the determinant over where the map bends tightly
@@ -75,35 +110,104 @@ def mound_volume(breast: bb.Breast, mapper) -> float:
     q = np.stack([np.repeat(U, layers), np.repeat(V, layers), r.ravel()], 1)
     dv = step * step * np.repeat((skin - wall) / layers, layers) * q[:, 2] / RREF
     p = ch.to_model(q)
-    moved = [ch.to_model(mapper(ch.to_chart(p + o))) for o in (np.zeros(3), np.array([h, 0, 0]), np.array([0, h, 0]), np.array([0, 0, h]))]
+    moved = [ch.to_model(state_map(breast, ch.to_chart(p + o), state)) for o in (np.zeros(3), np.array([h, 0, 0]), np.array([0, h, 0]), np.array([0, 0, h]))]
     jac = np.stack([(moved[i] - moved[0]) / h for i in (1, 2, 3)], -1)
-    return float((dv * np.abs(np.linalg.det(jac))).sum()) / 1000
+    det = np.linalg.det(jac)
+    return float((dv * np.abs(det)).sum()) / 1000, float(det.min())
 
 
-def result_state(breast: bb.Breast, volume_ml: float, nipple_above_fold: float, length: float = 1.0) -> dict:
-    """State (descent, growth) whose mound has `volume_ml` and whose nipple is `nipple_above_fold` mm above the fold;
-    `length` scales the tissue below the fold (below 1: a shorter lower pole)."""
+def lower_pole(breast: bb.Breast, state: dict) -> tuple[float, float]:
+    """The breast seen from the front: its width at the level of the nipple and the length of its lower pole, from there down
+    to its lowest point (mm). Their ratio is 2 for a half circle; above it the lower pole looks boxy."""
     ch = breast.ch
-    fold_v = float(np.interp(ch.nipple[0], ch.us, breast.fold))
+    if not hasattr(breast, "front_skin"):
+        pos, idx = bb.mesh(bb.SKIN)
+        chart = ch.to_chart(pos)
+        near = (chart[:, 0] > 0) & (chart[:, 0] < 235) & (chart[:, 1] > -180) & (chart[:, 1] < 190)
+        used, tri = np.unique(idx[near[idx].all(1)], return_inverse=True)
+        breast.front_skin = chart[used], tri.reshape(-1, 3)
+    chart, tri = breast.front_skin
+    level = float(ch.to_model(state_map(breast, ch.nipple[None], state))[0, 1])
+    return front_pole(breast, state_map(breast, chart, state), tri, level)
 
-    def make(descent: float, k: float) -> dict:
-        # a reduced, lifted breast: fuller (depth, width), with the lower pole of the length asked for
-        return {"descent": round(descent, 2), "tilt": 0.0, "growth": {"depth": round(1 + k, 4), "width": round(1 + 0.8 * k, 4), "length": round(length, 4), "hang": 0.0}}
 
-    def bisect(f, lo: float, hi: float, target: float, rising: bool) -> float:
-        for _ in range(16):
-            mid = (lo + hi) / 2
-            if (f(mid) < target) == rising:
-                lo = mid
-            else:
-                hi = mid
-        return (lo + hi) / 2
+def front_pole(breast: bb.Breast, chart: np.ndarray, tri: np.ndarray, level: float) -> tuple[float, float]:
+    """`lower_pole` of a surface of skin: its points in the chart, its triangles, the height of the nipple (model mm)."""
+    p, stands = breast.ch.to_model(chart), chart[:, 2] - breast.base(chart[:, 0], chart[:, 1]) - STANDS
 
-    descent, k = 10.0, 0.1
-    for _ in range(3):
-        k = bisect(lambda x: mound_volume(breast, lambda q: state_map(breast, q, make(descent, x))), -0.3, 1.8, volume_ml, True)
-        descent = bisect(lambda x: float(state_map(breast, ch.nipple[None], make(x, k))[0, 1] - fold_v), 0.0, 45.0, nipple_above_fold, False)
-    return make(descent, k)
+    def border(ends: np.ndarray, out: np.ndarray) -> np.ndarray:
+        """Of segments (n, 2) with `out` at their ends: the values at the ends that stand out and where `out` is nought."""
+        cut = (out[:, 0] > 0) != (out[:, 1] > 0)
+        t = out[cut, 0] / (out[cut, 0] - out[cut, 1])
+        return np.r_[ends[out > 0], ends[cut, 0] + t * (ends[cut, 1] - ends[cut, 0])]
+
+    edges, _ = unique_edges(tri)
+    lowest = border(p[edges, 1], stands[edges]).min()
+    section = slice_segments(np.c_[p, stands], tri, 1, level)
+    across = border(section[:, :, 0], section[:, :, 3])
+    return float(np.ptp(across)), level - float(lowest)
+
+
+def result_state(breast: bb.Breast, volume_ml: float, nipple_above_fold: float, ratio: float, rounds: int = 12) -> dict:
+    """The state whose mound has `volume_ml`, whose nipple is `nipple_above_fold` mm above the fold and whose lower pole,
+    seen from the front, is `ratio` times as wide as long (`lower_pole`)."""
+    ch, level = breast.ch, nipple_level(breast, nipple_above_fold)
+    state = {"descent": 35.0, "level": level, "growth": {"depth": 1.2, "width": 1.16, "length": 1.2}, "pouch": None}
+
+    def settle(put, value, now: float, reach: float, ends: tuple[float, float], target: float, close: float) -> None:
+        """Puts the value that gives `target` (Brent): looked for within `reach` of the present one, then between `ends`;
+        if none does, the end that comes nearer to it."""
+        def off(x: float) -> float:
+            put(x)
+            return value() - target
+
+        for lo, hi in ((max(ends[0], now - reach), min(ends[1], now + reach)), ends):
+            if off(lo) * off(hi) < 0:
+                return put(brentq(off, lo, hi, xtol=close))
+        put(min(ends, key=lambda x: abs(off(x))))
+
+    def descend(x: float) -> None:
+        state["descent"] = round(x, 2)
+
+    def swell(k: float) -> None:
+        state["growth"] |= {"depth": round(1 + k, 4), "width": round(1 + GROWTH["width"] * k, 4)}
+
+    def lengthen(x: float) -> None:
+        state["growth"]["length"] = round(x, 4)
+
+    for turn in range(rounds):
+        if turn < rounds // 2:  # its box is told in steps of the chart: held for the last turns, or they would not settle
+            state["pouch"] = breast.pouch(lambda chart: state_map(breast, chart, {**state, "pouch": None}))
+        settle(descend, lambda: float(state_map(breast, ch.nipple[None], state)[0, 1]), state["descent"], 2.0, (0.0, 70.0), level, 0.005)
+        settle(swell, lambda: mound(breast, state)[0], state["growth"]["depth"] - 1, 0.05, (-0.35, 1.8), volume_ml, 2e-4)
+        settle(lengthen, lambda: float(np.divide(*lower_pole(breast, state))), state["growth"]["length"], 0.08, (0.6, 2.4), ratio, 2e-4)
+        if turn >= rounds // 2 and solved(breast, state, volume_ml, nipple_above_fold, ratio, 0.5):
+            break
+    return state
+
+
+def nipple_level(breast: bb.Breast, above_fold: float) -> float:
+    """Height in the chart of a nipple that lies `above_fold` mm above the fold."""
+    return round(float(np.interp(breast.ch.nipple[0], breast.ch.us, breast.fold)) + above_fold, 2)
+
+
+def solved(breast: bb.Breast, state: dict, volume_ml: float, nipple_above_fold: float, ratio: float, tolerance: float = 1.0) -> bool:
+    """Whether a state is what `result_state` looks for: that volume (within 2 mL), its nipple at that height above the fold
+    (0.4 mm) and a lower pole of that shape (0.02), all times `tolerance`."""
+    level = nipple_level(breast, nipple_above_fold)
+    nipple = float(state_map(breast, breast.ch.nipple[None], state)[0, 1])
+    if state["level"] != level or abs(nipple - level) >= 0.4 * tolerance:
+        return False
+    return abs(float(np.divide(*lower_pole(breast, state))) - ratio) < 0.02 * tolerance and abs(mound(breast, state)[0] - volume_ml) < 2.0 * tolerance
+
+
+def to_json(state: dict) -> dict:
+    """A state as it is kept in the data of its technique (from_json reads it back)."""
+    return {**state, "pouch": {key: value.tolist() if isinstance(value, np.ndarray) else value for key, value in state["pouch"].items()}}
+
+
+def from_json(state: dict) -> dict:
+    return {**state, "pouch": {key: np.array(value) if isinstance(value, list) else value for key, value in state["pouch"].items()}}
 
 
 # --------------------------------------------------------------------------------------------------

@@ -16,7 +16,10 @@ binaries of public/models/hybrid (build_mammaplasty_steps.py).
     and the disc of skin that leaves for it, where there is one, is round;
   * rest: every piece of skin is spread out at the first frame, whether a view shows it there or not: the app reads the
     relief and the tone of the skin from that position (a disc gathered in a line was painted black);
-  * measures: the nipple over the fold, the areola and the volume left are those of the plan.
+  * vessels and nerves: every ring of their tubes is round in every frame, and halfway between two of them, where the app
+    draws them, has not wrung itself thin; those that leave with the specimen lie in it, and none is a crumb;
+  * measures: the nipple over the fold, the areola and the volume left are those of the plan, and the lower pole of the
+    result is round seen from the front.
 
 Usage: python3 scripts/hybrid/check_steps.py [technique ...]   (exit status 1 when a check fails)
 """
@@ -25,6 +28,7 @@ from __future__ import annotations
 import json
 import sys
 from concurrent.futures import ProcessPoolExecutor
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -32,6 +36,8 @@ import shapely
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).parent))
+from surface import Surface  # noqa: E402
+
 LIMITS = {
     "edgeMm": 20.0,
     "foldedMm": 400.0,
@@ -52,6 +58,13 @@ LIMITS = {
     "gatheredPct": 10.0,  # points of a piece of skin whose triangles have no area at the first frame, and have it later
     "nippleMm": 1.0,
     "areolaMm": 2.5,
+    # width of the operated breast at the level of the nipple over the height of its lower pole, seen from the front: 2 is a
+    # half circle (it was 2.8 to 3.4, a flat base with two corners)
+    "lowerPole": (1.75, 2.25),
+    "ringPct": 6.0,  # how far from round a ring of a vessel is (some points were pulled to three times their radius)
+    "wrungPct": 55.0,  # of its radius that a ring keeps halfway between two frames, nineteen in twenty of them (it was 4)
+    "leavingMm": 7.0,  # how far out of the specimen something of a vessel that leaves with it lies (it was up to 27)
+    "crumbMm": 4.0,  # the shortest piece of a vessel
 }
 
 
@@ -186,8 +199,6 @@ def slit(disc: np.ndarray, disc_faces: np.ndarray, p: np.ndarray, faces: np.ndar
 def over_skin(points: np.ndarray, p: np.ndarray, faces: np.ndarray) -> np.ndarray:
     """How far (mm) points stand out of a piece of skin that lies on them, along its normal (0 for those past its border).
     The triangles of the pieces of skin face into the body."""
-    from surface import Surface
-
     skin = Surface(p, faces)
     at, _, face, weight = skin.locate(points)
     normal = -(skin.normals[faces[face]] * weight[..., None]).sum(1)
@@ -197,6 +208,33 @@ def over_skin(points: np.ndarray, p: np.ndarray, faces: np.ndarray) -> np.ndarra
     return np.where(beside < 1.0, height, 0.0)
 
 
+@lru_cache(maxsize=1)
+def breast_at_rest():
+    """The operated breast in its chart (build_breast.py)."""
+    import build_breast as bb
+
+    return bb.Breast("op", bb.trunk_axis())
+
+
+def lower_pole(p: np.ndarray, faces: np.ndarray, level: float) -> float:
+    """Width of the breast at the height `level` of its nipple over that of its lower pole, seen from the front."""
+    import mammaplasty_result as mr
+
+    return float(np.divide(*mr.front_pole(breast_at_rest(), breast_at_rest().ch.to_chart(p), faces, level)))
+
+
+def tube_shape(frames: list) -> tuple[float, float]:
+    """Of a vessel or nerve, a tube of rings of six points: how far from round its worst ring is in any frame (% of its
+    radius), and the share of its radius (%) that all but the worst twentieth of its rings keep halfway between two frames."""
+    rings = [f.reshape(-1, 6, 3) for f in frames]
+    spread = [np.ptp(r.mean(1), axis=0).max() > 0.5 for r in rings]  # put aside, it is gathered to a point
+    arms = [r - r.mean(1, keepdims=True) for r in rings]
+    radius = [np.linalg.norm(a, axis=2) for a in arms]
+    out = [100 * float((np.abs(r - r.mean(1, keepdims=True)).max(1) / r.mean(1)).max()) for r, ok in zip(radius, spread) if ok]
+    kept = [np.linalg.norm(a + b, axis=2).mean(1) / (r.mean(1) + s.mean(1)) for a, b, r, s, ok in zip(arms, arms[1:], radius, radius[1:], np.logical_and(spread, spread[1:] + [False])) if ok]
+    return max(out), 100 * min((float(np.percentile(k, 5)) for k in kept), default=1.0)
+
+
 def carried_opening(hole: list, state: str) -> np.ndarray:
     """The outline of the opening of the trunk skin (rest chart), every millimetre, where the skin of that state is: carried
     by the map of the breast and by the habitus, as the vertices of the trunk are in the app. Points in the chart (u, v)."""
@@ -204,9 +242,9 @@ def carried_opening(hole: list, state: str) -> np.ndarray:
     import build_habitus as bh
     from scipy.interpolate import RegularGridInterpolator
 
-    breast, k = bb.Breast("op", bb.trunk_axis()), [s["id"] for s in bb.STATES].index(state)
+    breast, k = breast_at_rest(), [s["id"] for s in bb.STATES].index(state)
     at = shapely.get_coordinates(shapely.segmentize(shapely.LinearRing(hole), 1.0))
-    rest = np.c_[at, RegularGridInterpolator((breast.ch.us, breast.ch.vs), breast.RS, bounds_error=False, fill_value=None)(at)]
+    rest = np.c_[at, RegularGridInterpolator((breast.ch.us, breast.ch.vs), breast.skin, bounds_error=False, fill_value=None)(at)]
     moved = breast.ch.to_model(bb.deform(breast, rest, only=k)[k]) + bh.displacements(breast.ch.to_model(rest), skin=True)[k]
     return breast.ch.to_chart(moved)[:, :2]
 
@@ -223,7 +261,7 @@ def opening_room(opening: np.ndarray, p: np.ndarray, edges: np.ndarray) -> float
     return float((np.where(shapely.contains(patch, at), 1.0, -1.0) * shapely.distance(patch.exterior, at)).min())
 
 
-def check(key: str, technique: dict, opening: np.ndarray, units: float) -> tuple[list[str], list[str]]:
+def check(key: str, technique: dict, opening: np.ndarray, units: float, vessels: set[str]) -> tuple[list[str], list[str]]:
     meshes, failed = load(technique, units), []
     frames, faces = meshes["skin"]
     edges, pair = edges_of(faces)
@@ -303,6 +341,25 @@ def check(key: str, technique: dict, opening: np.ndarray, units: float) -> tuple
     for name, (far, share) in out.items():
         if share > LIMITS["outsidePct"]:
             failed.append(f"{key}: {name} atravessa a pele ({share:.1f}% dos pontos, até {far:.1f} mm)")
+    tubes = {name: tube_shape(meshes[name][0]) for name in vessels}
+    for name, (uneven, wrung) in tubes.items():
+        if uneven > LIMITS["ringPct"]:
+            failed.append(f"{key}: {name} com um anel {uneven:.0f}% fora do redondo")
+        if wrung < LIMITS["wrungPct"]:
+            failed.append(f"{key}: {name} afina até {wrung:.0f}% do raio entre dois quadros")
+    taken, beyond = ids.index("resseccao"), 0.0
+    specimen = Surface(meshes["resection"][0][0], meshes["resection"][1])
+    for name in vessels:
+        course = [f.reshape(-1, 6, 3).mean(1) for f in meshes[name][0]]
+        if np.linalg.norm(np.diff(course[0], axis=0), axis=1).sum() < LIMITS["crumbMm"]:
+            failed.append(f"{key}: {name} é uma migalha")
+        if np.linalg.norm(course[taken] - course[0], axis=1).min() > 20.0:
+            beyond = max(beyond, -float(specimen.query(course[0])[1].min()))
+    if beyond > LIMITS["leavingMm"]:
+        failed.append(f"{key}: um vaso sai com a peça {beyond:.0f} mm fora dela")
+    pole = lower_pole(frames[-1], faces, float(disc[0, 1]))
+    if not LIMITS["lowerPole"][0] < pole < LIMITS["lowerPole"][1]:
+        failed.append(f"{key}: polo inferior com razão {pole:.2f} entre a largura e a altura")
     if abs(after["nippleToFoldMm"] - technique["nippleAboveFoldMm"]) > LIMITS["nippleMm"]:
         failed.append(f"{key}: mamilo a {after['nippleToFoldMm']} mm do sulco")
     if abs(measures["areolaResultMm"] - measures["areolaNewMm"]) > LIMITS["areolaMm"]:
@@ -311,8 +368,14 @@ def check(key: str, technique: dict, opening: np.ndarray, units: float) -> tuple
         failed.append(f"{key}: volume de {after['volumeMl']} mL depois da operação")
     pieces = "; ".join(f"{name} até {far:.1f} mm ({share:.1f}%)" for name, (far, share) in out.items())
     pieces += "; peças moles: " + "; ".join(f"{name} dobras até {crumpled:.1f}%, volume no mínimo {kept:.0f}%" for name, (crumpled, kept) in soft.items())
-    lines = [f"{key}: {len(frames[0])} vértices de pele, maior aresta {longest:.0f} mm, dobrada {folded:.0f} mm; {within:.0f} mm² dentro da aréola; borda {moved:.2f} mm, abertura {room:.1f} mm para dentro dela; fora da pele: {pieces}"]
+    lines = [f"{key}: {len(frames[0])} vértices de pele, maior aresta {longest:.0f} mm, dobrada {folded:.0f} mm; {within:.0f} mm² dentro da aréola; borda {moved:.2f} mm, abertura {room:.1f} mm para dentro dela; fora da pele: {pieces}; {len(tubes)} trechos de vasos e nervos, anel até {max(u for u, _ in tubes.values()):.1f}% fora do redondo, entre quadros no mínimo {min(k for _, k in tubes.values()):.0f}% do raio, saem com a peça até {beyond:.1f} mm fora dela; polo inferior: razão {pole:.2f}"]
     return lines, failed
+
+
+def vessels_of(data: dict, key: str) -> set[str]:
+    """Names (after "_step_") of the vessels and nerves of a technique."""
+    own = {mesh["name"] for mesh in data["techniques"][key]["meshes"]}
+    return {mesh["name"].split("_step_")[1] for mesh in data["meshes"] if mesh["name"] in own and mesh["tissue"] in ("artery", "nerve")}
 
 
 def main() -> None:
@@ -323,10 +386,10 @@ def main() -> None:
         named = [(key, technique) for key, technique in data["techniques"].items() if not chosen or key in chosen]
         if named:
             opening = carried_opening(data["hole"], data["state"])
-            jobs += [(key, technique, opening) for key, technique in named]
+            jobs += [(key, technique, opening, units, vessels_of(data, key)) for key, technique in named]
     failed: list[str] = []
     with ProcessPoolExecutor(max_workers=3) as pool:
-        for lines, wrong in pool.map(check, *zip(*jobs), [units] * len(jobs)):
+        for lines, wrong in pool.map(check, *zip(*jobs)):
             print("\n".join(lines), flush=True)
             failed += wrong
     print("\n".join(f"FALHA: {line}" for line in failed) or "ok")

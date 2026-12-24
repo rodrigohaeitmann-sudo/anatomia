@@ -66,6 +66,7 @@ from __future__ import annotations
 
 import json
 import sys
+from functools import cached_property
 from pathlib import Path
 
 import numpy as np
@@ -75,7 +76,7 @@ from scipy.sparse.linalg import spsolve
 from scipy.spatial import cKDTree
 
 import nipple_areola as na
-from surface import slice_segments
+from surface import curved, slice_segments
 
 ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = json.loads((ROOT / "src/data/hybridTorsoManifest.json").read_text())
@@ -302,6 +303,29 @@ class Chart:
         grid[~np.isfinite(grid)] = np.nan
         return grid
 
+    def exact_field(self, pos: np.ndarray, idx: np.ndarray) -> np.ndarray:
+        """The outermost radius of a surface on every node of the grid, read on its triangles (`radius_field` takes the
+        highest of the samples that fall in a cell)."""
+        size, at = np.array([self.nu, self.nv]), np.array([U_RANGE[0], V_RANGE[0]])
+        t = self.to_chart(pos)[idx]
+        t = t[np.ptp(t[:, :, 0], axis=1) < np.pi * RREF]  # not those that the chart cuts at the back
+        t[:, :, :2] = (t[:, :, :2] - at) / CELL
+        lo, hi = np.maximum(np.ceil(t[:, :, :2].min(1)), 0).astype(int), np.minimum(np.floor(t[:, :, :2].max(1)), size - 1).astype(int)
+        span = np.maximum(hi - lo + 1, 0)
+        count = span.prod(1)
+        tri = np.repeat(np.arange(len(t)), count)
+        k = np.arange(len(tri)) - np.repeat(np.cumsum(count) - count, count)
+        node = lo[tri] + np.c_[k // span[tri, 1], k % span[tri, 1]]
+        a, ab, ac = t[tri, 0], t[tri, 1] - t[tri, 0], t[tri, 2] - t[tri, 0]
+        d, area = node - a[:, :2], ab[:, 0] * ac[:, 1] - ab[:, 1] * ac[:, 0]
+        with np.errstate(divide="ignore", invalid="ignore"):
+            s, r = (d[:, 0] * ac[:, 1] - d[:, 1] * ac[:, 0]) / area, (ab[:, 0] * d[:, 1] - ab[:, 1] * d[:, 0]) / area
+        within = (s >= -1e-9) & (r >= -1e-9) & (s + r <= 1 + 1e-9)
+        grid = np.full((self.nu, self.nv), -np.inf)
+        np.maximum.at(grid, tuple(node[within].T), (a[:, 2] + s * ab[:, 2] + r * ac[:, 2])[within])
+        grid[~np.isfinite(grid)] = np.nan
+        return grid
+
 
 def fill_nan(grid: np.ndarray) -> np.ndarray:
     known = np.argwhere(~np.isnan(grid))
@@ -388,6 +412,14 @@ class Breast:
         self.v0 = float(ch.vs[self.j0])
         self.curves = {key: np.round(getattr(self, key)[self.i0:self.i1], 3) for key in ("fold", "hinge", "top")}
         self._pouches: list[dict] | None = None
+        self._before: tuple | None = None
+
+    @cached_property
+    def skin(self) -> np.ndarray:
+        """Radius of the skin at rest as its mesh has it, for a skin laid on it that goes on into that of the trunk. (RS is
+        the highest of the samples in each cell: half a millimetre over the skin, and rough where it turns away from the
+        chart, over the collarbone. The map of the breast is made from it, evened.)"""
+        return fill_nan(self.ch.exact_field(*curved(*mesh(SKIN), rounds=2)))
 
     def _eased(self, base: np.ndarray) -> np.ndarray:
         """The base without its turn along the upper limit of the breast (see UPPER)."""
@@ -398,35 +430,38 @@ class Breast:
         near = gaussian_filter1d(columns.astype(float), 6.0)[:, None] * (1 - smootherstep((away - 0.4) / 0.6))
         return base + near * np.minimum(gaussian_filter(base, UPPER["sigmaMm"] / CELL) - base, 0)
 
-    def pouches(self) -> list[dict]:
-        """The box of the pouch in every state (as shipped), measured on the skin before it is rounded: middle and half
-        width (`uc`, `w`), the level its lower half starts at and its lower contour (`vc`, `low`), the radius of the
-        wall there, its depth at every height and how much of the pole is left (`depth`, `left`)."""
-        if self._pouches is None:
-            ch, us, vs = self.ch, self.ch.us, self.ch.vs
+    def pouch(self, moved) -> dict:
+        """The box of the pouch of one state, measured on its skin before it is rounded: middle and half width (`uc`, `w`),
+        the level its lower half starts at and its lower contour (`vc`, `low`), the radius of the wall there, its depth at
+        every height and how much of the pole is left (`depth`, `left`). `moved`: the map of the state, without the
+        rounding (chart points of the breast at rest -> chart points)."""
+        ch, us, vs = self.ch, self.ch.us, self.ch.vs
+        if self._before is None:
             pos, idx = mesh(SKIN)
             U, V = np.meshgrid(us, vs, indexing="ij")
-            wall = self.base(U.ravel(), V.ravel()).reshape(U.shape)
-            height = lambda p: gaussian_filter(np.maximum(fill_nan(ch.radius_field(p, idx, outer=True)) - wall, 0), 0.8)  # noqa: E731
-            middle = (us > ch.nipple[0] - 25) & (us < ch.nipple[0] + 35)
-            rest = gaussian_filter1d(height(pos)[middle].mean(0), 2.0)
-            at = self.v0 + np.arange(int((self.B.shape[1] - 1) * CELL / ROUND["stepMm"]) + 1) * ROUND["stepMm"]
-            out = []
-            for state, moved in zip(STATES, deform(self, ch.to_chart(pos), rounding=False)):
-                if "shift" in state:
-                    continue
-                skin = height(ch.to_model(moved))
-                depth = gaussian_filter1d(skin[middle].max(0), 2.0)
-                full = int(np.argmax(np.where((vs < 30) & (vs > -210), depth, 0)))
-                wide = np.nonzero((skin[:, full] > 0.5 * depth[full]) & (us > 10) & (us < 230))[0]
-                low = float(vs[np.nonzero(depth > 0.25 * depth[full])[0][0]])
-                left = np.where(vs > -40, np.clip((gaussian_filter1d(skin[middle].mean(0), 2.0) + 1) / (rest + 1), ROUND["leftLeast"], 1), 1.0)
-                out.append({
-                    "uc": round(float(us[wide[0]] + us[wide[-1]]) / 2, 2), "w": round(float(us[wide[-1]] - us[wide[0]]) / 2 + 3, 2),
-                    "vc": round(float(vs[full]) + 15, 2), "low": round(low, 2), "wall": round(float(self.base(np.array([ch.nipple[0]]), vs[full:full + 1])[0]), 2),
-                    "depth": np.round(np.interp(at, vs, np.maximum(depth, 6)), 2), "left": np.round(np.interp(at, vs, gaussian_filter1d(left, 3.0)), 4),
-                })
-            self._pouches = out
+            self._before = (ch.to_chart(pos), pos, idx, self.base(U.ravel(), V.ravel()).reshape(U.shape))
+        chart, pos, idx, wall = self._before
+        height = lambda p: gaussian_filter(np.maximum(fill_nan(ch.radius_field(p, idx, outer=True)) - wall, 0), 0.8)  # noqa: E731
+        middle = (us > ch.nipple[0] - 25) & (us < ch.nipple[0] + 35)
+        rest = gaussian_filter1d(height(pos)[middle].mean(0), 2.0)
+        at = self.v0 + np.arange(int((self.B.shape[1] - 1) * CELL / ROUND["stepMm"]) + 1) * ROUND["stepMm"]
+        skin = height(ch.to_model(moved(chart)))
+        depth = gaussian_filter1d(skin[middle].max(0), 2.0)
+        full = int(np.argmax(np.where((vs < 30) & (vs > -210), depth, 0)))
+        wide = np.nonzero((skin[:, full] > 0.5 * depth[full]) & (us > 10) & (us < 230))[0]
+        low = float(vs[np.nonzero(depth > 0.25 * depth[full])[0][0]])
+        left = np.where(vs > -40, np.clip((gaussian_filter1d(skin[middle].mean(0), 2.0) + 1) / (rest + 1), ROUND["leftLeast"], 1), 1.0)
+        return {
+            "uc": round(float(us[wide[0]] + us[wide[-1]]) / 2, 2), "w": round(float(us[wide[-1]] - us[wide[0]]) / 2 + 3, 2),
+            "vc": round(float(vs[full]) + 15, 2), "low": round(low, 2), "wall": round(float(self.base(np.array([ch.nipple[0]]), vs[full:full + 1])[0]), 2),
+            "depth": np.round(np.interp(at, vs, np.maximum(depth, 6)), 2), "left": np.round(np.interp(at, vs, gaussian_filter1d(left, 3.0)), 4),
+        }
+
+    def pouches(self) -> list[dict]:
+        """The box of the pouch in every state (as shipped; the reference breast has none)."""
+        if self._pouches is None:
+            own = [k for k, state in enumerate(STATES) if "shift" not in state]
+            self._pouches = [self.pouch(lambda chart, k=k: deform(self, chart, rounding=False, only=k)[k]) for k in own]
         return self._pouches
 
     # ---- sampling exactly as the app does (Catmull-Rom, clamped: C1, no slope jump on the grid lines) -----
@@ -631,39 +666,39 @@ def level_off(x, top: float):
     return x / np.cbrt(1 + (x / top) ** 3)
 
 
-def shears(breast: Breast, k: int) -> dict:
-    """The three shears that round the pouch of state k (see the module docstring), in the order they are applied:
-    `depth`(u, v) is the factor of the depth, `height`(u, v, d) the new height, `width`(u, v, d) the new place across."""
-    pouch = breast.pouches()[k]
+def shears(breast: Breast, pouch: dict, how: dict = ROUND) -> dict:
+    """The three shears that round a pouch (Breast.pouch; see the module docstring), in the order they are applied:
+    `depth`(u, v) is the factor of the depth, `height`(u, v, d) the new height, `width`(u, v, d) the new place across.
+    `how`: how strong each one is (ROUND, that of the shipped states)."""
     lo, hi = breast.reach
-    upper, lower = ROUND["from"]
-    beyond, over = ROUND["beyondMm"], ROUND["fadeMm"]
-    curve = lambda key, v: cubic_1d(pouch[key], (v - breast.v0) / ROUND["stepMm"])  # noqa: E731
+    upper, lower = how["from"]
+    beyond, over = how["beyondMm"], how["fadeMm"]
+    curve = lambda key, v: cubic_1d(pouch[key], (v - breast.v0) / how["stepMm"])  # noqa: E731
     here = lambda v: smootherstep((upper - v) / (upper - lower))  # noqa: E731
 
     def across(u):
         a = (u - pouch["uc"]) / pouch["w"]
-        fade = 1 - smootherstep((np.abs(a) - 1) / ROUND["outside"])
+        fade = 1 - smootherstep((np.abs(a) - 1) / how["outside"])
         return a, fade, a * a * fade
 
     def depth(u, v):  # the front falls towards the sides and the flanks empty with the pole
         side = across(u)[2]
         flank = (1 - breast.taper(u)) * smootherstep((u - lo + beyond) / over) * smootherstep((hi + beyond - u) / over)
-        return np.sqrt(1 - ROUND["depth"] * here(v) * side / 2) * curve("left", v) ** flank
+        return np.sqrt(1 - how["depth"] * here(v) * side / 2) * curve("left", v) ** flank
 
     def height(u, v, d):  # the lower contour rises towards the sides
         side = across(u)[2]
         under = np.maximum(pouch["vc"] - v, 0)
-        return v + smootherstep(d / ROUND["wallMm"]) * under * smootherstep(under / ROUND["easeMm"]) * (1 - np.sqrt(1 - ROUND["length"] * side / 2))
+        return v + smootherstep(d / how["wallMm"]) * under * smootherstep(under / how["easeMm"]) * (1 - np.sqrt(1 - how["length"] * side / 2))
 
     def width(u, v, d):  # narrower towards the front and the lower contour, leaning towards the midline
         a, fade, _ = across(u)
         front = level_off((d / curve("depth", v)) ** 2, 1.5)
         under = level_off((np.maximum(pouch["vc"] - v, 0) / (pouch["vc"] - pouch["low"])) ** 2, 1.4)
-        cd, cl = ROUND["depth"] * here(v), ROUND["length"]
-        narrow = np.sqrt(1 - cd * front / 2 - cl * under / 2 + cd * cl * front * under / 3) * (pouch["wall"] / (pouch["wall"] + d)) ** (ROUND["narrow"] * here(v))
-        a = a * (1 - level_off(np.maximum(1 - narrow, 0), ROUND["most"]) * (ROUND["even"] + (1 - ROUND["even"]) * a * a) * fade * smootherstep(d / ROUND["wallMm"]))
-        return pouch["uc"] + a * pouch["w"] - ROUND["lean"] * d * d / (d * d + ROUND["leanMm"] ** 2) * fade
+        cd, cl = how["depth"] * here(v), how["length"]
+        narrow = np.sqrt(1 - cd * front / 2 - cl * under / 2 + cd * cl * front * under / 3) * (pouch["wall"] / (pouch["wall"] + d)) ** (how["narrow"] * here(v))
+        a = a * (1 - level_off(np.maximum(1 - narrow, 0), how["most"]) * (how["even"] + (1 - how["even"]) * a * a) * fade * smootherstep(d / how["wallMm"]))
+        return pouch["uc"] + a * pouch["w"] - how["lean"] * d * d / (d * d + how["leanMm"] ** 2) * fade
 
     return {"depth": depth, "height": height, "width": width}
 
@@ -691,9 +726,9 @@ def slide(breast: Breast, q: np.ndarray, shift: dict) -> np.ndarray:
     return np.where((gate > NOTHING)[:, None], moved, q)
 
 
-def round_pouch(breast: Breast, k: int, u, v, d):
-    """The tissue of state k, at (u, v) and `d` over the wall, with the round pouch."""
-    shear = shears(breast, k)
+def round_pouch(breast: Breast, pouch: dict, u, v, d, how: dict = ROUND):
+    """The tissue of a state, at (u, v) and `d` over the wall, with its pouch (Breast.pouch) made round."""
+    shear = shears(breast, pouch, how)
     d = d * shear["depth"](u, v)
     v = shear["height"](u, v, d)
     return shear["width"](u, v, d), v, d
@@ -744,7 +779,7 @@ def deform(breast: Breast, q: np.ndarray, rounding: bool = True, only: int | Non
         u2, a2, d2 = grow(breast, u[sel], a2, d2, um, growth_of(breast, state), fade)
         v2 = hinge + a2
         if rounding:
-            u2, v2, d2 = round_pouch(breast, k, u2, v2, d2)
+            u2, v2, d2 = round_pouch(breast, breast.pouches()[k], u2, v2, d2)
         moved = q.copy()
         moved[sel, 0] = u2
         moved[sel, 1] = v2
@@ -771,7 +806,7 @@ def undo(breast: Breast, k: int, q: np.ndarray) -> np.ndarray:
     d2 = np.maximum(q[:, 2] - breast.base(u2, v2), 0)
     ones = np.ones(len(q))
     # width (u at the final v and d), height (v at that u), depth: round_pouch gives each from the ones already known
-    inner, wide = shears(breast, k), 80.0
+    inner, wide = shears(breast, breast.pouches()[k]), 80.0
     u = solve_increasing(lambda x: inner["width"](x, v2, d2), u2, u2 - wide, u2 + wide)
     v = solve_increasing(lambda x: inner["height"](u, x, d2), v2, v2 - wide, v2 + ones)
     d = d2 / inner["depth"](u, v)
