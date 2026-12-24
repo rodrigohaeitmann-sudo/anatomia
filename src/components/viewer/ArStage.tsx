@@ -39,15 +39,33 @@ function softSpot() {
   return new THREE.CanvasTexture(canvas);
 }
 
-/** height of the lowest thing that is shown, in the scene; a box is enough for it */
+const boxes = new WeakMap<object, { version: number; box: THREE.Box3 }>();
+function boxOf(points: THREE.BufferAttribute | THREE.InterleavedBufferAttribute) {
+  const { version } = "data" in points ? points.data : points;
+  let known = boxes.get(points);
+  if (known?.version !== version) boxes.set(points, (known = { version, box: new THREE.Box3().setFromBufferAttribute(points as THREE.BufferAttribute) }));
+  return known.box;
+}
+/**
+ * Height of the lowest thing that is shown, in the scene; a box is enough for it. The box is that of the shape a mesh has
+ * now: the one three keeps holds every place a moving piece goes to, and the model would float over the table.
+ */
 function lowest(model: THREE.Object3D, but: THREE.Object3D) {
   const box = new THREE.Box3();
   let low = Infinity;
   model.traverseVisible((object) => {
-    const { isMesh, geometry, matrixWorld } = object as THREE.Mesh;
+    const { isMesh, geometry, matrixWorld, morphTargetInfluences: shares = [] } = object as THREE.Mesh;
     if (!isMesh || object === but || !geometry.attributes.position?.count) return;
-    if (!geometry.boundingBox) geometry.computeBoundingBox();
-    low = Math.min(low, box.copy(geometry.boundingBox!).applyMatrix4(matrixWorld).min.y);
+    const shapes = (geometry.morphAttributes.position ?? []).map((shape, i) => ({ shape: boxOf(shape), share: shares[i] ?? 0 })).filter(({ share }) => share !== 0);
+    const own = geometry.morphTargetsRelative ? 1 : 1 - shapes.reduce((sum, { share }) => sum + share, 0);
+    const { min, max } = boxOf(geometry.attributes.position);
+    box.min.copy(min).multiplyScalar(own);
+    box.max.copy(max).multiplyScalar(own);
+    for (const { shape, share } of shapes) {
+      box.min.addScaledVector(shape.min, share);
+      box.max.addScaledVector(shape.max, share);
+    }
+    low = Math.min(low, box.applyMatrix4(matrixWorld).min.y);
   });
   return low;
 }
@@ -120,6 +138,7 @@ export function ArStage({ run, body, floor, from, signature }: Props) {
     // (in the room these are metres)
     Object.assign(own, { near: 0.03, far: 30 });
     gl.xr.setReferenceSpaceType("local");
+    gl.xr.cameraAutoUpdate = false;
     // (glasses have no panel over the picture: there the hand puts it down)
     const select = () => {
       if (!session.domOverlayState) here.wanted = true;
@@ -147,6 +166,7 @@ export function ArStage({ run, body, floor, from, signature }: Props) {
       Object.assign(own, { fov: kept.fov, near: kept.near, far: kept.far });
       own.updateProjectionMatrix();
       own.updateMatrixWorld();
+      gl.xr.cameraAutoUpdate = true;
       if (model) model.visible = true;
       if (orbit) orbit.enabled = true;
       // (the page may have changed its size behind the camera, when the canvas could not)
@@ -199,14 +219,27 @@ export function ArStage({ run, body, floor, from, signature }: Props) {
     const here = at.current;
     const model = body.current;
     const space = gl.xr.getReferenceSpace();
-    const [eye] = gl.xr.getCamera().cameras;
+    const eyes = gl.xr.getCamera();
+    const [eye, second] = eyes.cameras as THREE.PerspectiveCamera[];
     if (!frame || !space || !model || !eye) return;
     const { point, up, quaternion, scale, matrix, part } = scratch;
     /** the camera of the page goes where the phone is, seen from the rig (three does it only when it draws; and with one eye it leaves out the inverse) */
     const follow = () => {
       rig.updateMatrixWorld();
-      gl.xr.getCamera().projectionMatrixInverse.copy(eye.projectionMatrixInverse);
+      eyes.projectionMatrixInverse.copy(eye.projectionMatrixInverse);
       gl.xr.updateCamera(camera as THREE.PerspectiveCamera);
+      if (!second) return;
+      // (for the two eyes of glasses three joins their fields, and takes metres for units of the scene: what is near would
+      // not be drawn. A field a little wider than that of either does, and the camera of the page is the first eye)
+      const { elements: field } = eyes.projectionMatrix.copy(eye.projectionMatrix);
+      for (const [size, shift] of [[0, 8], [5, 9]]) {
+        field[size] *= 0.9 / (1 + Math.abs(field[shift]));
+        field[shift] = 0;
+      }
+      part.copy(rig.matrixWorld).invert().multiply(eye.matrixWorld).decompose(camera.position, camera.quaternion, camera.scale);
+      camera.updateMatrixWorld(true);
+      camera.projectionMatrix.copy(eye.projectionMatrix);
+      camera.projectionMatrixInverse.copy(eye.projectionMatrixInverse);
     };
     /** the turn that shows the side of the view to who holds the phone, by the shorter way */
     const facing = () => nearest(heading(from) - heading({ x: camera.position.x - here.spot.x, z: camera.position.z - here.spot.z }), here.turn);

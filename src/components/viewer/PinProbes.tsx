@@ -16,6 +16,8 @@ import { mm } from "./shared";
  */
 export const PROBE_NEAR_MM = 4;
 const PROBE_MM = 2;
+/** from far away (a model on a table) a probe is never smaller than this on the screen, or no pixel of it would be drawn */
+const PROBE_PX = 1.5;
 /** a point deeper than this behind the nearest surface is on the other side of the body */
 const FAR_MM = 70;
 /** drawn after the opaque meshes and before the see-through ones, which may write depth */
@@ -46,6 +48,9 @@ export function makeProbe(gl: WebGL2RenderingContext, geometry: THREE.BufferGeom
   };
   return probe;
 }
+
+/** Radius of a probe at this distance from the camera, on a picture `height` px high (units of the scene). */
+export const probeRadius = (distance: number, camera: THREE.Camera, height: number) => Math.max(PROBE_MM * mm, (2 * PROBE_PX * distance) / (camera.projectionMatrix.elements[5] * height));
 
 /** Projects the anchors to the pixels of the canvas (or of `over`, what lies over the camera of an AR session) on every rendered frame, and keeps the store's positions and states up to date. */
 export function PinProjector({ anchors, rotation, store, over }: { anchors: Map<string, Landmark>; rotation: THREE.Euler; store: PinStore; over?: HTMLElement }) {
@@ -130,22 +135,27 @@ export function PinProjector({ anchors, rotation, store, over }: { anchors: Map<
     const size = over ? { width: over.clientWidth, height: over.clientHeight } : page;
     const { world, towards, screen, from } = scratch;
     from.setFromMatrixPosition(by.matrixWorld);
+    let nearest = Infinity;
     points.forEach((point, key) => {
       const probe = probes.current.get(key);
       if (!probe) return;
       world.set(point[0], point[1], point[2]).applyEuler(rotation);
       towards.subVectors(from, world);
       const distance = towards.length();
+      nearest = Math.min(nearest, distance);
       towards.divideScalar(distance || 1);
       probe.near.mesh.position.copy(world).addScaledVector(towards, Math.min(PROBE_NEAR_MM * mm, distance * 0.5));
       probe.far.mesh.position.copy(world).addScaledVector(towards, Math.min((PROBE_NEAR_MM + FAR_MM) * mm, distance * 0.5));
+      const radius = probeRadius(distance, by, size.height);
+      probe.near.mesh.scale.setScalar(radius);
+      probe.far.mesh.scale.setScalar(radius);
     });
     const pins: ProjectedPin[] = [];
     anchors.forEach((point, key) => {
       screen.set(point[0], point[1], point[2]).applyEuler(rotation).project(by);
       pins.push({ key, x: ((screen.x + 1) / 2) * size.width, y: ((1 - screen.y) / 2) * size.height, visible: screen.z < 1 && screen.z > -1, state: store.stateOf(key) });
     });
-    store.setPins(pins);
+    store.setPins(pins, (by.projectionMatrix.elements[5] * size.height * mm) / (2 * nearest));
   });
   // the pins of the previous view leave with it
   useEffect(() => () => store.setPins([]), [store]);

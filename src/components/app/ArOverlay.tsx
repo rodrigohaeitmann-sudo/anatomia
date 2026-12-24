@@ -46,7 +46,8 @@ function OverCamera({ ctl }: { ctl: ViewerController }) {
     };
     const onBar = (event: Event) => Boolean((event.target as Element).closest("[data-bar]"));
     const down = (event: PointerEvent) => {
-      if (onBar(event)) return;
+      // (a tap given on to the canvas is an event of the app, not of a finger)
+      if (onBar(event) || !event.isTrusted) return;
       fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
       if (fingers.size === 2) pinch = { spread: spread(), scale: now.current.ar.scale };
       Object.assign(touch, { x: event.clientX, y: event.clientY, since: performance.now(), moved: fingers.size > 1, label: Boolean((event.target as Element).closest("button")) });

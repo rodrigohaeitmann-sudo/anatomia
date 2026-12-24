@@ -5,7 +5,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import type { Landmark } from "@/lib/modelConfig";
 import type { PinStore } from "@/lib/pinStore";
-import { makeProbe, PROBE_NEAR_MM, type Probe } from "./PinProbes";
+import { makeProbe, PROBE_NEAR_MM, probeRadius, type Probe } from "./PinProbes";
 import { mm } from "./shared";
 
 /** a point whose neighbours are hidden is only seen through a gap: it counts as this much further away (mm) */
@@ -108,6 +108,7 @@ export function PinSeeker({ places, rotation, store, onFound }: { places: Map<st
           towards.subVectors(by.position, world);
           const distance = towards.length();
           probe.mesh.position.copy(world).addScaledVector(towards, Math.min(PROBE_NEAR_MM * mm, distance * 0.5) / (distance || 1));
+          probe.mesh.scale.setScalar(probeRadius(distance, by, renderer.domElement.clientHeight || 600));
           group.add(probe.mesh);
           return probe;
         }),

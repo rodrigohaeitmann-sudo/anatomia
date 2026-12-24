@@ -15,6 +15,8 @@ export type ProjectedPin = { key: string; x: number; y: number; visible: boolean
  */
 export class PinStore {
   pins: ProjectedPin[] = [];
+  /** how large a mm of the model is on the screen, at the nearest pin (px) */
+  pxPerMm = 1;
   /** covered labels are looking for a place that is seen (viewer/PinSeeker.tsx) */
   seeking = false;
   private states = new Map<string, PinState>();
@@ -52,7 +54,8 @@ export class PinStore {
 
   stateOf = (key: string): PinState => this.states.get(key) ?? "front";
 
-  setPins(pins: ProjectedPin[]) {
+  setPins(pins: ProjectedPin[], pxPerMm = this.pxPerMm) {
+    this.pxPerMm = pxPerMm;
     const signature = pins.map((pin) => `${pin.key}:${Math.round(pin.x)}:${Math.round(pin.y)}:${pin.visible}:${pin.state}`).join("|");
     if (signature === this.signature) return;
     this.signature = signature;

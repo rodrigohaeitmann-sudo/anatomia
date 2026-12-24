@@ -32,8 +32,8 @@ const TAG_H = 21;
 const tagWidth = (text: string) => Math.round(text.length * 6.2 + 31);
 /** notes keep their pill short: the full text opens on tap */
 const NOTE_TEXT = 22;
-/** `sparse`: the names come when their points are spread over this many px of the screen, and go when over less than the second */
-const APART = { come: 170, go: 130 };
+/** `sparse`: the names come when a mm of the model takes this many px of the screen (the trunk, some 300), and go below the second */
+const NAMED = { come: 0.65, go: 0.5 };
 /** opacity of the pins whose point is behind another structure */
 const PALE = 0.66;
 
@@ -132,12 +132,10 @@ const spoken = (entry: AnnotationEntry) => (entry.kind === "note" ? `Sua anotaç
 /** Pins of the view (MamaFlow style): a dot on the anchor and a pill with the number and the name; the user's notes in rose. */
 export function PinOverlay({ store, entries, activePin, onPin, onOpenDetails, onOpenNote, showNames: namesOn, sparse = false, compact = false, width, height, insets }: OverlayProps) {
   const pins = usePins(store);
-  const apart = useRef(true);
+  const large = useRef(true);
   if (!width || !height) return null;
-  const seen = sparse ? pins.filter((pin) => pin.visible && pin.state !== "far") : [];
-  const spread = (values: number[]) => Math.max(...values) - Math.min(...values);
-  if (seen.length) apart.current = seen.length < 4 || Math.max(spread(seen.map((pin) => pin.x)), spread(seen.map((pin) => pin.y))) > (apart.current ? APART.go : APART.come);
-  const small = sparse && !apart.current;
+  large.current = store.pxPerMm > (large.current ? NAMED.go : NAMED.come);
+  const small = sparse && !large.current;
   const showNames = namesOn && !small;
   const shown = small ? pins.filter((pin) => pin.state === "front" || pin.key === activePin) : pins;
   const order = [...entries.keys()];
