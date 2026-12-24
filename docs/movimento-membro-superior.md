@@ -61,7 +61,7 @@ Pipeline: `scripts/hybrid/build_poses.py` (`npm run poses:hybrid`). Execução n
 
   Antes de deslizarem, o pior p99 era ×3,6 e o máximo, ×6,4. A mediana do p99 é ×1,00. Os que mais alongam são trechos curtos presos nas duas pontas: os fascículos do plexo, a artéria subclávia, a torácica lateral e o nervo torácico longo. A raiz dos ramos esquemáticos fica a no máximo 2,4 mm do vaso de origem.
 - **Feixe com a artéria.** Os nervos do braço e os fascículos que, em repouso, correm a até 3 cm da artéria axilar ou da braquial se afastam dela no máximo 12 mm na abdução a 90°, 11 mm na flexão e 13 mm na mão na nuca. Antes de seguirem a artéria, pendiam em alças: o nervo ulnar chegava a 24 e 36 mm.
-- **Lado dos vasos e nervos.** Trajeto que fica mais de 1,5 mm do lado errado de algum músculo ou osso, na posição final: sem a etapa 10, de 0,9 a 1,6 m; com ela, 0,2 m a 90° (abdução e flexão) e 0,6 m na mão na nuca, onde sobra menos espaço entre as camadas.
+- **Lado dos vasos e nervos.** Trajeto que fica mais de 1,5 mm do lado errado de algum músculo ou osso, na posição final: sem a etapa 10, de 0,9 a 1,6 m; com ela, 0,2 m na abdução a 90°, 0,3 m na flexão e 0,4 m na mão na nuca, onde sobra menos espaço entre as camadas. São sobretudo os fascículos do plexo, a veia cefálica, o nervo torácico longo e a artéria dorsal da escápula.
 - **Pele:** estiramento p99 de ×1,65 a ×2,10 no tronco e de ×2,1 a ×2,9 na axila; no máximo 3% da pele que se move faz prega (flexão). Nenhuma fresta entre tronco, braço e axila.
 
 `npm run check:poses` confere músculos (inteiros, em ordem, fora dos ossos), vasos e nervos (esticamento, ramos presos ao tronco, distância dos nervos do braço à artéria) e pele (emendas, pregas, nada por fora dela).

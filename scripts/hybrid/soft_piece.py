@@ -42,22 +42,23 @@ class Field:
         return g / np.maximum(np.linalg.norm(g, axis=1, keepdims=True), 1e-6)
 
 
-def whole(size: np.ndarray, rounds: int = 6) -> np.ndarray:
-    """The stretches nearest to these (three per cell) whose product is 1."""
+def whole(size: np.ndarray, aim: np.ndarray | float = 1.0, rounds: int = 6) -> np.ndarray:
+    """The stretches nearest to these (three per cell) whose product is `aim`."""
     size = np.clip(size, 0.05, 3.0)
     step = np.zeros_like(size)
     for _ in range(rounds):
         a = np.maximum(size + step, 0.05)
         slope = np.stack([a[:, 1] * a[:, 2], a[:, 2] * a[:, 0], a[:, 0] * a[:, 1]], 1)
-        step = (((slope * step).sum(1) - a.prod(1) + 1) / np.maximum((slope ** 2).sum(1), 1e-6))[:, None] * slope
+        step = (((slope * step).sum(1) - a.prod(1) + aim) / np.maximum((slope ** 2).sum(1), 1e-6))[:, None] * slope
     return np.clip(size + step, 0.2, 2.5)
 
 
 class SoftPiece:
-    def __init__(self, tissue: np.ndarray, sample: float, cover: np.ndarray, step: float = 8.0) -> None:
+    def __init__(self, tissue: np.ndarray, sample: float, cover: np.ndarray, step: float = 8.0, volume: float = VOLUME, insist: float = 0.0) -> None:
         """`tissue`: points of the piece in its first place, on a grid `sample` mm apart; `cover`: more points that its cells
-        must reach (its surface, what lies on it)."""
-        self.step = step
+        must reach (its surface, what lies on it); `volume`: how firmly every cell keeps its volume; `insist`: how
+        fast a cell that is kept smaller than it was asks for more (0: it does not)."""
+        self.step, self.volume, self.insist = step, volume, insist
         self.lo = np.minimum(tissue.min(0), cover.min(0)) - 0.5 * step
         shape = np.floor((np.maximum(tissue.max(0), cover.max(0)) - self.lo) / step).astype(int) + 1
         cell = lambda p: np.ravel_multi_index(np.floor((p - self.lo) / step).astype(int).T, shape)  # noqa: E731
@@ -71,6 +72,7 @@ class SoftPiece:
         self.rest = self.lo + step * np.stack(np.unravel_index(nodes, shape + 1), 1)
         self.x = self.rest.copy()
         self.fill = np.clip(count[used], 0.15, 1.0)
+        self.aim = np.ones(len(used))  # the volume every cell asks for, against its own
         n = len(self.rest)
         # how much tissue there is round each node
         self.full = np.bincount(self.cells.ravel(), np.repeat(np.clip(count[used], 0, 1), 8), n) / 8
@@ -83,7 +85,7 @@ class SoftPiece:
         second = near.tocoo()
         group = np.r_[first.row, second.row + len(self.cells)]
         node = np.r_[first.col, second.col]
-        self.weight = np.r_[(1 + VOLUME) * self.fill, GROUP * around]
+        self.weight = np.r_[(1 + volume) * self.fill, GROUP * around]
         m = len(self.weight)
         number = np.bincount(group, minlength=m)
         centre = np.stack([np.bincount(group, self.rest[node, c], m) for c in range(3)], 1) / number[:, None]
@@ -131,7 +133,10 @@ class SoftPiece:
         n = len(self.cells)
         stretch = np.ones_like(size)
         # (the arms of the eight corners of a cell: their squares add up to 2 step^2 along each axis)
-        stretch[:n] = (1 + VOLUME * whole(size[:n] / (2 * self.step ** 2))) / (1 + VOLUME)
+        size = size[:n] / (2 * self.step ** 2)
+        if self.insist:
+            self.aim = np.clip(self.aim + self.insist * (1 - size.prod(1)), 0.8, 2.0)
+        stretch[:n] = (1 + self.volume * whole(size, self.aim)) / (1 + self.volume)
         return ((u * stretch[:, None]) @ vt).transpose(0, 2, 1).reshape(-1, 3)
 
     def settle(self, rounds: int, limits=None, every: int = 2) -> None:

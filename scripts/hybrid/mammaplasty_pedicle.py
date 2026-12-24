@@ -5,7 +5,7 @@ What moves it:
     (superior, superomedial), on the chest wall and on the fold (inferior). There it goes with that tissue, and its dermis
     with the edge of the skin sutured over it;
   * the tissue under the new areola goes with the areola, along its arc;
-  * in between it bends, keeping its thickness; where it hangs from above (superior, superomedial) the skin that is left over
+  * in between it bends, keeping its thickness and its volume; where it hangs from above (superior, superomedial) the skin that is left over
     between the edge and the areola folds inwards, into a pocket behind the areola, as it is tucked in the operation (Fold);
   * it stays in front of the chest wall, behind the areola, out of itself and, as the breast is closed, under the flaps.
 
@@ -32,6 +32,7 @@ UNDER_AREOLA = 9.0  # mm of tissue under the new areola that goes rigidly with i
 ALONG_WALL = 6.0  # mm of tissue on the chest wall held on it, where the pedicle is attached there
 BASE = 10.0  # mm over which the hold of the tissue that stays fades into the pedicle
 FIRM = {"areola": 800.0, "base": 300.0, "edge": 800.0, "fold": 160.0}  # firmness of the handles (that of a node of the tissue is about 40)
+VOLUME, INSIST = 30.0, 0.05  # firmness of the volume of its cells, and how fast one that is pressed asks for it back
 FOLDING = ("superior", "superomedial")  # the pedicles whose dermis folds inwards as the areola comes up to its edge
 FOLDED_SKIN = (6.0, 18.0)  # mm under the dermis that is led into the fold (fully, not at all): what is deeper follows
 FOLD_FROM = 0.15  # the fold is all inwards once this share of a ray of the dermis is left over
@@ -181,6 +182,21 @@ def attached_tissue(tech, item: dict, kind: str) -> np.ndarray:
     return outside
 
 
+def depth_under(points: np.ndarray, faces: np.ndarray, grid: np.ndarray) -> tuple:
+    """How deep the points of a grid lie under a sheet of skin that faces forwards (60 past its border: nothing covers them):
+    (sheet, which way its triangles face, its border, nearest points, depth)."""
+    used, faces = np.unique(faces, return_inverse=True)
+    sheet = Surface(points[used], faces.reshape(-1, 3))
+    on, depth, normal = sheet.query(grid)
+    facing = 1.0 if np.median(sheet.normals[:, 2]) > 0 else -1.0
+    sides = np.sort(np.vstack([sheet.f[:, [0, 1]], sheet.f[:, [1, 2]], sheet.f[:, [2, 0]]]), axis=1)
+    sides, uses = np.unique(sides, axis=0, return_counts=True)
+    border = sheet.v[np.unique(sides[uses == 1])]
+    past = cKDTree(border).query(on)[0] < 4.0
+    across = np.linalg.norm(np.cross(grid - on, normal), axis=1)
+    return sheet, facing, border, on, np.where(past & (across > 2.0), 60.0, facing * depth)
+
+
 def inputs(tech, item: dict, k0: np.ndarray, skin: list, skin_end: np.ndarray, disc_at, disc_faces: np.ndarray, disc_rim: np.ndarray, frames: list, t2: int, t3: int, dermis: tuple, more: list) -> dict:
     """Everything the motion needs, as arrays. `skin`: the patch at every frame, `skin_end` the closed skin with the areola;
     `disc_at(t)`: the areola at the time t (frames), `disc_rim` its border; `frames`: per frame the shares (global, buried) of
@@ -221,20 +237,12 @@ def inputs(tech, item: dict, k0: np.ndarray, skin: list, skin_end: np.ndarray, d
     grid = solid.points_of(lo, shape, GRID)
     seen = st.model_to_seen(grid)
     wall = (seen[:, 2] - front.sample(front.wall, seen[:, :2])).reshape(shape)
-    cover_faces = patch.faces("stay", "skirt", "nac", *(["dermis"] if kind == "central" else []))
-    used, cover_faces = np.unique(cover_faces, return_inverse=True)
-    closed = Surface(skin_end[used], cover_faces.reshape(-1, 3))
-    cover_faces = closed.f
-    on, depth, _ = closed.query(grid)
-    facing = 1.0 if np.median(closed.normals[:, 2]) > 0 else -1.0
-    depth = facing * depth
-    # past the border of the patch nothing covers it
-    sides = np.sort(np.vstack([cover_faces[:, [0, 1]], cover_faces[:, [1, 2]], cover_faces[:, [2, 0]]]), axis=1)
-    sides, uses = np.unique(sides, axis=0, return_counts=True)
-    border = closed.v[np.unique(sides[uses == 1])]
-    past = cKDTree(border).query(on)[0] < 4.0
-    across = np.linalg.norm(np.cross(grid - on, closed.query(on)[2]), axis=1)
-    depth = np.where(past & (across > 2.0), 60.0, depth)
+    closed, facing, border, on, depth = depth_under(skin_end, patch.faces("stay", "skirt", "nac", *(["dermis"] if kind == "central" else [])), grid)
+    # while it closes, it is the skin of each stage that covers it
+    over = {}
+    if kind != "central":
+        for i in range(t3 + 1, len(frames) - 1):
+            over[i] = depth_under(skin[i], patch.faces("stay", "skirt"), grid)[4].reshape(shape)
     nipple = disc_at(len(frames) - 1)[0]
     radius = float(np.linalg.norm(disc_at(len(frames) - 1) - nipple, axis=1).max())
     beyond = np.linalg.norm(on - nipple, axis=1) - radius
@@ -246,7 +254,7 @@ def inputs(tech, item: dict, k0: np.ndarray, skin: list, skin_end: np.ndarray, d
         "kind": kind, "tissue": tissue, "sample": samples.step, "ml": ped.volume, "hold": hold, "shift": shift, "surface": ped.model, "faces": ped.faces,
         "cover": np.vstack([ped.model, dermis[0], *more]), "edge": k0[edge], "edgeFrames": np.stack([frame[edge] for frame in skin]),
         "disc": [disc_at(0.0)], "discAt": disc_at, "discFaces": disc_faces, "frames": frames, "t2": t2, "t3": t3,
-        "lo": lo, "wall": wall, "depth": depth.reshape(shape), "beyond": beyond.reshape(shape),
+        "lo": lo, "wall": wall, "depth": depth.reshape(shape), "over": over, "beyond": beyond.reshape(shape),
         "closed": (closed, facing, cKDTree(border), nipple, radius),
     }
 
@@ -258,7 +266,7 @@ class Motion:
         self._goals: list = []
         self._surface: list | None = None
         step = SMALL_CELL if data["ml"] < SMALL_ML else CELL
-        body = self.body = SoftPiece(data["tissue"], data["sample"], data["cover"], step)
+        body = self.body = SoftPiece(data["tissue"], data["sample"], data["cover"], step, VOLUME, INSIST)
         rest = body.rest
         # the hold of the tissue round each node, and where it takes it
         near = cKDTree(data["tissue"]).query(rest, k=24, distance_upper_bound=1.2 * step)
@@ -303,6 +311,7 @@ class Motion:
             self._lead(clear)
         # limits
         self.wall, self.depth, self.beyond = (Field(data["lo"], GRID, data[name]) for name in ("wall", "depth", "beyond"))
+        self.stages = {i: Field(data["lo"], GRID, values) for i, values in data["over"].items()}
         self.clear = np.minimum(self.wall(rest), 1.0)
         inside = Surface(data["surface"], data["faces"]).query(rest)[1]
         self.slack = np.clip(-inside, 0.0, 1.3 * step)
@@ -418,7 +427,7 @@ class Motion:
         goal = np.where(firm[:, None] > 0, goal / np.maximum(firm, 1e-12)[:, None], body.rest)
         return goal, b0 + f * (b1 - b0), disc
 
-    def limits(self, buried: float, disc: np.ndarray):
+    def limits(self, buried: float, disc: np.ndarray, t: float):
         body = self.body
         centre = disc[0]
         normals = Surface(disc, self.data["discFaces"]).normals.mean(0) * self.out
@@ -433,6 +442,11 @@ class Motion:
                 need = self.bury * self.covered * smooth01(self.beyond(x) / 10.0) - self.slack - (1 - buried) * HOW_FAR_OUT
                 short = np.clip(need - self.depth(x), 0.0, 25.0)
                 out += short[:, None] * self.depth.direction(x)
+            # under the flaps, where they are by then
+            for i, share in ((int(t), 1 - t % 1), (int(t) + 1, t % 1)):
+                if i in self.stages and share > 0:
+                    short = np.clip(self.bury * self.covered - self.slack - self.stages[i](x), 0.0, 15.0)
+                    out += share * short[:, None] * self.stages[i].direction(x)
             # behind the areola and what is round it
             arm = x - centre
             height = arm @ axis
@@ -456,9 +470,9 @@ class Motion:
                     goal, firm = self.folded(t)
                     body.goal = (self.firm[:, None] * body.goal + firm[:, None] * goal) / np.maximum(self.firm + firm, 1e-9)[:, None]
                     body.hold(self.firm + firm)
-                body.settle(rounds, self.limits(buried, disc))
+                body.settle(rounds, self.limits(buried, disc, t))
             if i in (data["t3"], last):
-                body.settle(SOLVE["last"], self.limits(buried, disc))
+                body.settle(SOLVE["last"], self.limits(buried, disc, t))
             self.states.append(body.x.copy())
 
     def join(self, points: np.ndarray, frames: list) -> None:

@@ -216,7 +216,7 @@ As decisões que ficaram em aberto no plano seguiram as recomendações dele:
 
 ```bash
 node scripts/hybrid/decode_model.mjs
-python3 scripts/hybrid/build_breast.py                 # 5 estados, jacobiano, Berrocal esperado
+python3 scripts/hybrid/build_breast.py                 # 6 estados (o último é a mama de referência), jacobiano, Berrocal esperado
 npm run check:breast                                   # mapa do app × pipeline (≤ 0,001 mm)
 python3 scripts/hybrid/build_breast_anatomy.py         # trajetos, folga sob a pele e comprimentos por estado
 python3 scripts/hybrid/build_mammaplasty.py            # [--case g3] desenho, marcação e peças de cada caso
