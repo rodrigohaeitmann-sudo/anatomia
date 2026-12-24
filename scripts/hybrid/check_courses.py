@@ -24,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from body_courses import ENTERS, MAJOR, TUBES, matches  # noqa: E402
 from body_reference import MANIFEST, ROOT, body  # noqa: E402
 from pose_tubes import STEP_MM, Skeleton  # noqa: E402
-from surface import Surface, within  # noqa: E402
+from surface import Inside, Surface  # noqa: E402
 
 OUT = ROOT / "assets/build/checks/courses.json"
 DEEP_MM = 1.5
@@ -58,7 +58,7 @@ def depth(name: str, p: np.ndarray) -> np.ndarray:
     if len(near):
         far = np.abs(Surface(v, f).query(p[near])[1])
         near, far = near[far > DEEP_MM], far[far > DEEP_MM]
-        out[near] = np.where(within(p[near], v[f]), far, 0.0) if len(near) else 0.0
+        out[near] = np.where(Inside(v[f])(p[near]), far, 0.0) if len(near) else 0.0
     return out
 
 

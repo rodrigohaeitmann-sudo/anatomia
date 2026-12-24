@@ -54,10 +54,10 @@ No app: chips **G3** e **G4** no seletor **Forma da mama**, que mostra também o
 As marcações seguem as mesmas regras da ptose II (ramos de 5 cm, 120° entre os ramos do T, aréola nova de 42 mm, colar de 10 mm, bases de 8 cm, pedículo superior de 25 mm). O que muda (`build_mammaplasty.py`, `design_for`):
 
 - **Afinamento do pedículo:** o pedículo é afinado por trás até ficar com a fração do resultado que tem na ptose II (47% no Wise, 32% na vertical), nunca com menos de 20 mm sob a pele. Ele nunca é cortado abaixo da camada dos vasos em que se apoia (8 mm atrás deles) nem, no inferior, abaixo do plano do septo.
-- **Retalhos de pele:** em volta do padrão, o tecido sob a pele é retirado até um retalho de 15 mm ou mais (10 mm mais grosso acima do ponto A), deixando 5 mm sobre a fáscia. A espessura é resolvida por bisseção até o volume final alvo. Fica fora um corredor de 12 mm em volta dos vasos e nervos de que cada pedículo depende, porque a base de um pedículo não é descolada.
+- **Retalhos de pele:** em volta do padrão, o tecido sob a pele é retirado até um retalho de 12 mm ou mais, medido na perpendicular da pele (até 10 mm mais grosso acima do ponto A), deixando 5 mm sobre a fáscia. Na primeira implementação o mínimo era 15 mm, medidos de frente para trás. A espessura é resolvida por bisseção até o volume final alvo. Fica fora um corredor de 12 mm de cada lado dos vasos e nervos de que cada pedículo depende, porque a base de um pedículo não é descolada.
 - **Incisão no sulco:** termina a 5 mm de cada extremo do sulco (15 mm na ptose II).
 
-O alvo de volume final do plano (500 e 525 mL) não é alcançável assim: com retalhos de 15 mm sobre um envelope de pele tão grande, e com pedículos que conservam seus vasos, sobram 700 a 1.100 mL. Por isso os alvos passaram a **700 mL (G3)** e **850 mL (G4)**. Para que as peças de G3 caíssem no grau III, G3 cresceu de 1.415 para 1.684 mL.
+O alvo de volume final do plano (500 e 525 mL) não é alcançável assim: com retalhos dessa espessura sobre um envelope de pele tão grande, e com pedículos que conservam seus vasos, sobram 700 a 1.200 mL. Por isso os alvos passaram a **700 mL (G3)** e **850 mL (G4)**. Para que as peças de G3 caíssem no grau III, G3 cresceu de 1.415 para 1.684 mL.
 
 ### Peças, peso e grau
 
@@ -124,24 +124,24 @@ Na implementação de G3 e G4. Na segunda revisão das técnicas por grau, com a
 
 **Comprimento** (mm, da origem ao fim; nas fichas de cada ramo):
 
-| Ramo | Ø de desenho | Repouso | Ptose II | Ptose III | G3 | G4 |
-|---|---|---|---|---|---|---|
-| Perfurante da torácica interna, 2º espaço | 2,5 → 1,2 mm | 151 | 242 | 286 | 327 | 348 |
-| Perfurante da torácica interna, 3º | 2,2 → 1,2 | 130 | 219 | 264 | 299 | 318 |
-| Perfurante da torácica interna, 4º | 2,0 → 1,2 | 120 | 206 | 251 | 284 | 300 |
-| Ramo mamário lateral superior | 2,4 → 1,2 | 126 | 202 | 246 | 287 | 301 |
-| Ramo mamário lateral inferior | 2,0 → 1,2 | 116 | 191 | 233 | 270 | 280 |
-| Perfurante intercostal, 4º | 2,0 → 1,2 | 86 | 179 | 215 | 251 | 264 |
-| Perfurante intercostal, 5º | 2,2 → 1,2 | 68 | 154 | 188 | 220 | 233 |
-| Perfurante intercostal, 6º | 2,0 → 1,2 | 84 | 157 | 190 | 224 | 238 |
-| Ramo mamário da toracoacromial | 2,2 → 1,2 | 121 | 211 | 248 | 282 | 296 |
-| 4º intercostal, ramo profundo | 1,8 → 1,1 | 181 | 266 | 301 | 333 | 345 |
-| 4º intercostal, ramo superficial | 1,6 → 1,0 | 152 | 233 | 281 | 319 | 334 |
-| Ramo cutâneo lateral do 3º | 1,6 → 1,0 | 137 | 208 | 238 | 260 | 274 |
-| Ramo cutâneo lateral do 5º | 1,6 → 1,0 | 142 | 217 | 251 | 268 | 275 |
-| Ramo cutâneo anterior do 3º | 1,6 → 1,0 | 82 | 140 | 148 | 155 | 161 |
-| Ramo cutâneo anterior do 4º | 1,6 → 1,0 | 104 | 190 | 236 | 268 | 284 |
-| Ramo cutâneo anterior do 5º | 1,6 → 1,0 | 77 | 130 | 141 | 147 | 153 |
+| Ramo | Ø de desenho | Repouso | Ptose I | Ptose II | Ptose III | G3 | G4 |
+|---|---|---|---|---|---|---|---|
+| Perfurante da torácica interna, 2º espaço | 2,5 → 1,2 mm | 155 | 218 | 253 | 295 | 341 | 362 |
+| Perfurante da torácica interna, 3º | 2,2 → 1,2 | 136 | 197 | 233 | 274 | 315 | 333 |
+| Perfurante da torácica interna, 4º | 2,0 → 1,2 | 125 | 182 | 218 | 258 | 295 | 311 |
+| Ramo mamário lateral superior | 2,4 → 1,2 | 131 | 193 | 238 | 272 | 333 | 341 |
+| Ramo mamário lateral inferior | 2,0 → 1,2 | 123 | 184 | 231 | 258 | 315 | 319 |
+| Perfurante intercostal, 4º | 2,0 → 1,2 | 103 | 165 | 206 | 237 | 279 | 291 |
+| Perfurante intercostal, 5º | 2,2 → 1,2 | 86 | 144 | 186 | 215 | 254 | 265 |
+| Perfurante intercostal, 6º | 2,0 → 1,2 | 88 | 143 | 185 | 214 | 253 | 264 |
+| Ramo mamário da toracoacromial | 2,2 → 1,2 | 142 | 207 | 247 | 277 | 324 | 340 |
+| 4º intercostal, ramo profundo | 1,8 → 1,1 | 196 | 260 | 302 | 332 | 376 | 387 |
+| 4º intercostal, ramo superficial | 1,6 → 1,0 | 159 | 224 | 268 | 305 | 363 | 374 |
+| Ramo cutâneo lateral do 3º | 1,6 → 1,0 | 150 | 204 | 240 | 271 | 310 | 328 |
+| Ramo cutâneo lateral do 5º | 1,6 → 1,0 | 147 | 207 | 247 | 268 | 301 | 301 |
+| Ramo cutâneo anterior do 3º | 1,6 → 1,0 | 95 | 139 | 164 | 177 | 184 | 192 |
+| Ramo cutâneo anterior do 4º | 1,6 → 1,0 | 119 | 175 | 211 | 252 | 290 | 306 |
+| Ramo cutâneo anterior do 5º | 1,6 → 1,0 | 101 | 144 | 178 | 208 | 228 | 236 |
 
 **Calibre:** mantido em todos os estados, com o afilamento traçado e exibido 1,35× maior para que o ramo possa ser visto e tocado. Não há estudo que mostre vasos mais calibrosos na hipertrofia; a perfurante dominante mede 1,8 ± 0,8 mm em séries de reconstrução. A queda da sensibilidade do complexo areolopapilar com o tamanho e a ptose (Tairych et al., 1998) está na vista "Septo e vasos em G3/G4" do pack Irrigação e inervação.
 
@@ -151,18 +151,18 @@ Na implementação de G3 e G4. Na segunda revisão das técnicas por grau, com a
 
 As mesmas etapas da ptose II (11, 10 e 9 vistas), com a aréola do caso, a peça afastada mais longe (proporcional à raiz cúbica do volume) e a câmera mais distante (a mesma razão, em relação à ptose II). A saia de pele em volta da área operada tem 25 mm (15 mm na ptose II), porque o contorno muda até 16 mm. O tronco abre o recorte de cada caso.
 
-| | Ptose II (3 técnicas) | G3: Pitanguy · Wise · vertical | G4: Pitanguy · Wise · vertical |
+| | Ptose II: Pitanguy · Wise · vertical | G3: Pitanguy · Wise · vertical | G4: Pitanguy · Wise · vertical |
 |---|---|---|---|
 | Mamilo × sulco | 1,5 cm acima | 1,5 cm acima | 1,5 cm acima |
-| Fúrcula–mamilo | 25,5 · 26,0 · 26,0 cm | 27,0 · 28,3 · 27,4 cm | 28,1 · 29,9 · 28,4 cm |
-| Mamilo–sulco (pele) | 7,6 · 8,5 · 8,5 cm | 10,2 · 12,0 · 10,7 cm | 11,7 · 13,0 · 12,1 cm |
-| Pilar vertical (cicatriz) | 5,6 · 6,5 · 5,3 cm | 8,3 · 10,3 · 7,8 cm | 9,9 · 11,4 · 9,3 cm |
-| Projeção | 6,3 · 6,9 · 6,9 cm | 8,1 · 9,5 · 8,5 cm | 9,2 · 11,0 · 9,5 cm |
-| Volume | 460 · 532 · 535 mL | 702 · 918 · 756 mL | 871 · 1.136 · 924 mL |
-| Pilares ou retalhos (medial / lateral) | 33/46 · 21/31 · 22/37 mL | 64/76 · 44/75 · 26/41 mL | 73/95 · 57/94 · 30/42 mL |
-| Aréola no resultado | 4,1 cm | 3,8 a 3,9 cm | 3,7 a 3,8 cm |
+| Fúrcula–mamilo | 25,9 · 26,7 · 26,2 cm | 28,0 · 30,3 · 27,6 cm | 28,9 · 31,6 · 29,1 cm |
+| Mamilo–sulco (pele) | 7,6 · 9,0 · 8,1 cm | 11,0 · 13,2 · 10,4 cm | 12,2 · 14,2 · 12,3 cm |
+| Pilar vertical (cicatriz) | 5,1 · 6,5 · 4,6 cm | 8,4 · 10,3 · 6,9 cm | 9,4 · 11,2 · 8,8 cm |
+| Projeção | 6,4 · 7,4 · 6,8 cm | 8,8 · 11,0 · 8,3 cm | 9,6 · 12,2 · 9,8 cm |
+| Volume | 476 · 587 · 514 mL | 766 · 1.063 · 700 mL | 890 · 1.223 · 909 mL |
+| Pilares ou retalhos (medial / lateral) | 23/56 · 22/64 · 35/49 mL | 44/148 · 47/144 · 14/121 mL | 55/189 · 59/183 · 19/189 mL |
+| Aréola no resultado | 4,2 · 4,2 · 4,2 cm | 4,2 · 4,2 · 4,2 cm | 4,2 · 4,2 · 4,2 cm |
 
-Números com a forma do resultado da revisão das técnicas por grau (`docs/plano-mamoplastia-tecnicas.md`, "Forma do resultado"). O pilar vertical fica acima dos 5 cm pretendidos: com mamas de 0,7 a 1,1 L, o caminho do mamilo ao sulco contornando um polo inferior redondo é longo. Antes da revisão, o polo inferior era comprimido até o mínimo que o modelo permitia (12% do comprimento do mapa) na tentativa de chegar aos 5 cm, o que o achatava numa base reta na altura do sulco e só encurtava o pilar para 6,6 a 10,0 cm; agora ele é escolhido pela forma (redondo, com altura de 0,72 da projeção).
+Números da versão atual (terceira revisão das técnicas por grau); as outras técnicas estão nas tabelas de `docs/plano-mamoplastia-tecnicas.md`. O pilar vertical fica acima dos 5 cm pretendidos: com mamas de 0,7 a 1,1 L, o caminho do mamilo ao sulco contornando um polo inferior redondo é longo. Antes da revisão, o polo inferior era comprimido até o mínimo que o modelo permitia (12% do comprimento do mapa) na tentativa de chegar aos 5 cm, o que o achatava numa base reta na altura do sulco e só encurtava o pilar para 6,6 a 10,0 cm; agora ele é escolhido pela forma (redondo, com altura de 0,72 da projeção).
 
 ## No app
 
@@ -205,9 +205,9 @@ As decisões que ficaram em aberto no plano seguiram as recomendações dele:
 
 ## Limitações
 
-- **Arquétipos geométricos.** G3 e G4 são a mesma mama do modelo (adiposa, 426 mL, de uma mulher de 59 anos) crescida por um mapa. A proporção entre glândula e gordura não muda, e o corpo não engorda junto.
-- **A bolsa não encosta no abdome**, como na ptose III.
-- **Peças retas, de frente para trás**, na mama em pé, como na ptose II. O afinamento dos retalhos e do pedículo é por camadas a partir da pele, não por dissecção.
+- **Arquétipos geométricos.** G3 e G4 são a mesma mama do modelo (adiposa, 426 mL, de uma mulher de 59 anos) crescida por um mapa. A proporção entre glândula e gordura não muda.
+- **Abdome.** O hábito obeso de cada caso (`docs/plano-pele-habito-vasos.md`) avança o abdome até 1 mm atrás da bolsa; o contato entre as duas peles não é calculado.
+- **Peças retas, de frente para trás**, na mama em pé, como na ptose II, com a superfície alisada. O afinamento dos retalhos e do pedículo é por camadas a partir da pele, não por dissecção.
 - **Grau de Berrocal estimado** pelo volume da peça × 0,95 g/mL.
 - **Resultado esperado, não previsão:** o fechamento é resolvido na pele, sem tensão nem orelhas, e a forma é a da mama logo depois da cirurgia.
 - **Literatura** conferida por título, resumo e citações secundárias. A fonte primária de Berrocal Revueltas não foi localizada; as faixas vêm de artigos brasileiros que a citam.

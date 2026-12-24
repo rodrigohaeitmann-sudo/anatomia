@@ -134,7 +134,7 @@ export function ArmPanel({ ctl, factCount = 2 }: { ctl: ViewerController; factCo
           ))}
         </p>
       )}
-      {active && <p className="text-[12px] leading-snug text-muted">Pele, músculos, vasos e nervos acompanham a posição. É um modelo geométrico: vasos e nervos aparecem mais esticados do que ficariam, porque no corpo eles deslizam.</p>}
+      {active && <p className="text-[12px] leading-snug text-muted">Pele, músculos, vasos e nervos acompanham a posição. É um modelo geométrico, sem força nem contração, e ainda não foi conferido com imagem de um braço levantado.</p>}
     </div>
   );
 }

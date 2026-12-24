@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import numpy as np
 from scipy.ndimage import map_coordinates
-from scipy.sparse import coo_matrix, csr_matrix, diags, identity
+from scipy.sparse import csr_matrix, diags, identity
 from scipy.sparse.linalg import splu
 from scipy.spatial import cKDTree
 

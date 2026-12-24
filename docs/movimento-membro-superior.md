@@ -25,8 +25,8 @@ Posições implementadas (`src/data/armPoses.json`):
 | 6 | Músculos esticados em linha reta | O skinning gira o meio de um músculo em torno da articulação e cria alças. Correção por "corda": cada vértice é recolocado entre as extremidades da sua fibra, mantendo o afastamento de repouso girado. Peitoral maior, grande dorsal, redondo maior, trapézio, peitoral menor e coracobraquial | feito |
 | 7 | Volume muscular | Ventre que encurta engrossa e o que alonga afina (secção ∝ 1/√estiramento, perfil sen(πu) entre origem e inserção) | feito |
 | 8 | Colisões e camadas | O que fica junto do gradil mantém a maior parte da folga; o que cai dentro de um osso é empurrado para fora; e os músculos superficiais continuam por cima dos profundos. Cada correção se espalha pelo músculo, em vez de ser feita vértice a vértice | feito |
-| 9 | Vasos e nervos que deslizam | `scripts/hybrid/pose_tubes.py`. Cada malha vira uma sequência de secções de 3 mm, e a rede inteira de vasos (ou de nervos) é resolvida junto: as secções correm ao longo do trajeto quase sem custo e repartem o alongamento por todo o percurso, em vez de esticar só na axila. Onde o trajeto encurta, o vaso encurta por igual e não se dobra sobre si. Os ramos seguem presos ao tronco, a torção do braço se reparte por 60 mm para cada lado e cada secção mantém o seu calibre | feito |
-| 10 | Vasos e nervos do lado certo | `scripts/hybrid/body_courses.py`. Cada secção guarda o lado em que está, em repouso, de cada músculo e osso (à frente, atrás, fora), e é devolvida a ele se a posição a levar para o outro. Ver [plano de revisão](plano-revisao-modelos.md), seção 11.3 | feito |
+| 9 | Vasos e nervos que deslizam | `scripts/hybrid/pose_tubes.py`. Cada malha vira uma sequência de secções de 3 mm, e a rede inteira de vasos (ou de nervos) é resolvida junto: as secções correm ao longo do trajeto quase sem custo e repartem o alongamento por todo o percurso, em vez de esticar só na axila. Entre o tórax e o braço, onde o tecido em volta se separa, as artérias axilar e braquial tomam o caminho curto; os nervos e as veias do feixe mantêm o lugar que têm em volta delas, como numa bainha, e os ramos cedem com o seu tronco. Onde o trajeto encurta, o vaso encurta por igual e não se dobra sobre si. Os ramos seguem presos ao tronco, a torção do braço se reparte por 60 mm para cada lado e cada secção mantém o seu calibre | feito |
+| 10 | Vasos e nervos do lado certo | `scripts/hybrid/body_courses.py`. Cada secção guarda o lado em que está, em repouso, de cada músculo e osso (à frente, atrás, fora), e é devolvida a ele se a posição a levar para o outro. O alongamento é então repartido de novo: as etapas 9 e 10 se alternam quatro vezes por quadro. Ver [plano de revisão](plano-revisao-modelos.md), seção 11.3 | feito |
 | 11 | Pele | `scripts/hybrid/pose_skin.py`. Tronco, braço e axila são uma superfície só: o braço vai com o úmero, a mama e o abdome ficam com o tórax, e o ombro, a axila e o dorso acompanham os músculos já deformados. A pele é assentada sobre eles e desliza até esticar por igual | feito |
 | 12 | Pacote para o app | Deltas por vértice (int16, passo de 0,04 mm) em 3 quadros-chave por posição, só para os vértices que se movem; versões para computador e celular. Carregados sob demanda | feito |
 | 13 | Execução no app | Morph targets do three.js com normais deformadas; animação de ~1 s; marcos ósseos e áreas de fixação acompanham os ossos; fibras e hilos acompanham os músculos já deformados; os ramos esquemáticos da mama que saem de vasos posados seguem o vaso de origem junto à raiz; rótulos, zonas, régua, desenhos na pele e a câmera acompanham o tecido deformado; corte e seleção funcionam na posição | feito |
@@ -55,15 +55,16 @@ Pipeline: `scripts/hybrid/build_poses.py` (`npm run poses:hybrid`). Execução n
 
   | Posição | p99, pior caso | Máximo | Estruturas com p99 acima de ×1,15 |
   |---|---|---|---|
-  | Abdução a 90° | ×1,72 | ×2,36 | 15 |
-  | Flexão a 90° | ×1,91 | ×2,08 | 17 |
-  | Mão na nuca | ×1,92 | ×2,24 | 24 |
+  | Abdução a 90° | ×1,71 | ×2,29 | 13 |
+  | Flexão a 90° | ×1,46 | ×1,67 | 10 |
+  | Mão na nuca | ×1,60 | ×2,15 | 18 |
 
-  Antes de deslizarem, o pior p99 era ×3,6 e o máximo, ×6,4. A mediana do p99 é ×1,00. Os que mais alongam são o nervo torácico longo, o segundo intercostobraquial, a veia braquial medial e a cefálica. A raiz dos ramos esquemáticos fica a no máximo 2,4 mm do vaso de origem.
+  Antes de deslizarem, o pior p99 era ×3,6 e o máximo, ×6,4. A mediana do p99 é ×1,00. Os que mais alongam são trechos curtos presos nas duas pontas: os fascículos do plexo, a artéria subclávia, a torácica lateral e o nervo torácico longo. A raiz dos ramos esquemáticos fica a no máximo 2,4 mm do vaso de origem.
+- **Feixe com a artéria.** Os nervos do braço e os fascículos que, em repouso, correm a até 3 cm da artéria axilar ou da braquial se afastam dela no máximo 12 mm na abdução a 90°, 11 mm na flexão e 13 mm na mão na nuca. Antes de seguirem a artéria, pendiam em alças: o nervo ulnar chegava a 24 e 36 mm.
 - **Lado dos vasos e nervos.** Trajeto que fica mais de 1,5 mm do lado errado de algum músculo ou osso, na posição final: sem a etapa 10, de 0,9 a 1,6 m; com ela, 0,2 m a 90° (abdução e flexão) e 0,6 m na mão na nuca, onde sobra menos espaço entre as camadas.
 - **Pele:** estiramento p99 de ×1,65 a ×2,10 no tronco e de ×2,1 a ×2,9 na axila; no máximo 3% da pele que se move faz prega (flexão). Nenhuma fresta entre tronco, braço e axila.
 
-`npm run check:poses` confere músculos (inteiros, em ordem, fora dos ossos), vasos e nervos (esticamento, ramos presos ao tronco) e pele (emendas, pregas, nada por fora dela).
+`npm run check:poses` confere músculos (inteiros, em ordem, fora dos ossos), vasos e nervos (esticamento, ramos presos ao tronco, distância dos nervos do braço à artéria) e pele (emendas, pregas, nada por fora dela).
 
 ## Limitações
 
@@ -72,7 +73,7 @@ Pipeline: `scripts/hybrid/build_poses.py` (`npm run poses:hybrid`). Execução n
 - **Vasos e nervos.** O trajeto é plausível, mas não foi validado contra imagem em posição cirúrgica. Na mão na nuca, o nervo supraclavicular faz uma pequena volta sobre a clavícula, e a veia cefálica entra na axilar em curva fechada.
 - **Mão na nuca** é a posição de maior amplitude: a deformação é mais aproximada.
 - **Tamanho.** Cada posição baixa 1,1 MB no celular e 3,4 MB no computador, uma única vez (fica em cache).
-- **Tempo.** Refazer as três posições leva cerca de 22 minutos em quatro núcleos.
+- **Tempo.** Refazer as três posições leva cerca de meia hora em quatro núcleos.
 
 ## Referências
 

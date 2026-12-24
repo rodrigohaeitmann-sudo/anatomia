@@ -1,5 +1,5 @@
 {
- "model": "da283fffde1b",
+ "model": "3a2cf704c543",
  "meshes": 413,
  "triangles": 2176642,
  "landmarks": [
@@ -211,18 +211,18 @@
   {
    "group": "Relações",
    "item": "Artéria toracodorsal ao hilo do grande dorsal",
-   "measured": "1.7 mm",
+   "measured": "2.5 mm",
    "norm": "entra no hilo (0 a 5 mm)",
    "ok": true,
-   "value": 1.68
+   "value": 2.52
   },
   {
    "group": "Relações",
    "item": "Nervo toracodorsal ao grande dorsal",
-   "measured": "0.4 mm",
+   "measured": "2.7 mm",
    "norm": "entra no músculo (0 a 5 mm)",
    "ok": true,
-   "value": 0.44
+   "value": 2.65
   },
   {
    "group": "Relações",
@@ -267,10 +267,10 @@
   {
    "group": "Relações",
    "item": "Hilo do grande dorsal abaixo da artéria axilar",
-   "measured": "11.0 cm",
+   "measured": "10.8 cm",
    "norm": "6 a 13 cm",
    "ok": true,
-   "value": 11.0
+   "value": 10.84
   },
   {
    "group": "Relações",
@@ -507,7 +507,7 @@
   {
    "group": "Fixações",
    "item": "Músculos sobre as áreas de origem e inserção",
-   "measured": "53 de 53 a até 10 mm; mediana 1.1 mm, pior 9.9 mm",
+   "measured": "53 de 53 a até 10 mm; mediana nan mm, pior 9.9 mm",
    "norm": "todas a até 10 mm",
    "ok": true,
    "value": 9.88

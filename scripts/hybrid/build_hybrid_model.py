@@ -107,7 +107,8 @@ STRUCTURES: dict[str, dict] = {
     "contralateral-pectoral": {"label": "Peitorais contralaterais", "group": "Músculos", "visible": False},
     "contralateral-superficial-muscles": {"label": "Músculos superficiais contralaterais", "group": "Músculos", "visible": False},
     "contralateral-deep-muscles": {"label": "Músculos profundos contralaterais", "group": "Músculos", "visible": False},
-    "pectoral-fascia": {"label": "Fáscias peitoral e clavipeitoral", "group": "Fáscias", "visible": False},
+    "pectoral-fascia": {"label": "Fáscia peitoral", "group": "Fáscias", "visible": False},
+    "clavipectoral-fascia": {"label": "Fáscia clavipeitoral", "group": "Fáscias", "visible": False},
     "thoracolumbar-fascia": {"label": "Fáscia toracolombar", "group": "Fáscias", "visible": False},
     "deltoid-fascia": {"label": "Fáscia deltoidea", "group": "Fáscias", "visible": False},
     "abdominal-fascia": {"label": "Fáscia do abdome, linha alba e ligamentos inguinais", "group": "Fáscias", "visible": False},
@@ -168,7 +169,7 @@ MIRROR_MAX_ERROR = (0.02, 1.2)
 # Z-Anatomy object -> structure, tissue, name (its trailing l and r are the left and the right side)
 ZA_MESHES = {
     "Pectoral_fascial": ("pectoral-fascia", "fascia", "Left pectoral fascia"),
-    "Clavipectoral_fascial": ("pectoral-fascia", "fascia", "Left clavipectoral fascia"),
+    "Clavipectoral_fascial": ("clavipectoral-fascia", "fascia", "Left clavipectoral fascia"),
     "Anterior_layer_of_thoracolumbar_fascial": ("thoracolumbar-fascia", "fascia", "Anterior layer of left thoracolumbar fascia"),
     "Middle_layer_of_thoracolumbar_fascial": ("thoracolumbar-fascia", "fascia", "Middle layer of left thoracolumbar fascia"),
     "Posterior_layer_of_thoracolumbar_fascial": ("thoracolumbar-fascia", "fascia", "Posterior layer of left thoracolumbar fascia"),

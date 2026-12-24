@@ -27,7 +27,7 @@ from scipy.sparse.linalg import splu
 from scipy.spatial import cKDTree
 
 from pose_tubes import STEP_MM, NearlyRigid, Skeleton
-from surface import Surface, pierced, within
+from surface import Inside, Surface, pierced
 
 TUBES = {"artery", "vein", "nerve"}
 DELTOID = r"part of (left|right) deltoid"
@@ -68,6 +68,7 @@ REACH_MM = 24.0  # farther than this from a face, a tube does not belong to it
 DEEPEST_MM = 16.0  # no tube is farther than this inside a muscle
 SMOOTH_MM, BEND_MM = 14.0, 4.0  # a push spreads this far along the tube, and what it bends is rounded over this
 TIE_MM = 2.0  # an end this near another tube of its tissue goes with it
+CURL_MM = 15.0  # which way a flat muscle looks is told over this distance: its border may be rolled up
 FIRM = 3e4  # of an obstacle, against the smoothness
 # at rest the great vessels and the plexus are right as they are but for these
 ONLY = [
@@ -157,6 +158,13 @@ class Obstacle:
     def move(self, v: np.ndarray) -> None:
         self.v, self.low, self.high = v, v.min(0), v.max(0)
         self.sides: dict[str, Surface] = {}
+        self.large: dict[str, np.ndarray] = {}
+        self.holds: Inside | None = None
+
+    def inside(self, p: np.ndarray) -> np.ndarray:
+        if self.holds is None:
+            self.holds = Inside(self.v[self.f])
+        return self.holds(p)
 
     def side(self, name: str) -> tuple[Surface, np.ndarray]:
         if name not in self.picked:
@@ -186,6 +194,19 @@ class Obstacle:
         if name not in self.sides:
             self.sides[name] = Surface(self.v[used], f)
         return self.sides[name], border
+
+    def at_large(self, side: str) -> np.ndarray:
+        """Which way a side looks round each of its corners, over CURL_MM."""
+        if side not in self.large:
+            surface, _ = self.side(side)
+            c = surface.v[surface.f]
+            n, centre = np.cross(c[:, 1] - c[:, 0], c[:, 2] - c[:, 0]), c.mean(1)
+            out = np.empty_like(surface.v)
+            for k in range(0, len(out), 512):
+                near = np.exp(-((surface.v[k:k + 512, None] - centre) ** 2).sum(2) / (2 * CURL_MM**2))
+                out[k:k + 512] = near @ n
+            self.large[side] = out
+        return self.large[side]
 
     def facing(self, p: np.ndarray) -> np.ndarray:
         """The axis (index in AXES) along which every point lies off the nearest face, -1 where that is out of reach."""
@@ -218,7 +239,7 @@ class Obstacle:
             sign = np.ones(len(rows))
             unsure = (gap < 0.6 * distance) & (distance < DEEPEST_MM)
             if unsure.any():
-                sign[unsure] = np.where(within(p[rows[unsure]], self.v[self.f]), -1.0, 1.0)
+                sign[unsure] = np.where(self.inside(p[rows[unsure]]), -1.0, 1.0)
             way = np.where((distance > 0.3)[:, None], sign[:, None] * away / np.maximum(distance, 1e-9)[:, None], normal)
             missing = room[rows] - sign * distance
             keep = missing > -3.0
@@ -227,9 +248,15 @@ class Obstacle:
             inner = (weight * ~border[corner]).sum(1) > 0.02
             keep = (distance < REACH_MM) & (aside < np.where(inner, 1.0 + 0.35 * distance, 0.5 + 0.15 * distance))
             way, missing = normal, room[rows] - gap
+            if self.v is not self.rest:
+                # the border of a flat muscle curls over in a pose: what it then looks away from is not on the wrong side of
+                # the muscle for that
+                curled = np.nonzero(keep & (gap < -1.0) & ((away * self.at_large(side)[corner[np.arange(len(rows)), weight.argmax(1)]]).sum(1) > 0))[0]
+                if len(curled):
+                    keep[curled[~self.inside(p[rows[curled]])]] = False
             lost = np.nonzero(~keep & (distance < DEEPEST_MM) & (side != "deep"))[0]
             if len(lost):  # inside, away from the faces of its side: to the nearest of them
-                lost = lost[within(p[rows[lost]], self.v[self.f])]
+                lost = lost[self.inside(p[rows[lost]])]
                 way[lost] = -away[lost] / np.maximum(distance[lost], 1e-9)[:, None]
                 missing[lost] = room[rows[lost]] + distance[lost]
                 keep[lost] = True

@@ -40,13 +40,13 @@ export const dissectionLayers: { label: string; remove: string[] }[] = [
   { label: "Intacto", remove: [] },
   { label: "Sem pele", remove: ["skin", "arm-skin"] },
   {
-    label: "Sem mama e fáscias",
+    label: "Sem mama e fáscias de revestimento",
     remove: ["breast", "breast-fat", "breast-ligaments", "nipple-areola", "contralateral-breast", "pectoral-fascia", "deltoid-fascia", "thoracolumbar-fascia", "abdominal-fascia", "contralateral-fasciae"],
   },
   { label: "Sem músculos superficiais", remove: ["pectoralis-major", "contralateral-pectoral", "trapezius", "latissimus-dorsi", "deltoid", "external-oblique", "contralateral-superficial-muscles"] },
   {
     label: "Sem músculos intermediários",
-    remove: ["pectoralis-minor", "subclavius", "serratus-anterior", "rhomboids", "levator-scapulae", "teres-major", "teres-minor", "infraspinatus", "supraspinatus", "coracobrachialis-biceps", "triceps", "serratus-posterior", "neck-muscles", "rectus-abdominis", "internal-oblique", "contralateral-deep-muscles"],
+    remove: ["clavipectoral-fascia", "pectoralis-minor", "subclavius", "serratus-anterior", "rhomboids", "levator-scapulae", "teres-major", "teres-minor", "infraspinatus", "supraspinatus", "coracobrachialis-biceps", "triceps", "serratus-posterior", "neck-muscles", "rectus-abdominis", "internal-oblique", "contralateral-deep-muscles"],
   },
   { label: "Neurovascular e esqueleto", remove: ["subscapularis", "intercostal-muscles", "transversus-abdominis"] },
 ];

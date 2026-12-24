@@ -856,16 +856,28 @@
       ]
     },
     "pectoral-fascia": {
-      "label": "Fáscias peitoral e clavipeitoral",
+      "label": "Fáscia peitoral",
       "group": "Fáscias",
       "visible": false,
       "labelAnchor": [
-        -0.2981,
-        0.5204,
-        0.0819
+        -0.2576,
+        0.5075,
+        0.3315
       ],
       "meshNames": [
-        "za_Pectoral_fascial",
+        "za_Pectoral_fascial"
+      ]
+    },
+    "clavipectoral-fascia": {
+      "label": "Fáscia clavipeitoral",
+      "group": "Fáscias",
+      "visible": false,
+      "labelAnchor": [
+        -0.5302,
+        0.5874,
+        -0.1553
+      ],
+      "meshNames": [
         "za_Clavipectoral_fascial"
       ]
     },
@@ -3959,7 +3971,7 @@
     },
     {
       "name": "za_Clavipectoral_fascial",
-      "structure": "pectoral-fascia",
+      "structure": "clavipectoral-fascia",
       "tissue": "fascia",
       "source": "Z-Anatomy",
       "sourceName": "Left clavipectoral fascia",

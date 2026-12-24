@@ -9,6 +9,8 @@ binaries of public/models/hybrid (build_mammaplasty_steps.py).
     the trunk skin (`hole`, in the chart of the breast) lies inside it all round: a slit would show what is behind;
   * tissue: in the result, nothing of the pillars and of the pedicle more than `outsideMm` out of the closed skin with
     the areola in place (points past the outer edge of the patch do not count: the skin of the trunk covers them);
+  * rest: every piece of skin is spread out at the first frame, whether a view shows it there or not: the app reads the
+    relief and the tone of the skin from that position (a disc gathered in a line was painted black);
   * measures: the nipple over the fold, the areola and the volume left are those of the plan.
 
 Usage: python3 scripts/hybrid/check_steps.py [technique ...]   (exit status 1 when a check fails)
@@ -33,6 +35,7 @@ LIMITS = {
     # the lateral flap of the inverted T comes out by about 3 mm where the skin is gathered into the fold (0.5% of it in G3)
     "outsideMm": 2.5,
     "outsidePct": 1.0,
+    "gatheredPct": 10.0,  # points of a piece of skin whose triangles have no area at the first frame, and have it later
     "nippleMm": 1.0,
     "areolaMm": 2.5,
 }
@@ -62,6 +65,12 @@ def edges_of(faces: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     for t, e in zip(owner, inverse.ravel()):
         pair[e, 0 if pair[e, 0] < 0 else 1] = t
     return edges, pair
+
+
+def area_round(p: np.ndarray, faces: np.ndarray) -> np.ndarray:
+    """Area (mm2) of the triangles round every point."""
+    area = np.linalg.norm(np.cross(p[faces[:, 1]] - p[faces[:, 0]], p[faces[:, 2]] - p[faces[:, 0]]), axis=1) / 2
+    return np.bincount(faces.ravel(), np.repeat(area, 3), len(p))
 
 
 def skin_shape(p: np.ndarray, faces: np.ndarray, edges: np.ndarray, pair: np.ndarray) -> tuple[float, float]:
@@ -173,6 +182,12 @@ def check(key: str, technique: dict, opening: np.ndarray, units: float) -> tuple
             height = outside(meshes[name][0][-1], whole, skin_faces, edge)
             out[name] = (float(height.max()), float((height > LIMITS["outsideMm"]).mean() * 100))
     after, measures = technique["measurements"]["after"], technique["measures"]
+    for name in ("skin", "excised", "nac_skin", "dermis", "cover"):
+        if name in meshes:
+            areas = [area_round(f, meshes[name][1]) for f in meshes[name][0]]
+            gathered = ((areas[0] < 1e-3) & (np.max(areas, axis=0) > 0.05)).mean() * 100
+            if gathered > LIMITS["gatheredPct"]:
+                failed.append(f"{key}: {name} começa recolhida em {gathered:.0f}% dos pontos (o relevo da pele não teria de onde ser lido)")
     if longest > LIMITS["edgeMm"]:
         failed.append(f"{key}: aresta da pele de {longest:.0f} mm")
     if folded > LIMITS["foldedMm"]:

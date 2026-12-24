@@ -26,12 +26,14 @@ How (mammaplasty_result.py):
     ROUNDNESS times its projection, as at rest: a shorter one only flattens into a shelf at the fold), applied to the
     closed skin and to the tissue under it, which follows its skin; the pedicle is buried under the flaps except
     under the areola;
-  * the areola rides on its pedicle with a collar (COLLAR, more for a long way), the pedicle and the pillars turn on
-    their bases, and in every frame the pedicle, its dermis, the pillars and the vessels are kept behind the areola
-    (keep_behind for the vertices, clear_front for the long triangles that still cross in front of it);
-  * the base of the pedicle is held on the chest wall (Technique.anchor_of: its stalk, the root of an inferior
-    pedicle, its deep layer away from the areola): the closure does not slide it and the transposition does not swing
-    it, it only follows the breast as the result reshapes it (the map never moves the wall).
+  * the pedicle, with its dermis and its vessels, is one soft piece (mammaplasty_pedicle.py): held where the technique
+    leaves it attached, carried by the areola along its arc, bending and folding in between, in front of the chest wall,
+    behind the areola and, as the breast closes, under the flaps;
+  * the pillars and the flaps are the tissue that really stays beside the resection. They follow their skin and turn on
+    their bases; what is held on the chest wall (Technique.anchor_of) does not slide: it only follows the breast as the
+    result reshapes it (the map never moves the wall);
+  * in every frame the pedicle, its dermis, the pillars and the vessels are kept behind the areola (keep_behind for the
+    vertices, clear_front for the long triangles that still cross in front of it).
 
 Outputs (per case; ptosis II without suffix, the others with -p1, -p3, -g3, -g4):
   src/data/mammaplastySteps<-case>.json                structures, meshes, frames, measurements before and after
@@ -623,13 +625,6 @@ class Technique:
 
     def skin_final(self, rest_chart: np.ndarray) -> np.ndarray:
         return self.ch.to_model(mr.state_map(self.breast, rest_chart, self.result))
-
-    def swing(self, rest_chart: np.ndarray, start: np.ndarray, end: np.ndarray) -> np.ndarray:
-        """Transposition: the pedicle reaches its place, the areola with a collar (self.collar mm) round it, turning on its
-        base (arcs about the pivot, not chords); the base, what anchor_of holds on the chest wall, does not move, and
-        the tissue next to it goes only as far as it is free."""
-        # all of the pedicle that is free gets to its place: what is only part of the way folds into sheets
-        return self.arc(start, end, 1 - self.anchor_of(rest_chart))
 
     def arc(self, start: np.ndarray, end: np.ndarray, w, pivot: np.ndarray | None = None) -> np.ndarray:
         """Points from start to end by the fraction w (per point or one for all) along arcs about a pivot (default: that
@@ -1564,6 +1559,9 @@ def build(kind: str, case: str, item: dict, st, front, inverse, rest, mound_ml: 
             if ids[i] == "abertura":
                 # the disc of skin is cut out and lifted off: the areola comes out through the opening
                 frames.append(cover_final + 28.0 * radial_of(ch, cover_final.mean(0)) + np.array([0.0, 12.0, 0.0]))
+            elif f["areola"] == 0.0:
+                # not there yet, and no view shows it: spread as it will lie, the rest position its relief and tone are read from
+                frames.append(cover_final)
             else:
                 frames.append(edge_at + f["areola"] * (cover_final - rim_at[angle_index]))
         w.add(f"mamo_{key}_step_cover", sid("disc"), "Pele sobre a nova aréola", COLORS["skin"], 1.0, "skin", polar_faces(6, n, centre=True), frames)

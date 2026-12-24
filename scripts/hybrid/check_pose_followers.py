@@ -5,6 +5,9 @@ For every pose (last keyframe, desktop variant) and every vessel and nerve of th
   * share of vertices that stay put (< 0.5 mm) and share of the limb beyond the elbow that stays put;
   * largest displacement;
   * stretch of the mesh edges (p99 and largest), the measure of a part left behind while the rest moves.
+For the nerves of the arm and the cords, where they lie within SHEATH_MM of the axillary or brachial artery at rest: how much
+farther from it the pose takes them (AWAY_MAX_MM). In the body they share its sheath; shared between the bones of the chest
+and of the arm, they would hang in loops across the axilla (36 mm away, before they were carried by the artery).
 And, for the schematic branches of the breast that follow their source vessel (`follow` in breastAnatomy.json):
 the source vertex nearest the root must lie within ROOT_GAP_MAX_MM of it.
 
@@ -18,6 +21,7 @@ Usage: npm run poses:hybrid && python3 scripts/hybrid/check_pose_followers.py
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -38,6 +42,10 @@ LIMB_RADIUS_MM = 60.0
 ROOT_GAP_MAX_MM = 3.0
 STATIC_MM = 0.5
 MIN_EDGE_MM = 0.3
+ARTERY = re.compile(r"^Left (axillary|brachial) artery")
+BUNDLE = re.compile(r"cord of left brachial|^Left (median|ulnar|radial|musculocutaneous) nerve")
+SHEATH_MM = 30.0
+AWAY_MAX_MM = 15.0
 
 
 def mesh(name: str) -> tuple[np.ndarray, np.ndarray]:
@@ -63,7 +71,7 @@ def main() -> None:
         raw = np.fromfile(ROOT / "public" / info["poses"][pose["id"]]["file"].lstrip("/"), dtype=np.int16)
         per = info["vertices"] * 3
         last = raw[(keyframes - 1) * per: keyframes * per].reshape(-1, 3).astype(np.float64) * step
-        rows = {}
+        rows, places = {}, {}
         for m in followers:
             pos, idx = geometry[m["name"]]
             disp = np.zeros_like(pos)
@@ -71,6 +79,7 @@ def main() -> None:
             if entry:
                 ids = index[entry["offset"]: entry["offset"] + entry["count"]]
                 disp[ids] = last[entry["offset"]: entry["offset"] + entry["count"]]
+            places[m["name"]] = pos + disp
             magnitude = np.linalg.norm(disp, axis=1)
             edges = np.vstack([idx[:, [0, 1]], idx[:, [1, 2]], idx[:, [2, 0]]])
             rest = np.linalg.norm(pos[edges[:, 0]] - pos[edges[:, 1]], axis=1)
@@ -96,12 +105,27 @@ def main() -> None:
                 failures.append(f"{pose['id']}: {m['sourceName']} estica ×{row['stretchP99']} (p99), ×{row['stretchMax']} (máx)")
             if row["beyondElbowStaticPct"] > 0:
                 failures.append(f"{pose['id']}: {m['sourceName']} tem {row['beyondElbowStaticPct']}% parado além do cotovelo")
+        artery = [m["name"] for m in followers if ARTERY.search(m["sourceName"])]
+        before, now = (cKDTree(np.vstack([at[n] for n in artery])) for at in ({n: geometry[n][0] for n in artery}, places))
+        apart = []
+        for m in followers:
+            if m["tissue"] != "nerve" or not BUNDLE.search(m["sourceName"]):
+                continue
+            rest_mm = before.query(geometry[m["name"]][0])[0]
+            near = rest_mm < SHEATH_MM
+            if near.any():
+                away = float((now.query(places[m["name"]][near])[0] - rest_mm[near]).max())
+                rows[m["name"]]["awayFromArteryMm"] = round(away, 1)
+                apart.append((away, m["sourceName"]))
+                if away > AWAY_MAX_MM:
+                    failures.append(f"{pose['id']}: {m['sourceName']} afasta-se {away:.0f} mm da artéria, além do que já estava em repouso")
         report["poses"][pose["id"]] = rows
         worst = sorted(rows.values(), key=lambda r: -r["stretchMax"])[:5]
         print(f"== {pose['id']}: piores " + "; ".join(f"{r['structure']} ×{r['stretchMax']} (p99 ×{r['stretchP99']}, {r['staticPct']}% parado)" for r in worst))
         p99 = np.array([r["stretchP99"] for r in rows.values()])
         largest = np.array([r["stretchMax"] for r in rows.values()])
         print(f"   {len(rows)} estruturas: p99 mediana ×{np.median(p99):.2f}, pior ×{p99.max():.2f}; máximo pior ×{largest.max():.2f}; dentro da meta do plano (×{TARGET_P99} / ×{TARGET_MAX}): {int(((p99 <= TARGET_P99) & (largest <= TARGET_MAX)).sum())}; acima de ×{CLOSE_P99}: {int((p99 > CLOSE_P99).sum())} de {int(np.sum([r['maxMm'] > STATIC_MM for r in rows.values()]))} que se movem")
+        print("   quanto os nervos do braço se afastam da artéria: " + "; ".join(f"{name} {away:.0f} mm" for away, name in sorted(apart, reverse=True)[:3]))
     # schematic branches that follow their source vessel
     for item in ANATOMY["meshes"]:
         follow = ANATOMY["geometry"].get(item["name"], {}).get("follow")

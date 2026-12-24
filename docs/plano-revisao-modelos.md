@@ -265,15 +265,21 @@ Esforço: P (dias), M (1–2 semanas), G (3 semanas ou mais). Cada fase termina 
 | 1.1 Fechar braço, pescoço e quadril | feito | Pele dos dois braços com as mãos, até a base do pescoço e a raiz das coxas |
 | 1.2 Textura da pele; 1.3 material | feito | Relevo fino em tamanho real, tom por região, luz difundida sob a pele, sombras suaves, bordas da pele operada sem frestas nem degraus; 0,5 MB a mais |
 | 1.6 Aréola e mamilo | feito | Aréola circular pintada na pele em todos os estados; mamilo em malha própria, sem degrau na borda; `npm run check:nipple` |
-| 1.4 Luz e rótulos | feito | A luz acompanha a câmera, com sombra suave; o rótulo some quando a âncora fica atrás do corpo. Falta rever os rótulos nas 267 vistas |
+| 1.4 Luz e rótulos | feito | A luz acompanha a câmera, com sombra suave. O rótulo de uma estrutura coberta procura o ponto visível mais próximo dela; se não houver, fica pálido; do outro lado do corpo, some |
 | 1.5 Transparência | feito | Por ordem fixa das camadas mais a face mais próxima, em vez de transparência independente da ordem |
 | 2.1 Corpo feminino sob a pele feminina | feito, via A | Base masculina deformada para o corpo da doadora |
 | 2.2 Registro por marcos; 2.3 linha mediana; 2.5 correções locais; 2.6 completar o corpo | feito | Inclui os linfonodos axilares, refeitos ao longo dos vasos |
 | 2.4 Mama de referência | a fazer | |
-| 2.7 Nervos que deslizam | em teste | `pose_tubes.py`, ainda fora do modelo; os nervos continuam esticando nas poses |
-| 3.1 Conferência de marcos; 3.2 penetrações | feito | 85 medidas; `npm run check` roda tudo, também no CI |
-| 3.3 Ficha do marco; 3.4 terminologia | a fazer | |
-| Fases 4 e 5 | a fazer | |
+| 2.7 Nervos que deslizam | feito, meta em parte | `pose_tubes.py`: correm ao longo do trajeto, repartem o alongamento e seguem a artéria numa bainha. Das 56 estruturas que se movem, 13, 10 e 18 ainda passam de ×1,15 (abdução a 90°, flexão e mão na nuca), quase todas troncos curtos presos nas duas pontas |
+| 3.1 Conferência de marcos; 3.2 penetrações | feito | 100 medidas; vasos e nervos contra músculos e ossos (`check:courses`); `npm run check` roda tudo, também no CI |
+| 3.3 Ficha do marco; 3.4 terminologia | feito | As 71 fichas trazem nível vertebral, profundidade medida no modelo, como palpar e as fontes. Todas as estruturas têm o nome em português, latim e inglês (Terminologia Anatômica 2; as sem nome próprio nela ficam sem latim) e a origem de cada malha |
+| 4.1 Palpação; 4.2 régua ao longo da pele | feito | Com o exercício "palpe e confirme"; a régua acompanha a mama e o braço |
+| 4.3 Marcação cirúrgica | feito | O usuário desenha na pele; o app mostra o desvio em mm, linha a linha |
+| 4.4 Linha do tempo; 4.5 comparação | feito | Pausa em qualquer ponto com a câmera livre; duas técnicas, antes e depois, ou duas posições lado a lado |
+| 4.6 Autoavaliação | feito | Identificar, relacionar e pôr em ordem, por pack, com progresso |
+| 4.7 Realidade aumentada | a fazer | |
+| 4.8 Acessibilidade e desempenho | feito | Teclado e leitor de tela nos painéis (axe-core sem achados nas telas conferidas); modelo leve primeiro em conexão lenta; orçamento por vista de 1,4 milhão de triângulos no computador e 420 mil no celular |
+| 5 Revisão por especialista, histórico e fontes | feito | A ferramenta está pronta; a revisão em si depende de um anatomista |
 
 ### 11.2 Antes e depois
 
@@ -287,13 +293,16 @@ Esforço: P (dias), M (1–2 semanas), G (3 semanas ou mais). Cada fase termina 
 | Borda medial da escápula | 45 mm | 27 mm |
 | Ângulo inferior da escápula | 47 mm | 26 mm |
 | Marcos palpáveis do braço sem pele por cima | 3 de 31 | nenhum |
-| Torácica interna à borda do esterno | 0,3 cm | 1,3 cm |
-| Nervo axilar ao colo cirúrgico do úmero | 19 mm | 4 mm |
+| Torácica interna à borda do esterno | 0,3 cm | 1,2 cm |
+| Nervo axilar ao colo cirúrgico do úmero | 19 mm | 6 mm |
 | Nervo torácico longo | 3,2 cm à frente da linha axilar média | 0,7 cm atrás dela |
 | Músculos sobre as áreas de fixação (até 10 mm) | 51 de 55 | 53 de 53 |
 | Topo da mama na linha hemiclavicular | 3,9 cm acima da 4ª costela | 2º espaço intercostal |
 | Linfonodos axilares | 18; o grupo posterior ficava junto da veia axilar, e o lateral, o central e o apical, amontoados junto dos vasos toracodorsais | 25, cada grupo junto do seu vaso e no seu nível de Berg |
 | Sulco inframamário; mamilo | 7ª costela; 5º espaço, a 11,0 cm da linha do esterno | iguais: é a mama real da doadora |
+| Medidas do corpo dentro da faixa da literatura (conferência atual) | 83 de 98 na versão de 22/12 | 100 de 100 |
+| Trajeto de vasos e nervos por dentro de músculo ou osso que eles não atravessam | 6,5% (2,1 m de 32,3) na versão de 22/12 | 0,15% (5 cm de 32,0) |
+| Nervos do braço na axila, com o braço levantado: quanto se afastam da artéria | até 24 mm a 90° e 36 mm na mão na nuca | até 12 mm e 13 mm |
 
 As fixações passaram de 55 para 53 porque duas áreas da origem do peitoral maior eram da metade oposta do esterno.
 
@@ -318,15 +327,35 @@ As fixações passaram de 55 para 53 porque duas áreas da origem do peitoral ma
   - As linhas da marcação ficavam de 0,01 a 5 mm da pele, ora afundadas, ora soltas; agora ficam a 0,8 mm da pele em pé.
   - Nos passos do fechamento de G3 e G4, o pedículo passava pela frente dos retalhos; agora entra sob eles um pouco antes de fecharem.
   - A pele retirada e a peça ressecada ocupavam a mesma superfície e apareciam em manchas; a peça agora fica 0,9 mm sob a pele que sai com ela, e o pedículo, sob a derme.
-  - A bolsa redonda se inclina para a linha média com a profundidade, e a marcação era desenhada pelos raios do tronco: o retalho medial do T invertido saía com 4 mL em G4. O desenho agora segue o eixo da própria mama (24 mL medial e 67 mL lateral no Wise em G4).
+  - A bolsa redonda se inclina para a linha média com a profundidade, e a marcação era desenhada pelos raios do tronco: o retalho medial do T invertido saía com 4 mL em G4. O desenho agora segue o eixo da própria mama (59 mL medial e 183 mL lateral no Wise em G4).
 - **Sombra e pele dos retalhos.** As peças de pele das cirurgias, e parte dos músculos e fáscias do Z-Anatomy, têm as faces viradas para dentro. O teste de sombra caía atrás da própria superfície e elas escureciam quando a câmera chegava perto. O teste agora vai sempre para o lado da luz. No corte, essas malhas são viradas para fora, para a face cortada aparecer cheia. A borda da sombra sobre a mama e o tórax também saía em dentes, com a forma dos triângulos da malha: agora o teste usa a direção lisa da superfície e não muda de repente onde a luz passa rente à pele.
 - **Abertura da pele do tronco.** Era feita tirando triângulos inteiros e deixava uma borda serrilhada sobre o retalho; agora é cortada na linha do retalho, com 1,5 mm de sobreposição. `npm run check` confere, nos três retalhos e nas 19 mamoplastias, que a abertura nunca passa da borda da peça de pele.
 - **Pele opaca e fechada.** O que está por baixo não é desenhado: músculos e ossos que seguem para o braço saíam pela face plana que fecha o tronco onde o braço não aparece.
+- **Vasos e nervos em repouso (2.5).** Muitos corriam por dentro de músculos e ossos, ou do lado errado deles, já na fonte e mais ainda depois do ajuste ao corpo feminino:
+  - à frente do tendão do peitoral menor, em vez de atrás: a veia axilar e o nervo musculocutâneo;
+  - na face anterior do peitoral maior, o nervo peitoral lateral; através do peitoral menor, o ramo peitoral da toracoacromial;
+  - através do peitoral maior e do deltoide, a veia cefálica;
+  - através dos tendões do grande dorsal e do redondo maior, o nervo radial; dentro do subescapular, o nervo axilar;
+  - atrás da veia axilar, o nervo intercostobraquial; à frente do plexo, a raiz do torácico longo;
+  - na borda superior das costelas, os nervos intercostais do 5º ao 11º.
+
+  Cada um foi levado ao lado certo por pontos de referência e depois afastado de tudo o que não atravessa nem inerva. O que andou mais de 1,5 mm leva uma nota na ficha.
+- **Plano entre os peitorais.** A face profunda do peitoral maior entrava 3 a 5 mm no menor e nas costelas, e não havia espaço interpeitoral. Agora há, com o nervo peitoral lateral e o ramo da toracoacromial dentro dele.
+- **Fáscias.** Mais da metade da fáscia peitoral estava dentro do músculo; agora fica sobre ele. A fáscia clavipeitoral vinha na mesma estrutura e passou a ser uma só dela: forma, com o peitoral menor, a parede posterior do espaço de Rotter, vai com ele quando é rebatido e sai com os músculos intermediários na dissecção.
+- **Posições do braço (2.7).** Refeitas por inteiro ([movimento do membro superior](movimento-membro-superior.md)): cintura escapular resolvida como cadeia fechada, escápula sobre as costelas sem atravessá-las, músculos superficiais sempre por cima dos profundos, pele do tronco e do braço numa superfície só. Os nervos do braço pendiam em alças de até 5 cm abaixo da artéria; agora a artéria toma o caminho curto e o feixe a acompanha.
+- **Fragmentos soltos.** Pedaços das malhas de origem com menos de 3 mm (8 mm nos vasos e nervos) saíram do modelo.
+- **Rótulos.** Em vez de só sumirem quando cobertos, eles procuram, uma vez por vista, o ponto visível mais próximo da própria estrutura. Algumas vistas ganharam uma câmera virada alguns graus.
+- **Fase 5.** O histórico do modelo (Ajustes → Histórico) mostra, para cada versão, as medidas antes e depois, refeitas com a conferência atual.
 - **Grande dorsal.** O fuso desceu de 3,5 para 6,6 cm abaixo da ponta da escápula, para a ilha não encostar na linha onde começa a pele do braço; fica mais perto da altura da faixa do sutiã, a 3 cm da linha média.
 - **Mastectomia e retalhos.** As três sequências foram refeitas ([plano dos retalhos](plano-retalhos-miocutaneos.md), seção 7.3). As peles e os músculos rasgavam ou amassavam nos quadros do meio da animação, o implante atravessava o músculo e a bainha aberta cobria o reto. Agora nenhum triângulo estica mais de 5 vezes (antes, até 60), nada sai da pele em nenhum quadro e o reto do TRAM gira junto com o retalho do começo ao fim. `npm run check:flaps` confere tudo isso.
 
 ### 11.4 Referências acrescentadas
 
+- Nomes das estruturas: Terminologia Anatômica 2 (FIPAT): https://fipat.library.dal.ca/TA2
+- Fichas dos marcos, como palpar: Kenhub, [úmero](https://www.kenhub.com/en/library/anatomy/the-humerus), [escápula](https://www.kenhub.com/en/library/anatomy/scapula), [clavícula](https://www.kenhub.com/en/library/anatomy/the-clavicle) e [crista ilíaca](https://www.kenhub.com/en/library/anatomy/iliac-crest); StatPearls, [úmero](https://pubmed.ncbi.nlm.nih.gov/30521242/), [escápula](https://www.ncbi.nlm.nih.gov/books/NBK531475/), [clavícula](https://pubmed.ncbi.nlm.nih.gov/30252246/), [ângulo de Louis](https://www.ncbi.nlm.nih.gov/books/NBK459336/), [xifoide](https://www.ncbi.nlm.nih.gov/books/NBK526082/) e [costelas](https://www.ncbi.nlm.nih.gov/books/NBK538328/). Cada ficha diz as suas.
+- Nervo intercostobraquial: saída 3,3 a 3,4 cm lateral à linha hemiclavicular (dois estudos em cadáver; só os resumos): https://www.researchgate.net/publication/327355023 e https://journals.lww.com/annalsplasticsurgery/Abstract/2014/03000/The_Course_of_the_Intercostobrachial_Nerve_in_the.17.aspx
+- Nervo peitoral lateral entra no espaço interpeitoral com a artéria toracoacromial, a 8,9 cm da linha medioesternal (só os resumos): https://link.springer.com/article/10.1007/s00276-010-0712-7 e https://link.springer.com/doi/10.1007/s00276-012-0990-3
+- Ordem veia–artéria–nervo no sulco da costela, trajetos dos nervos radial e axilar e camadas da fáscia clavipeitoral: Moore, *Anatomia orientada para a clínica*.
 - Aréola de 4,0 cm e mamilo de 1,3 × 0,9 cm, em média, em 600 mamas (Sanuki, Fukuma e Uchida, 2009; só o resumo foi lido): https://link.springer.com/doi/10.1007/s00266-008-9194-y
 - Tubérculos de Montgomery, de 4 a 25 por lado: https://radiopaedia.org/articles/25745
 - Linfonodos axilares: 20 a 30, cinco grupos, três níveis (StatPearls): https://www.ncbi.nlm.nih.gov/books/NBK559188/; grupo lateral atrás e medial à veia: https://radiopaedia.org/articles/axillary-nodes; número por grupo: https://www.kenhub.com/en/library/anatomy/axillary-lymph-nodes

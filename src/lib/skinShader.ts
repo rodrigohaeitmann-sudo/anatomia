@@ -237,7 +237,8 @@ vec4 sk_three(vec3 p, vec3 w) {
   return vec4(vec3(0.0, x.y, x.x) * w.x + vec3(y.x, 0.0, y.y) * w.y + vec3(z.x, z.y, 0.0) * w.z, dot(vec3(x.z, y.z, z.z), w));
 }
 vec4 sk_detail() {
-  vec3 w = pow(abs(normalize(vRestNormal)), vec3(5.0));
+  // a point whose triangles have no area at rest has no normal there: the three pictures count the same
+  vec3 w = pow(abs(vRestNormal), vec3(5.0)) + 1e-5;
   w /= w.x + w.y + w.z;
   vec3 p = vRestMm / ${float(DETAIL_MM)};
   vec4 d = sk_three(p, w);

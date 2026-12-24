@@ -232,9 +232,13 @@ export const anatomyDetails: Record<string, AnatomyDetail> = {
     summary: "Músculos profundos do outro lado (cintura escapular, braço, serráteis, parede abdominal e pescoço), para orientação e simetria. São a imagem espelhada dos músculos do lado operado, com menos detalhe.",
   },
   "pectoral-fascia": {
-    summary: "Fáscia peitoral (sobre o peitoral maior) e fáscia clavipeitoral (entre subclávio e peitoral menor, continuando como ligamento suspensor da axila).",
-    landmarks: ["A clavipeitoral é perfurada pela veia cefálica, artéria toracoacromial e nervo peitoral lateral"],
-    surgical: ["A glândula mamária repousa sobre a fáscia peitoral, separada pelo espaço retromamário", "Mastectomia retira a fáscia peitoral junto com a peça em muitos protocolos"],
+    summary: "Fáscia que recobre a face anterior do peitoral maior. Presa à clavícula e ao esterno, continua lateralmente com a fáscia axilar.",
+    surgical: ["A glândula mamária repousa sobre ela, separada pelo espaço retromamário", "Muitos protocolos de mastectomia a retiram junto com a peça"],
+  },
+  "clavipectoral-fascia": {
+    summary: "Fáscia atrás do peitoral maior: envolve o subclávio, desce até o peitoral menor, envolve-o e continua até a fáscia axilar como ligamento suspensor da axila.",
+    landmarks: ["Entre o subclávio e o peitoral menor é perfurada pela veia cefálica, pela artéria toracoacromial e pelo nervo peitoral lateral"],
+    surgical: ["Parede posterior do espaço de Rotter, com o peitoral menor", "Aberta junto à borda lateral do peitoral menor, dá acesso à axila e à veia axilar"],
   },
   "thoracolumbar-fascia": {
     summary: "Fáscia toracolombar com lâminas anterior, média e posterior; a lâmina posterior dá origem à aponeurose do GD.",

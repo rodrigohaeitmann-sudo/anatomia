@@ -56,7 +56,8 @@ export const structureNames: Record<string, StructureName> = {
   "contralateral-superficial-muscles": { english: "Superficial muscles, opposite side" },
   "contralateral-deep-muscles": { english: "Deep muscles, opposite side" },
   // fáscias
-  "pectoral-fascia": { latin: "Fascia pectoralis; fascia clavipectoralis", english: "Pectoral and clavipectoral fascia" },
+  "pectoral-fascia": { latin: "Fascia pectoralis", english: "Pectoral fascia" },
+  "clavipectoral-fascia": { latin: "Fascia clavipectoralis", english: "Clavipectoral fascia" },
   "thoracolumbar-fascia": { latin: "Fascia thoracolumbalis", english: "Thoracolumbar fascia" },
   "deltoid-fascia": { latin: "Fascia deltoidea", english: "Deltoid fascia" },
   "abdominal-fascia": { latin: "Fascia investiens abdominis; linea alba; ligamentum inguinale", english: "Investing abdominal fascia, linea alba and inguinal ligament" },

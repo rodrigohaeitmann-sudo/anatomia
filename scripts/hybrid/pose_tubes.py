@@ -13,13 +13,20 @@ Real nerves and vessels glide in their sheaths and share that length out over th
    weak drag of the tissue do the rest (Gauss-Newton on the positions of the sections of the whole network). Pulled, a
    tube is stiff; where its course grows shorter it gives way (SLACK), and it keeps the bends it has at rest (BEND), so it
    shortens instead of folding back on itself;
+   Across the axilla the course is only a guess: the tissue there is shared between the chest and the arm, and skinning
+   lays the nerves in loops far below the artery. In the body the bundle runs in one sheath: where the bones that share a
+   section would take it to different places (`doubt`), the artery takes the short way, slightly taut (PULL), and what lies
+   within SHEATH_MM of it keeps its place round it (`_carried`); farther than LOOSE_MM a tube takes its own short way.
+   Branches give way with their trunk, less and less along their length (YIELD_MM);
+   Then the course is taken out of the muscles and bones it must not cross (`clear`) and the lengths are shared out again,
+   CLEARED times by turns, as each undoes a little of the other;
 3. the mesh goes with the sections, each one turned as a rigid ring along its new direction: tubes do not open or flatten,
    and are only squeezed or drawn out along their length as much as their sections were. The arm turns about its own axis
    too: that twist is spread along the tube (TWIST_MM), or it would wring its neck where it crosses the joint;
 4. what the rings leave uneven (a bend, a branching) is evened out: the mesh as rigid as possible, every edge judged by its
    own length, with the mean of its sections where they were put and every vertex near its ring (NearlyRigid).
 
-`TubeNetwork(meshes, tissue).relax(posed)` takes and returns vertices in millimetres.
+`TubeNetwork(meshes, tissue).relax(posed, …)` takes and returns vertices in millimetres.
 """
 from __future__ import annotations
 
@@ -48,6 +55,12 @@ TWIST_MM = 60.0  # the twist about the axis is spread this far to either side
 SLEEVE = 0.8  # two courses nearer to each other than this share of the radius are one tube inside the other
 ROUNDS = 40
 SETTLED_MM = 0.02
+DOUBT_MM = 2.5  # a section whose bones would take it to places this far apart is held half as firmly to its course
+PULL = 0.12  # and what is drawn across such tissue is as taut as if it had been drawn out by this much
+SHEATH_MM, LOOSE_MM = 35.0, 60.0  # nearer to the artery than the first the bundle goes with it, farther than the second not
+SHARED_MM = 10.0  # by how much of its length: a section goes with the stretch of the artery beside it
+YIELD_MM = 30.0  # a branch gives way with its trunk this far from it
+CLEARED = 4  # times that the course is taken out of the muscles and the lengths are shared out again
 HOLD = 0.005  # how firmly the evened mesh keeps the mean of its sections
 KEEP = 0.03  # and how firmly every vertex keeps to its ring, of the stiffness of its edges: by its edges alone a bent tube
 # with long triangles cuts the corner and loses up to half its calibre
@@ -237,7 +250,7 @@ class TubeNetwork:
         inside = (owner[a] != owner[b]) & (kind[a] == kind[b]) & (np.linalg.norm(self.y[a] - self.y[b], axis=1) < SLEEVE * np.maximum(thick[a], thick[b]))
         self.ties = np.unique(np.vstack([np.sort(self.ties, 1), np.sort(np.c_[a, b][inside], 1)]), axis=0)
         # the pieces of the course each section may glide along
-        links = coo_matrix((np.r_[self.length, self.length, np.full(2 * len(self.ties), 0.5)], (np.r_[self.edges[:, 0], self.edges[:, 1], self.ties[:, 0], self.ties[:, 1]], np.r_[self.edges[:, 1], self.edges[:, 0], self.ties[:, 1], self.ties[:, 0]])), shape=(count, count)).tocsr()
+        links = self.links = coo_matrix((np.r_[self.length, self.length, np.full(2 * len(self.ties), 0.5)], (np.r_[self.edges[:, 0], self.edges[:, 1], self.ties[:, 0], self.ties[:, 1]], np.r_[self.edges[:, 1], self.edges[:, 0], self.ties[:, 1], self.ties[:, 0]])), shape=(count, count)).tocsr()
         reach = dijkstra(links, directed=False, limit=REACH_MM)
         near = np.isfinite(reach)
         self.link_k, self.link_e = np.nonzero(near[:, self.edges[:, 0]] & near[:, self.edges[:, 1]])
@@ -286,17 +299,20 @@ class TubeNetwork:
         cross -= cross.transpose(0, 2, 1)
         return (np.eye(3) + np.sin(angle)[:, None, None] * cross + (1 - np.cos(angle))[:, None, None] * (cross @ cross)) @ turn
 
-    def _solve(self, p: np.ndarray, turn: np.ndarray) -> np.ndarray:
-        """Places of the sections, starting from the course `p`."""
+    def _solve(self, p: np.ndarray, turn: np.ndarray, firm: np.ndarray | None = None) -> np.ndarray:
+        """Places of the sections, starting from the course `p`, each held to it as `firm` (0..1) as it is told."""
         n = len(p)
         i, j = self.edges.T
         rest = self.length
+        firm = np.ones(n) if firm is None else firm
+        goal = rest * (1 - PULL * (1 - np.minimum(firm[i], firm[j])))
         ta, tb = self.ties.T
         offset = np.einsum("nij,nj->ni", turn[tb], self.y[ta] - self.y[tb])
         ba, bk, bc = self.bends.T
-        curl = np.einsum("nij,nj->ni", turn[bk], self.y[ba] - 2 * self.y[bk] + self.y[bc])  # the bends of the tube at rest
-        free = np.zeros(n)
-        free[self.free] = END
+        # the bends of the tube at rest: they belong to the tissue round it, and count as much as that does
+        curl = firm[bk][:, None] * np.einsum("nij,nj->ni", turn[bk], self.y[ba] - 2 * self.y[bk] + self.y[bc])
+        course, drag = COURSE * self.share * firm, DRAG * self.share * firm
+        drag[self.free] += END
         y = p.copy()
         eye = np.eye(3)
         for _ in range(ROUNDS):
@@ -305,12 +321,13 @@ class TubeNetwork:
             length = np.maximum(np.linalg.norm(d, axis=1), 1e-6)
             u = d / length[:, None]
             # springs: stiff along the tube when pulled, and with a part across then
-            across = np.maximum(1 - rest / length, 0)
-            stiff = np.where(length < rest, SLACK, 1.0)
+            across = np.maximum(1 - goal / length, 0)
+            stiff = np.where(length < goal, SLACK, 1.0)
             block = (u[:, :, None] * u[:, None, :] + across[:, None, None] * (eye - u[:, :, None] * u[:, None, :])) * (stiff / rest)[:, None, None]
-            force = (stiff * (length - rest) / rest)[:, None] * u
-            hold = COURSE * self.share[:, None, None] * (eye - way[:, :, None] * way[:, None, :]) + (DRAG * self.share + free)[:, None, None] * eye
-            g = np.einsum("nij,nj->ni", COURSE * self.share[:, None, None] * (eye - way[:, :, None] * way[:, None, :]), y - point) + (DRAG * self.share + free)[:, None] * (y - p)
+            force = (stiff * (length - goal) / rest)[:, None] * u
+            off = course[:, None, None] * (eye - way[:, :, None] * way[:, None, :])
+            hold = off + drag[:, None, None] * eye
+            g = np.einsum("nij,nj->ni", off, y - point) + drag[:, None] * (y - p)
             np.add.at(g, i, -force)
             np.add.at(g, j, force)
             slack = y[ta] - y[tb] - offset
@@ -333,9 +350,47 @@ class TubeNetwork:
                 break
         return y
 
-    def relax(self, posed: dict[str, np.ndarray], clear=None) -> tuple[dict[str, np.ndarray], dict[str, float]]:
-        """The posed meshes with their sections glided along the course; and the greatest strain left of each mesh. `clear`
-        takes the course (the places of all the sections) out of what it may not run through."""
+    def _carried(self, course: np.ndarray, turn: np.ndarray, doubt: dict[str, np.ndarray], artery: list[str]) -> tuple[np.ndarray, np.ndarray]:
+        """The course with the bundle round its artery, and how firmly (0..1) each section is held to it: less, the farther
+        apart the bones that share it would take it, where the artery does not carry it."""
+        n = len(self.y)
+        sure, bundle, trunk = np.ones(n), np.zeros(n, bool), np.zeros(n, bool)
+        for name, values in doubt.items():
+            part = self.parts[name]
+            rows = np.arange(self.start[name], self.start[name] + len(part.pos))
+            each = np.bincount(part.inverse, values, len(part.rest)) / np.bincount(part.inverse, minlength=len(part.rest))
+            sure[rows] = 1 / (1 + (part.mean @ each / DOUBT_MM) ** 2)
+            (trunk if name in artery else bundle)[rows] = True
+        a, k = np.nonzero(trunk)[0], np.nonzero(bundle)[0]
+        # the artery takes the short way first; its branches give way with it, and so do those of the others later
+        held = np.where(trunk, sure, 1.0)
+        far, _, source = dijkstra(self.links, directed=False, indices=a, limit=5 * YIELD_MM, min_only=True, return_predecessors=True)
+        near = np.nonzero(~trunk & np.isfinite(far))[0]
+        held[near] = 1 - (1 - sure[source[near]]) * np.exp(-far[near] / YIELD_MM)
+        out = course.copy()
+        out[trunk] = self._solve(course, self._turns(course, turn), held)[trunk]
+        frame = self._turns(np.where(trunk[:, None], out, course), turn)
+        off = self.y[k][:, None] - self.y[a]
+        d2 = (off**2).sum(2)
+        least = d2.min(1)
+        w = np.exp(-(d2 - least[:, None]) / (2 * SHARED_MM**2)) * self.share[a]
+        w /= w.sum(1, keepdims=True)
+        beside = np.einsum("ka,kai->ki", w, out[a] + np.einsum("aij,kaj->kai", frame[a], off))
+        part = np.clip((LOOSE_MM - np.sqrt(least)) / (LOOSE_MM - SHEATH_MM), 0, 1)
+        part = (part * part * (3 - 2 * part)) * (1 - sure[k])
+        out[k] += part[:, None] * (beside - course[k])
+        firm = np.ones(n)
+        firm[k] = sure[k] + part
+        far, _, source = dijkstra(self.links, directed=False, indices=np.r_[k, a], limit=5 * YIELD_MM, min_only=True, return_predecessors=True)
+        near = np.nonzero(~bundle & ~trunk & np.isfinite(far))[0]
+        out[near] += np.exp(-far[near] / YIELD_MM)[:, None] * (out - course)[source[near]]
+        return out, firm
+
+    def relax(self, posed: dict[str, np.ndarray], doubt: dict[str, np.ndarray] | None = None, artery: list[str] = [], clear=None) -> tuple[dict[str, np.ndarray], dict[str, float]]:
+        """The posed meshes with their sections glided along the course; and the greatest strain left of each mesh. `doubt`:
+        of the meshes that cross the axilla, how far apart (mm) the bones that share each vertex would take it, and `artery`
+        the ones among them that carry the others. `clear` takes the course (the places of all the sections) out of what it
+        may not run through; its second argument tells that they were taken out once already."""
         course, turn = [], []
         welded = {}
         for name, part in self.parts.items():
@@ -358,10 +413,14 @@ class TubeNetwork:
                 cov = wider
             turn.append(closest_rotation(cov))
         course, turn = np.vstack(course), np.concatenate(turn)
-        if clear is not None:
-            course = clear(course)
-        turn = self._turns(course, turn)
-        y = self._solve(course, turn)
+        if doubt:
+            course, firm = self._carried(course, turn, doubt, artery)
+            course = np.where((firm < 0.98)[:, None], self._solve(course, self._turns(course, turn), firm), course)
+        for k in range(1 if clear is None else CLEARED):  # what the lengths draw into a muscle again is taken out again
+            if clear is not None:
+                course = clear(course if k == 0 else y, k > 0)
+            turn = self._turns(course, turn)
+            y = self._solve(course, turn)
         turn = self._turns(y, turn)
         i, j = self.edges.T
         strain = np.linalg.norm(y[j] - y[i], axis=1) / self.length

@@ -52,27 +52,25 @@ class Surface:
             ok = start[:-1] + k < start[1:]
             self.faces_of[ok, k] = owner[start[:-1][ok] + k]
 
-    def locate(self, p: np.ndarray, k: int = 3, chunk: int = 200_000) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    def locate(self, p: np.ndarray, k: int = 3, chunk: int = 20_000) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
         """Closest point, distance, its triangle and the weights of the corners of the triangle there."""
         p = np.atleast_2d(np.asarray(p, float))
         if len(p) > chunk:
             parts = [self.locate(p[i:i + chunk], k) for i in range(0, len(p), chunk)]
             return tuple(np.concatenate(x) for x in zip(*parts))
         idx = self.tree.query(p, k=k)[1].reshape(len(p), k)
-        best = np.full(len(p), np.inf)
-        point, face = np.zeros_like(p), np.zeros(len(p), np.int64)
-        for column in range(idx.shape[1]):
-            around = self.faces_of[idx[:, column]]
-            for r in range(around.shape[1]):
-                ok = np.nonzero(around[:, r] >= 0)[0]
-                if not len(ok):
-                    continue
-                t = self.f[around[ok, r]]
-                q = closest_on_triangles(p[ok], self.v[t[:, 0]], self.v[t[:, 1]], self.v[t[:, 2]])
-                d = np.linalg.norm(q - p[ok], axis=1)
-                better = d < best[ok]
-                rows = ok[better]
-                best[rows], point[rows], face[rows] = d[better], q[better], around[rows, r]
+        around = self.faces_of[idx].reshape(len(p), k * self.faces_of.shape[1])  # all the candidates of every point at once
+        rows, column = np.nonzero(around >= 0)
+        t = self.f[around[rows, column]]
+        q = closest_on_triangles(p[rows], self.v[t[:, 0]], self.v[t[:, 1]], self.v[t[:, 2]])
+        d = np.full(around.shape, np.inf)
+        d[rows, column] = np.linalg.norm(q - p[rows], axis=1)
+        each = np.arange(len(p))
+        first = d.argmin(1)
+        best, face = d[each, first], around[each, first]
+        where = np.zeros(around.shape, np.int64)
+        where[rows, column] = np.arange(len(rows))
+        point = q[where[each, first]]
         t = self.f[face]
         a, b, c = self.v[t[:, 0]], self.v[t[:, 1]], self.v[t[:, 2]]
         w = np.stack([np.linalg.norm(np.cross(x - point, y - point), axis=1) for x, y in ((b, c), (c, a), (a, b))], 1)
@@ -235,8 +233,74 @@ def _cotangents(size: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return ((size**2).sum(1)[:, None] - 2 * size**2) / four[:, None], four / 4
 
 
+def _solid_angles(p: np.ndarray, a: np.ndarray, b: np.ndarray, c: np.ndarray) -> np.ndarray:
+    """Half the solid angle of triangle i seen from point i."""
+    a, b, c = a - p, b - p, c - p
+    la, lb, lc = (np.sqrt(np.einsum("ij,ij->i", x, x)) for x in (a, b, c))
+    volume = a[:, 0] * (b[:, 1] * c[:, 2] - b[:, 2] * c[:, 1]) + a[:, 1] * (b[:, 2] * c[:, 0] - b[:, 0] * c[:, 2]) + a[:, 2] * (b[:, 0] * c[:, 1] - b[:, 1] * c[:, 0])
+    dot = lambda x, y: np.einsum("ij,ij->i", x, y)
+    return np.arctan2(volume, la * lb * lc + dot(a, b) * lc + dot(b, c) * la + dot(c, a) * lb)
+
+
+class Inside:
+    """Whether points are inside a mesh (triangles [m, 3, 3]), by its winding number: also right where the mesh is open. A
+    group of triangles far enough from a point counts as one (Barill et al. 2018, second order); where the sum does not
+    settle it, every triangle is counted."""
+
+    GROUP = 48  # triangles
+    FAR = 2.2  # radii of the group
+    UNSURE = 0.12  # of a turn
+
+    def __init__(self, corners: np.ndarray):
+        groups = [np.arange(len(corners))]
+        middle = corners.mean(1)
+        while groups and len(groups[0]) > self.GROUP:  # halved along the longest side until they are small
+            halves = []
+            for g in groups:
+                q = middle[g]
+                order = g[np.argsort(q[:, np.argmax(np.ptp(q, axis=0))], kind="stable")]
+                halves += [order[:len(g) // 2], order[len(g) // 2:]]
+            groups = sorted(halves, key=len, reverse=True)
+        self.corners = corners[np.concatenate(groups)]
+        size = np.array([len(g) for g in groups])
+        self.start = np.r_[0, np.cumsum(size)]
+        at = np.repeat(np.arange(len(groups)), size)
+        a, b, c = self.corners[:, 0], self.corners[:, 1], self.corners[:, 2]
+        n = 0.5 * np.cross(b - a, c - a)
+        area = np.linalg.norm(n, axis=1) + 1e-12
+        add = lambda x: np.add.reduceat(x, self.start[:-1], axis=0)
+        middle = self.corners.mean(1)
+        self.middle = add(middle * area[:, None]) / add(area)[:, None]
+        self.normal = add(n)
+        self.moment = add((middle - self.middle[at])[:, :, None] * n[:, None, :])
+        self.radius = np.sqrt(np.maximum.reduceat(((self.corners - self.middle[at][:, None]) ** 2).sum(2).max(1), self.start[:-1]))
+
+    def __call__(self, p: np.ndarray, chunk: int = 512) -> np.ndarray:
+        out = np.zeros(len(p), bool)
+        for i in range(0, len(p), chunk):
+            q = p[i:i + chunk]
+            d = self.middle[None] - q[:, None]
+            r = np.sqrt((d**2).sum(2))
+            far = r > self.FAR * self.radius
+            r = np.maximum(r, 1e-9)
+            turn = np.einsum("pgk,gk->pg", d, self.normal) / r**3 + np.trace(self.moment, axis1=1, axis2=2) / r**3 - 3 * np.einsum("pgk,gkl,pgl->pg", d, self.moment, d, optimize=True) / r**5
+            turn = np.where(far, turn, 0.0).sum(1) / (4 * np.pi)
+            who, group = np.nonzero(~far)
+            size = self.start[group + 1] - self.start[group]
+            t = np.repeat(self.start[group], size) + np.arange(size.sum()) - np.repeat(np.cumsum(size) - size, size)
+            who = np.repeat(who, size)
+            c = self.corners[t]
+            turn += np.bincount(who, _solid_angles(q[who], c[:, 0], c[:, 1], c[:, 2]), len(q)) / (2 * np.pi)
+            inside = np.abs(turn) > 0.5
+            unsure = np.nonzero(np.abs(np.abs(turn) - 0.5) < self.UNSURE)[0]
+            if len(unsure):
+                inside[unsure] = within(q[unsure], self.corners)
+            out[i:i + chunk] = inside
+        return out
+
+
 def within(p: np.ndarray, corners: np.ndarray) -> np.ndarray:
-    """Whether points are inside a mesh (triangles [m, 3, 3]), by its winding number: also right where the mesh is open."""
+    """Whether points are inside a mesh (triangles [m, 3, 3]), by its winding number, every triangle counted."""
     out = np.zeros(len(p), bool)
     for i in range(0, len(p), 40):
         a, b, c = (corners[None, :, k] - p[i:i + 40, None] for k in range(3))

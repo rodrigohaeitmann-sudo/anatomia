@@ -246,7 +246,7 @@ export const facts: Fact[] = [
   {
     id: "clavipeitoral",
     topics: ["axila", "planos"],
-    about: ["pectoral-fascia", "thoracoacromial-vessels", "pectoral-nerves"],
+    about: ["clavipectoral-fascia", "thoracoacromial-vessels", "pectoral-nerves"],
     ask: "O que atravessa a fáscia clavipeitoral?",
     answer: "Veia cefálica, artéria toracoacromial e nervo peitoral lateral",
     wrong: ["Nervo torácico longo e artéria torácica lateral", "Vasos e nervo toracodorsais", "Vasos torácicos internos"],

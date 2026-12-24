@@ -56,6 +56,7 @@ Outputs:
 from __future__ import annotations
 
 import json
+import re
 import sys
 from concurrent.futures import ProcessPoolExecutor
 from functools import lru_cache
@@ -1843,6 +1844,11 @@ def sink_under_sheets(settle: Settle, under: dict[str, np.ndarray], corrected: d
         under[name][slip.rows] = new
 
 
+# what crosses the fat of the axilla from the chest to the arm, and the artery that runs in the middle of it
+BUNDLE = re.compile(r"(axillary|brachial) (artery|vein)|basilic vein|cord of left|(median|ulnar|radial|musculocutaneous|intercostobrachial) nerve")
+ARTERY = re.compile(r"Left (axillary|brachial) artery")
+
+
 class SidesKept:
     """The vessels and nerves stay on the side of every muscle and bone on which they run at rest (body_courses.py)."""
 
@@ -1858,11 +1864,21 @@ class SidesKept:
         self.courses.threads = 1  # every pose has its own process
         self.moved = None
 
-    def __call__(self, course: np.ndarray, posed: dict[str, np.ndarray]) -> np.ndarray:
-        """`course` in mm and the vertices of the muscles and bones, in the frame of the app."""
+    def __call__(self, course: np.ndarray, posed: dict[str, np.ndarray], again: bool = False) -> np.ndarray:
+        """`course` in mm and the vertices of the muscles and bones, in the frame of the app. `again`: they are where they were
+        in the last call, and the course is already near its place."""
         at = from_view(course * MM)
+        if again:
+            return to_view(at + self.courses.settle(at, np.zeros_like(at))[0]) / MM
         self.moved, _ = self.courses.clear(at, {name: from_view(v) for name, v in posed.items()}, self.moved)
         return to_view(at + self.moved) / MM
+
+
+def doubt_of(pos: np.ndarray, w: np.ndarray, mats: list[np.ndarray]) -> np.ndarray:
+    """How far apart (mm) the bones that share each point would take it."""
+    each = np.stack([pos @ m[:3, :3].T + m[:3, 3] for m in mats], 1)
+    middle = (w[..., None] * each).sum(1, keepdims=True)
+    return np.sqrt((w * ((each - middle) ** 2).sum(2)).sum(1)) / MM
 
 
 def pose_meshes(pose: dict, frames: list, weights: dict[str, np.ndarray]) -> tuple[dict[str, np.ndarray], dict[str, float], str]:
@@ -1943,7 +1959,9 @@ def pose_meshes(pose: dict, frames: list, weights: dict[str, np.ndarray]) -> tup
                 corrected[name] = posed - skinned
         # vessels and nerves glide along their course instead of stretching where it bends, and stay out of the muscles and bones
         solid = {n: v for n, v in under.items() if BY_NAME[n]["tissue"] in ("muscle", "bone", "cartilage")}
-        for name, posed in network.relax({n: under[n] / MM for n in tubes}, lambda course: sides(course, solid))[0].items():
+        doubt = {n: doubt_of(raw_mesh(variant, n)[0], weights[n], mats) for n in tubes if BUNDLE.search(BY_NAME[n]["sourceName"])}
+        artery = [n for n in doubt if ARTERY.search(BY_NAME[n]["sourceName"])]
+        for name, posed in network.relax({n: under[n] / MM for n in tubes}, doubt, artery, lambda course, again: sides(course, solid, again))[0].items():
             under[name] = spread(name, *raw_mesh(variant, name), weights[name], posed * MM, moving[name], mats)[0]
         # the skin goes with them and is lifted over them; what it cannot give way to goes back under it, first the muscles
         # and then, carried by their corrections, the vessels, nerves and fasciae

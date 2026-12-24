@@ -40,7 +40,7 @@ from scipy.spatial import cKDTree
 from body_courses import Obstacle, clear_courses
 from meshio_utils import sample_surface, weld
 from pose_tubes import Skeleton
-from surface import Surface, slice_segments, within
+from surface import Inside, Surface, slice_segments
 
 STERNUM = {"Manubrium", "Body of sternum", "Xiphoid process"}
 # height -> distance from the midline of the internal thoracic artery and, below the xiphoid, of the superior epigastric
@@ -720,7 +720,7 @@ def lymph_nodes(meshes: list[dict], report: dict) -> None:
             normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-12)
             # the interpectoral nodes lie on the pectoralis minor: there is no room for them between the two muscles
             keeps = group != "Left interpectoral nodes" if "pectoralis major" in m["sourceName"] else np.ones(len(group), bool)
-            solids.append((Surface(m["verts"], m["faces"]), corners, normals, m["verts"].min(0) - 6, m["verts"].max(0) + 6, np.repeat(keeps, 3)))
+            solids.append((Surface(m["verts"], m["faces"]), Inside(corners), normals, m["verts"].min(0) - 6, m["verts"].max(0) + 6, np.repeat(keeps, 3)))
     at, home = centres.copy(), centres.copy()
     balls = lambda p: (p[:, None] + np.array([-0.55, 0.0, 0.55])[None, :, None] * size[:, :1, None] * along[:, None]).reshape(-1, 3)  # noqa: E731
     radius = np.repeat(size[:, 1:].mean(1), 3)
@@ -729,7 +729,7 @@ def lymph_nodes(meshes: list[dict], report: dict) -> None:
         """How far every ball is into the deepest of the solids round it (mm, with its radius), and the way out. Which
         side it is on is told by the nearest triangle; `sure` asks the winding number for all (slow)."""
         worst, out = np.full(len(p), -np.inf), np.zeros_like(p)
-        for solid, corners, normals, low, high, keeps in solids:
+        for solid, inside, normals, low, high, keeps in solids:
             near = np.nonzero(((p > low) & (p < high)).all(1) & keeps)[0]
             if not len(near):
                 continue
@@ -738,7 +738,7 @@ def lymph_nodes(meshes: list[dict], report: dict) -> None:
             sign = np.where(slope < 0, 1.0, -1.0)
             unsure = ((np.abs(slope) < 0.6) | sure) & (distance < 12)  # beside an edge the nearest triangle does not tell
             if unsure.any():
-                sign[unsure] = np.where(within(p[near[unsure]], corners), 1.0, -1.0)
+                sign[unsure] = np.where(inside(p[near[unsure]]), 1.0, -1.0)
             sign[distance >= 12] = -1.0
             depth = sign * distance + radius[near]
             deeper = depth > worst[near]
