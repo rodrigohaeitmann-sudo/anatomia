@@ -17,6 +17,7 @@ app loads: src/data/reconstructionSteps.json and the binaries of public/models/h
     frame (a tear), none of the skin is a sliver, and the skin lying on the body has no creases;
   * implant: the muscle covers it, and it does not come out through the muscle;
   * umbilicus: the opening of the closed abdomen is a ring round it; sheath: once opened, it does not lie over the muscle;
+  * trimmed: the zone of the TRAM that is discarded is laid clear of the body and seen whole from the front;
   * measures: volumes and lengths written by build_flaps.py.
 
 Usage: python3 scripts/hybrid/check_flaps.py   (exit status 1 when a check fails)
@@ -48,6 +49,7 @@ LIMITS = {
     "edgeMm": 0.3, "edgeSlope": 0.5,  # the edge of the patch against the trunk skin, and how steeply it leaves it (mm/mm)
     "implantBarePct": 3.0, "implantOutMm": 0.5, "navelMm": 0.5,
     "islandMidlineMm": 20.0, "islandOffMusclePct": 3.0,  # the island of the back: off the midline, over the muscle
+    "asideMm": 5.0,  # trimmed tissue: this far off the skin, and from the flap in the front view
 }
 
 
@@ -295,6 +297,21 @@ def check_back_island(tr, meshes: dict, failures: list[str]) -> None:
         failures.append(f"grande-dorsal: {off:.1f}% of the island is not over the muscle")
 
 
+def check_trimmed(meshes: dict, ids: list[str], failures: list[str]) -> None:
+    """Zone IV, once trimmed: off the skin of the trunk and, seen from the front, nothing of the operation before it."""
+    k = ids.index("ilha")
+    aside = meshes["recon_tram_zone_4"]["frames"][k]
+    off = float(-Surface(*body().mesh("hra_VH_F_skin")).depth(aside).max())
+    flap = np.vstack([on_triangles(meshes[n]["frames"][k], meshes[n]["idx"], 4) for n in ("recon_tram_zone_1", "recon_tram_zone_2", "recon_tram_zone_3", "recon_tram_abdomen_skin")])
+    before = cKDTree(flap[:, :2]).query_ball_point(aside[:, :2], LIMITS["asideMm"])
+    covered = 100.0 * float(np.mean([len(n) > 0 and flap[n, 2].max() > z for n, z in zip(before, aside[:, 2])]))
+    print(f"  zone IV aside: {off:.0f} mm off the skin, {covered:.0f}% of it behind the flap in the front view")
+    if off < LIMITS["asideMm"]:
+        failures.append(f"tram: the trimmed zone IV is {off:.1f} mm off the skin")
+    if covered > 0:
+        failures.append(f"tram: the flap covers {covered:.0f}% of the trimmed zone IV in the front view")
+
+
 def check_implant(tr, meshes: dict, ids: list[str], failures: list[str]) -> None:
     for frame in ("implante", "insercao:1", "insercao", "resultado"):
         k = ids.index(frame)
@@ -424,6 +441,7 @@ def main() -> int:
                 if outside > LIMITS["outsideSkinMm"] and "rectus" not in name:
                     failures.append(f"{key} {name}: {outside:.1f} mm outside the skin")
             if key == "tram":
+                check_trimmed(meshes, ids, failures)
                 # the skins as posed in the result, sampled densely over their triangles (the advanced upper flap of the
                 # abdomen is stretched: its vertices alone are too far apart), and the rectus under them
                 names = ("recon_tram_abdomen_skin", "recon_tram_abdomen_window", "recon_tram_breast_skin", "recon_tram_island")

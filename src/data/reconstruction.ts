@@ -416,7 +416,8 @@ const tramViews: PackView[] = [
     title: "3. Elevação da ilha",
     description: `A ilha é levantada de lateral para medial, acima da aponeurose do oblíquo externo: do lado do pedículo, até a fileira lateral de perfurantes; do lado oposto, até a linha média. A zona IV, a pior perfundida, é descartada (${zoneMl("zone-4")}).`,
     structures: [...tramSkin, ...flapSkin.filter((id) => id !== tid("discard-skin")), tid("zone-1"), tid("zone-2"), tid("zone-3"), tid("zone-3-tip"), tid("zone-4"), tid("perforators"), tid("sheath"), ...wallFrame, ...pelvisFrame],
-    translucent: ["skin", tid("abdomen-skin"), tid("abdomen-window"), ...flapSkin],
+    // (the perforators are seen through the zone that lies on them)
+    translucent: ["skin", tid("abdomen-skin"), tid("abdomen-window"), ...flapSkin, tid("zone-1")],
     focus: [tid("zone-4"), tid("perforators")],
     labels: withPoints([label(T, tid("zone-4"), "discard", `Zona IV descartada: ${zoneMl("zone-4")}`), label(T, tid("perforators"), "perforators", "Perfurantes periumbilicais (esquema)")]),
     surgery: surgery(T, "ilha"),

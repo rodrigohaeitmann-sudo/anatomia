@@ -1605,7 +1605,9 @@ TRAM = {
     "keep": 22.0,  # zone III kept this far past the border of zone I: its tip is trimmed with zone IV
     "gather": 0.5, "upperRaise": 24.0, "upperTop": -95.0, "spacing": 5.0, "transitLift": 12.0,
     "tunnelBow": 50.0,  # mm: the way of the flap bows this far towards the midline, to the tunnel at the medial end of the fold
-    "discard": np.array([-170.0, -60.0]),  # where trimmed tissue is laid (plane offset) and how high (mm)
+    # where trimmed tissue is laid, from its place on the abdomen (mm: towards the other side, up, forwards): before the
+    # thigh, clear of its skin, whole in the front view (behind the flap nothing was seen of zone IV)
+    "discard": np.array([30.0, -118.0, 66.0]),
 }
 ZONE_COLORS = {"zone-1": COLORS["zone-1"], "zone-2": COLORS["zone-2"], "zone-3": COLORS["zone-3"], "zone-4": COLORS["zone-4"], "zone-3-tip": "#b45309"}
 
@@ -2079,7 +2081,7 @@ class Tram:
         self.skin_poses()
         writer = bms.Writer(n)
         a = self.abd
-        discard = lambda flat: np.c_[flat[:, :2] + T["discard"], flat[:, 2] + 70.0]  # noqa: E731
+        discard = lambda flat: tr.model(flat) + T["discard"] * [tr.ch.s, 1.0, 1.0]  # noqa: E731
 
         def flap_frames(flat, discard_at=None, skin=False):
             base = self.rect_deep(flat[:, :2])
@@ -2087,7 +2089,7 @@ class Tram:
             out = []
             for k, f in enumerate(frames):
                 if discard_at is not None and k >= k_of[discard_at]:
-                    out.append(tr.model(discard(flat)))
+                    out.append(discard(flat))
                 else:
                     out.append(tr.model(self.pose_flap(flat, f, base=base, thick=thick, skin=skin)))
             return out
