@@ -432,7 +432,7 @@ function ghostly(material: THREE.Material) {
 }
 
 type LookOptions = Parameters<typeof makeMaterial>[1];
-function makeMaterial(tissue: Tissue, opts: { active: boolean; viewMode: ViewMode; selected: boolean; override?: string; emphasis: boolean; planes: THREE.Plane[]; lowPower: boolean; translucent: boolean; ghost?: boolean; solid: boolean; vertexColors: boolean; base?: string; baseOpacity?: number; cutting?: boolean; window?: boolean; inward?: boolean; nac?: NacPaint | null; /** how much the dilated veins show, when not as on the live model */ veins?: { value: number } }) {
+function makeMaterial(tissue: Tissue, opts: { active: boolean; viewMode: ViewMode; selected: boolean; override?: string; emphasis: boolean; planes: THREE.Plane[]; lowPower: boolean; translucent: boolean; ghost?: boolean; solid: boolean; vertexColors: boolean; base?: string; baseOpacity?: number; cutting?: boolean; window?: boolean; inward?: boolean; aponeurosis?: boolean; nac?: NacPaint | null; /** how much the dilated veins show, when not as on the live model */ veins?: { value: number } }) {
   const color = new THREE.Color(opts.vertexColors ? "#ffffff" : opts.override ?? opts.base ?? tissueColors[tissue]);
   let opacity = opts.solid ? 1 : opts.baseOpacity ?? tissueOpacity[tissue] ?? 1;
   if (opts.translucent) opacity = Math.min(opacity, opts.ghost ? GHOST_OPACITY : 0.3);
@@ -467,7 +467,7 @@ function makeMaterial(tissue: Tissue, opts: { active: boolean; viewMode: ViewMod
   }
   // procedural surface (skinShader.ts): skin, nipple-areola complex and the tissues of the breast; none for painted
   // (distance map) or faded meshes, whose flat colour carries the information
-  const look: SurfaceLook | null = opts.vertexColors || faded ? null : tissue === "nipple" ? "nipple" : ofSkin ? "skin" : opts.lowPower ? null : tissue === "fat" ? "fat" : tissue === "gland" ? "gland" : null;
+  const look: SurfaceLook | null = opts.vertexColors || faded ? null : opts.aponeurosis && !opts.override ? "aponeurosis" : tissue === "nipple" ? "nipple" : ofSkin ? "skin" : opts.lowPower ? null : tissue === "fat" ? "fat" : tissue === "gland" ? "gland" : null;
   const material = opts.lowPower
     ? new THREE.MeshStandardMaterial(common)
     : new THREE.MeshPhysicalMaterial({
@@ -540,6 +540,8 @@ const VEINS_FROM = breastLevel("g4") - 1;
 
 /** tissues that carry the attributes of the procedural looks */
 const LOOK_TISSUES = new Set<string>(["skin", "areola", "nipple", "fat", "gland"]);
+/** the external oblique (and its pieces in the operations): one mesh with its aponeurosis, told apart by the colour */
+const withAponeurosis = (record: { name: string }) => record.name.endsWith("FJ1452M");
 /** those lit as skin, whose shade depends on how sharply they bend */
 const BENDING_TISSUES = new Set<string>(["skin", "areola", "nipple"]);
 
@@ -570,7 +572,7 @@ export function HybridModel(props: Props) {
       // rest position in mm (and the cut rim of the trunk skin) for the procedural looks; the clone has no parent yet,
       // so its world matrices are mesh-to-model
       const record = recordFor(object);
-      if (record && LOOK_TISSUES.has(record.tissue)) restAttributes(object.geometry, object.matrixWorld, mm, record.name === breastSkinMesh ? (y) => !isArmLine(y) : null, BENDING_TISSUES.has(record.tissue));
+      if (record && (LOOK_TISSUES.has(record.tissue) || withAponeurosis(record))) restAttributes(object.geometry, object.matrixWorld, mm, record.name === breastSkinMesh ? (y) => !isArmLine(y) : null, BENDING_TISSUES.has(record.tissue));
       // the trunk skin is whole again until a step-by-step view opens it
       const hole = skinHoles.get(object.geometry);
       if (hole && object.geometry.index !== hole.full) {
@@ -1162,22 +1164,6 @@ export function HybridModel(props: Props) {
       const m = new THREE.Matrix4().makeTranslation(pivot.x, pivot.y, pivot.z).multiply(rotation).multiply(new THREE.Matrix4().makeTranslation(-pivot.x, -pivot.y, -pivot.z));
       def.structures.forEach((id) => compose(id, m));
     }
-    for (const def of manipulationDefs) {
-      const amount = manipulation[def.id] ?? 0;
-      if (def.kind !== "transpose" || amount <= 0 || !def.target) continue;
-      const start = centroids.current.get(def.structures[0]);
-      const targetPoint = resolvePoint(def.target);
-      if (!start || !targetPoint) continue;
-      const offset = def.targetOffsetMm ?? [0, 0, 0];
-      const end = new THREE.Vector3(...targetPoint).add(new THREE.Vector3(...offset).multiplyScalar(mm));
-      // half-turn about a vertical axis midway between start and end: the arc passes lateral to the chest
-      const centre = start.clone().add(end).multiplyScalar(0.5);
-      const angle = Math.PI * amount * (start.z < end.z ? 1 : -1);
-      const rotation = new THREE.Matrix4().makeRotationY(angle);
-      const lift = new THREE.Matrix4().makeTranslation(0, (end.y - start.y) * amount, 0);
-      const m = lift.multiply(new THREE.Matrix4().makeTranslation(centre.x, 0, centre.z)).multiply(rotation).multiply(new THREE.Matrix4().makeTranslation(-centre.x, 0, -centre.z));
-      def.structures.forEach((id) => compose(id, m));
-    }
     const explode = manipulationDefs.find((m) => m.kind === "retract");
     for (const [id, amount] of Object.entries(retracted)) {
       if (amount <= 0) continue;
@@ -1295,10 +1281,11 @@ export function HybridModel(props: Props) {
         // the trunk skin opens where the skin of an operation takes its place
         window: record.name === breastSkinMesh,
         inward: looksInward(record),
+        aponeurosis: withAponeurosis(record),
         nac: nacPaintOf(record, () => new THREE.Matrix4().makeScale(1 / mm, 1 / mm, 1 / mm).multiply(restMatrix(object))),
       };
       looks.current.set(object, opts);
-      const key = `${record.tissue}|${record.color ?? ""}|${record.opacity ?? ""}|${opts.active}|${viewMode}|${opts.selected}|${override}|${opts.emphasis}|${opts.translucent}|${opts.ghost}|${opts.solid}|${painted}|${list.includes(planes.cut as THREE.Plane)}${list.includes(planes.skin as THREE.Plane)}${list.includes(planes.step as THREE.Plane)}|${opts.window}|${opts.inward}|${opts.nac?.key ?? ""}`;
+      const key = `${record.tissue}|${opts.aponeurosis}|${record.color ?? ""}|${record.opacity ?? ""}|${opts.active}|${viewMode}|${opts.selected}|${override}|${opts.emphasis}|${opts.translucent}|${opts.ghost}|${opts.solid}|${painted}|${list.includes(planes.cut as THREE.Plane)}${list.includes(planes.skin as THREE.Plane)}${list.includes(planes.step as THREE.Plane)}|${opts.window}|${opts.inward}|${opts.nac?.key ?? ""}`;
       let material = cache.get(key);
       if (!material) {
         material = makeMaterial(record.tissue, opts);

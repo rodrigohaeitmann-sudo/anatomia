@@ -35,7 +35,7 @@ export function DissectionPanel({ dissection, onChange }: { dissection: Dissecti
         </div>
       </section>
       <section className="space-y-1">
-        <h3 className="text-[11.5px] font-semibold uppercase tracking-[1.5px] text-muted">Rebater / transpor estruturas</h3>
+        <h3 className="text-[11.5px] font-semibold uppercase tracking-[1.5px] text-muted">Rebater estruturas</h3>
         {manipulations
           .filter((m) => m.kind !== "retract")
           .map((m) => (

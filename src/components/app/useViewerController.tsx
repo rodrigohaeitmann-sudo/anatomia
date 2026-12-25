@@ -401,10 +401,11 @@ export function useViewerController({ compact, active }: { compact: boolean; act
     setTouring(true);
     player.remote?.resume();
     if (!resting) return;
+    // from the beginning again
+    const first = track.stages[0].index;
     if (following !== null) openView(following);
+    else if (first === viewIndex) player.remote?.replay();
     else {
-      // from the beginning again
-      const first = track.stages[0].index;
       jumpTo(pack.views[first]);
       openView(first);
     }
@@ -414,8 +415,10 @@ export function useViewerController({ compact, active }: { compact: boolean; act
     if (!track) return;
     setTouring(false);
     const stage = track.stageAt(level);
-    player.remote?.seek(level, track.before(stage).frame, stage.frame);
-    if (stage.frame !== frame) openView(stage.index);
+    // (the beginning of a view that shows a whole movement is on the way to where the view has it)
+    const to = stage.index === viewIndex ? frame : stage.frame;
+    player.remote?.seek(level, track.before(stage).frame, to);
+    if (to !== frame) openView(stage.index);
   };
   const steps = track && {
     player,

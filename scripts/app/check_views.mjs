@@ -7,6 +7,7 @@
  * A view is a list of names: structures, landmarks, steps, poses. A name with a typo or left behind by a change of the
  * model gives no error in the app, only a label that never shows or points to something else. Here each of them has to
  * exist, what a view emphasises, tints or labels has to be among the structures it shows, and no list says a thing twice.
+ * Every view names something on the picture.
  * The pill of every label says a whole name, on the computer and on the phone (src/lib/pillText.ts), and the titles of the
  * packs and of the views fit in the viewer on a phone (src/lib/textWidth.ts). The labels are laid out on phones of three
  * sizes with their points here and there (src/lib/pinLayout.ts): no name over another, under a button or over what is
@@ -240,6 +241,7 @@ for (const { pack } of allPacks) {
     among("cor", [...new Set(Object.keys(view.tint ?? {}).map((id) => meshNames.get(id) ?? id))]);
     (view.solid ?? []).filter((id) => view.translucent?.includes(id)).forEach((id) => say(`${id} é opaca e translúcida`));
     once("relação", view.relations);
+    if (!view.labels?.length && !view.zones?.length && !view.space) say("não nomeia nada na figura");
     if (view.anchor && !resolvePoint(view.anchor)) say(`câmera: o ponto ${view.anchor} não existe`);
     if (view.cut && !resolvePoint(view.cut.at)) say(`corte: o ponto ${view.cut.at} não existe`);
     if (view.cut && !axes.has(view.cut.axis)) say(`corte: eixo ${view.cut.axis}`);
@@ -318,10 +320,13 @@ for (const { pack } of allPacks) {
     tracks++;
     const track = new StepTrack(technique, pack.views);
     const { stages } = track;
-    const last = stepFramesOf(technique).length - 1;
-    if (stages.length < 3) say(`só ${stages.length} etapas`);
-    if (stages[0].frame !== 0 || stages.at(-1).frame !== last) say(`vai do quadro ${stages[0].frame} ao ${stages.at(-1).frame}, e a técnica do 0 ao ${last}`);
-    if (stages.some((stage, k) => k && stage.index <= stages[k - 1].index)) say("as vistas não estão na ordem dos quadros");
+    // an operation from its first view on, whole; or, in a pack of the anatomy, the one movement that a view shows
+    const whole = Boolean(pack.views[0].surgery);
+    const { replayFrom, frame } = pack.views.find((view) => view.surgery).surgery;
+    const [first, last] = whole ? [0, stepFramesOf(technique).length - 1] : [replayFrom, frame];
+    if (whole ? stages.length < 3 : stages.length !== 2) say(`${stages.length} etapas`);
+    if (stages[0].frame !== first || stages.at(-1).frame !== last) say(`vai do quadro ${stages[0].frame} ao ${stages.at(-1).frame}, e devia ir do ${first} ao ${last}`);
+    if (whole && stages.some((stage, k) => k && stage.index <= stages[k - 1].index)) say("as vistas não estão na ordem dos quadros");
     // the finger from one end to the other: time and level agree, never go back, and every stage is reached
     let before = -1;
     for (let k = 0; k <= 1000; k++) {
@@ -358,7 +363,7 @@ for (const { pack } of allPacks) {
         continue;
       }
       if (!left && right.packId === pack.id && right.index === index) say(`${label}: é a própria vista`);
-      if (!view.surgery) continue;
+      if (!view.surgery || !pack.views[0].surgery) continue;
       if (!other.surgery) {
         say(`${label}: leva a uma vista fora da cirurgia`);
         continue;

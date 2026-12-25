@@ -110,7 +110,7 @@ const stem = (text: string) => text.slice(0, 7);
 
 /** Topics of a pack, and the technique it is about. */
 function subjectOf(pack: Pack): { topics: Topic[]; technique: string | undefined } {
-  const surgery = pack.views.find((view) => view.surgery)?.surgery?.technique;
+  const surgery = pack.views[0].surgery?.technique;
   const technique = surgery ? techniqueOf(surgery) : undefined;
   return { topics: packTopics[pack.id] ?? (technique ? ["mamoplastia"] : []), technique };
 }

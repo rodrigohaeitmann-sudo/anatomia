@@ -58,11 +58,16 @@ export type StepStage = { index: number; frame: number; title: string };
 const BETWEEN = 0.5;
 export const frameWeight = (id: string) => (id.includes(":") ? BETWEEN : 1);
 
-/** The line of time of a technique: its stages in order, and where every key frame lies on it (0 to 1). */
+/**
+ * The line of time of a technique: its stages in order, and where every key frame lies on it (0 to 1). In a pack that is not
+ * the operation, whose view shows one movement of it (the arc of a flap), the line is that movement.
+ */
 export class StepTrack {
   readonly technique: string;
   readonly stages: StepStage[] = [];
-  /** time of every key frame */
+  /** the key frames it goes between, and the time of every one */
+  private readonly first: number = 0;
+  private readonly last: number;
   private readonly times: number[];
   /** stages reached at once: the way to them shows nothing */
   private readonly instant = new Set<number>();
@@ -76,22 +81,31 @@ export class StepTrack {
       if (step.instant) this.instant.add(step.frame);
     });
     this.stages.sort((a, b) => a.frame - b.frame);
+    const frames = stepFramesOf(technique);
+    this.last = frames.length - 1;
+    const [only, more] = this.stages;
+    const from = only && !more ? views[only.index].surgery?.replayFrom : null;
+    if (typeof from === "number" && from < only.frame) {
+      this.stages.unshift({ index: only.index, frame: from, title: frames[from].label });
+      this.first = from;
+      this.last = only.frame;
+    }
     let sum = 0;
-    const sums = stepFramesOf(technique).map((frame, k) => (sum += k ? frameWeight(frame.id) : 0));
-    this.times = sums.map((time) => time / (sum || 1));
+    const sums = frames.map((frame, k) => (sum += k ? frameWeight(frame.id) : 0));
+    this.times = sums.map((time) => (time - sums[this.first]) / (sums[this.last] - sums[this.first] || 1));
   }
 
   timeOf(level: number) {
-    const k = Math.max(0, Math.min(this.times.length - 1, Math.floor(level)));
+    const at = Math.max(this.first, Math.min(this.last, level));
+    const k = Math.floor(at);
     const next = this.times[k + 1] ?? this.times[k];
-    return this.times[k] + (next - this.times[k]) * (level - k);
+    return this.times[k] + (next - this.times[k]) * (at - k);
   }
 
   levelAt(time: number) {
-    const last = this.times.length - 1;
-    if (time >= 1) return last;
-    let k = 0;
-    while (k < last - 1 && this.times[k + 1] <= time) k++;
+    if (time >= 1) return this.last;
+    let k = this.first;
+    while (k < this.last - 1 && this.times[k + 1] <= time) k++;
     const level = k + (Math.max(0, time) - this.times[k]) / (this.times[k + 1] - this.times[k] || 1);
     // (between a stage and one reached at once there is nothing to see)
     const to = this.stageAt(level);

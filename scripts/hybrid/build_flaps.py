@@ -1693,6 +1693,9 @@ class Latissimus:
 # --------------------------------------------------------------------------------------------------
 # 3. pedicled TRAM flap (ipsilateral)
 # --------------------------------------------------------------------------------------------------
+# the external obliques, by the side of the plane they are on
+OBLIQUES = {"bp43_FJ1452M": 1.0, "mirror_bp43_FJ1452M": -1.0}
+ALBA = 10.0  # half the width of the linea alba (sigma, mm)
 TRAM = {
     "triangles": 6000,
     "aboveUmbilicus": 15.0,  # upper edge of the island of the abdomen above the umbilicus (mm)
@@ -2334,6 +2337,7 @@ class Tram:
         # anterior sheath of the rectus (schematic): the strip round the perforators goes with the flap; the rest stays,
         # is opened over the muscle and closed at the end
         self.add_sheath(writer, frames, sid)
+        self.add_other_sheath(writer, n, sid)
         # static context of the abdominal wall
         for name, part, label, tissue in (
             ("za_Rectus_abdominis_muscler", "contra-rectus", "Reto do abdome do outro lado", "muscle"),
@@ -2352,12 +2356,12 @@ class Tram:
             ("bp43_FJ3615", "contra-epigastric", "Epigástricas do outro lado", "vein"),
         ):
             vp, vi = bb.mesh(name)
-            if name == "bp43_FJ1452M":
+            if name in OBLIQUES:
                 # the mesh of the external oblique (BodyParts3D) goes on over the rectus as its aponeurosis, which is the
                 # anterior sheath: drawn by the sheath, cut here at the semilunar line, so it is not taken for muscle in
                 # the bed of the rectus once the sheath is opened
                 qc = tr.chart(vp)
-                vp, vi = fg.clip(vp, vi, tr.sigma_of(qc[:, 0], qc[:, 1]) - TRAM["zoneBorder"] - 2.0)
+                vp, vi = fg.clip(vp, vi, OBLIQUES[name] * tr.sigma_of(qc[:, 0], qc[:, 1]) - TRAM["zoneBorder"] - 2.0)
             if tissue in ("muscle", "bone") and len(vi) > 5000:
                 vp, vi = fg.decimate(vp, vi, 5000)
             color = {"muscle": COLORS["muscle"], "fascia": "#e5e7eb", "bone": "#e8e2d0", "ligament": "#f1e6c8", "artery": COLORS["artery"], "vein": COLORS["vein"]}[tissue]
@@ -2388,11 +2392,55 @@ class Tram:
         info = {"frames": [{"id": f, "label": label} for f, label in self.FRAMES], "points": points, "measures": values, "arrows": arrows}
         return writer, info
 
+    def over_oblique(self, name: str):
+        """Puts points of the plane on the anterior sheath of a side: just over the aponeurosis of the external oblique,
+        which the mesh of the muscle (BodyParts3D) carries over the rectus and which makes the sheath there. That mesh ends
+        6 to 12 mm in front of the linea alba: the last 14 mm come down to it, over the edge of the rectus."""
+        from scipy.ndimage import gaussian_filter, maximum_filter
+
+        tr = self.trunk
+
+        top = raster_top(tr, bb.mesh(name)[0], dilate=1)
+        need = np.maximum(np.where(np.isfinite(top), top - tr.wall + 0.7, 0.8), 0.8)
+        need = np.maximum(gaussian_filter(maximum_filter(need, size=5), 1.0), need)
+        # (the wall of the chart is smooth and has the obliques in it: beside the midline it passes in front of these)
+        middle = ("za_Rectus_abdominis_musclel", "za_Rectus_abdominis_muscler", "za_Linea_alba")
+        top = raster_top(tr, np.vstack([bb.sample_surface(*bb.mesh(k), 1.0) for k in middle]), dilate=1)
+        under = bb.fill_nan(np.where(np.isfinite(top), top, np.nan)) - tr.wall + 0.7
+        need = under + (np.maximum(need, under) - under) * smooth01((np.abs(tr.sigma) - ALBA) / 14.0)
+        need = smooth_over(need + 40.0, spread=0) - 40.0
+
+        def lift(q: np.ndarray) -> np.ndarray:
+            q = q.copy()
+            uv = tr.uv(q[:, 0], q[:, 1])
+            q[:, 2] = tr.sample(need, uv[:, 0], uv[:, 1])
+            return q
+
+        return lift
+
+    def add_other_sheath(self, writer, n: int, sid) -> None:
+        """The anterior sheath of the other side, which the operation leaves whole: from the edge of the linea alba (2.5 mm
+        over it) to the semilunar line, as high and as low as the aponeurosis of that external oblique goes."""
+        tr = self.trunk
+        name = next(k for k, side in OBLIQUES.items() if side < 0)
+        q = tr.flat(bb.mesh(name)[0])
+        across = np.linspace(-TRAM["zoneBorder"] - 4.0, 3.0 - ALBA, 25)
+        ends = np.array([(near[:, 1].min(), near[:, 1].max()) for near in (q[np.abs(q[:, 0] - min(x, -ALBA - 6.0)) < 4.0] for x in across)])
+        low, high = np.array([np.convolve(np.pad(e, 2, mode="edge"), np.ones(5) / 5.0, mode="valid") for e in ends.T]) + np.array([[2.0], [-2.0]])
+        alba = tr.flat(bb.sample_surface(*bb.mesh("za_Linea_alba"), 1.0))
+        up = np.arange(alba[:, 1].min() + 6.0, alba[:, 1].max() - 5.0, 8.0)
+        edge = np.convolve(np.pad([alba[np.abs(alba[:, 1] - y) < 6.0][:, 0].min() for y in up], 1, mode="edge"), np.ones(3) / 3.0, mode="valid")
+        medial = np.linspace(low[-1], high[-1], 60)[1:-1]
+        medial = np.c_[np.interp(medial, up, np.minimum(edge + 2.5, -2.0)), medial]
+        pts, tri = fg.chart_mesh(Polygon(np.r_[np.c_[across, low], medial, np.c_[across, high][::-1]]), [], 5.0)
+        flat = self.over_oblique(name)(np.c_[pts, np.zeros(len(pts))])
+        writer.add("recon_tram_other_sheath", sid("contra-sheath"), "Bainha anterior do reto do outro lado", COLORS["sheath"], 1.0, "fascia", tri, [tr.model(flat)] * n)
+
     def add_sheath(self, writer, frames, sid) -> None:
         tr = self.trunk
         n = len(frames)
         k_of = self.k_of
-        x0, x1 = 10.0, TRAM["zoneBorder"] + 4.0
+        x0, x1 = ALBA - 3.0, TRAM["zoneBorder"] + 4.0
         sheet = Polygon([(x0, self.pivot[1]), (x1, self.pivot[1]), (x1, self.tau_cut - 4.0), (x0, self.tau_cut - 4.0)])
         # the strip is a spindle: its edges come together in one line; above it the sheath is cut up to the costal margin
         slit, half, taper = self.rect_mid - 2.0, 32.0, 34.0
@@ -2403,20 +2451,7 @@ class Tram:
         cut = LineString([(slit, self.pivot[1] - 4.0), (slit, top)])
         pts, tri = fg.chart_mesh(sheet, [strip.exterior, cut], 4.0)
         labels = fg.label_faces(pts, tri, [("strip", strip), ("sheet", None)])
-        # height over the wall: just over the aponeurosis of the external oblique, which the mesh of the muscle
-        # (BodyParts3D) carries over the rectus and which makes the anterior sheath there
-        from scipy.ndimage import gaussian_filter, maximum_filter
-
-        eo_top = raster_top(tr, bb.mesh("bp43_FJ1452M")[0], dilate=1)
-        need = np.maximum(np.where(np.isfinite(eo_top), eo_top - tr.wall + 0.7, 0.8), 0.8)
-        need = np.maximum(gaussian_filter(maximum_filter(need, size=5), 1.0), need)
-
-        def lift(q: np.ndarray) -> np.ndarray:
-            q = q.copy()
-            uv = tr.uv(q[:, 0], q[:, 1])
-            q[:, 2] = tr.sample(need, uv[:, 0], uv[:, 1])
-            return q
-
+        lift = self.over_oblique("bp43_FJ1452M")
         h = 0.8
         flat = lift(np.c_[pts, np.full(len(pts), h)])
         # the strip with the flap
@@ -2675,7 +2710,7 @@ TRAM_LABELS = {
     "inferior-epigastric-stays": "Vasos epigástricos inferiores (ligados)", "perforators": "Perfurantes periumbilicais",
     "sheath": "Bainha anterior do reto", "sheath-strip": "Faixa da bainha (com o retalho)", "sheath-suture": "Sutura da bainha",
     "posterior-sheath": "Bainha posterior do reto", "transversalis": "Fáscia transversal (abaixo da linha arqueada)",
-    "contra-rectus": "Reto do abdome do outro lado", "linea-alba": "Linha alba", "pyramidalis": "Piramidais", "external-oblique": "Oblíquos externos",
+    "contra-rectus": "Reto do abdome do outro lado", "contra-sheath": "Bainha anterior do reto do outro lado", "linea-alba": "Linha alba", "pyramidalis": "Piramidais", "external-oblique": "Oblíquos externos",
     "inguinal": "Ligamentos inguinais", "iliac": "Vasos ilíacos externos",
     "contra-epigastric": "Epigástricas do outro lado", "marking": "Marcação", "incision": "Incisões", "zones": "Zonas e ilha da inserção",
     "tunnel": "Túnel epigástrico", "scar": "Cicatrizes do abdome", "island-scar": "Cicatriz em volta da ilha",

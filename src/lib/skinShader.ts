@@ -18,7 +18,7 @@ import * as THREE from "three";
 import { assetUrl } from "@/lib/assets";
 import { openBorder } from "@/lib/meshTopology";
 
-export type SurfaceLook = "skin" | "nipple" | "fat" | "gland";
+export type SurfaceLook = "skin" | "nipple" | "fat" | "gland" | "aponeurosis";
 
 /** a texture of one colour, until the real one is there */
 function plain(...rgb: [number, number, number]): THREE.Texture {
@@ -90,6 +90,13 @@ const GLANDS: [number, number, number][] = [
   [0.63, 12, 1.5], [0.8, 47, 1.2], [0.57, 78, 1.1], [0.74, 101, 1.6], [0.84, 139, 1.1], [0.61, 160, 1.4], [0.78, 188, 1.3],
   [0.56, 214, 1.0], [0.82, 231, 1.5], [0.67, 262, 1.2], [0.86, 288, 1.0], [0.6, 312, 1.5], [0.79, 338, 1.2],
 ];
+/**
+ * The external oblique goes on as its aponeurosis (the anterior sheath of the rectus) in one mesh. The mesh itself tells
+ * where: 4 to 8 mm thick as far as 8 mm beside the rectus and down to the level of the anterior superior iliac spine, 2 to
+ * 3 mm from there on. In mm of the model: the midline, the half width, the level and how much the fibres stagger; the
+ * colour is that of the sheath in the TRAM (COLORS in scripts/hybrid/build_flaps.py).
+ */
+const APONEUROSIS = { midline: 42, half: 89, level: -297, stagger: 5, color: new THREE.Color("#d9dde3") };
 const float = (value: number) => value.toFixed(4);
 const rgb = (color: THREE.Color) => `vec3(${float(color.r)}, ${float(color.g)}, ${float(color.b)})`;
 
@@ -523,6 +530,18 @@ export function applySurfaceLook(material: THREE.MeshStandardMaterial, look: Sur
     }
     if (look === "gland") {
       fragment = fragment.replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb *= 1.0 + 0.06 * sk_snoise(vRestMm / 3.0) + 0.04 * sk_snoise(vRestMm / 9.0 + 4.0);");
+    }
+    if (look === "aponeurosis") {
+      fragment = fragment.replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
+{
+  float skEnds = ${float(APONEUROSIS.stagger)} * (sk_snoise(vec3(vRestMm.y / 4.0, 0.0, 1.7)) + sk_snoise(vec3(vRestMm.y / 13.0, 5.0, 3.1)));
+  float skBeside = 1.0 - smoothstep(-3.0, 3.0, abs(vRestMm.x - ${float(APONEUROSIS.midline)}) - ${float(APONEUROSIS.half)} + skEnds);
+  float skUnder = 1.0 - smoothstep(-3.0, 3.0, vRestMm.y - ${float(APONEUROSIS.level)} + ${float(APONEUROSIS.stagger)} * sk_snoise(vec3(vRestMm.x / 6.0, 2.0, 0.4)));
+  diffuseColor.rgb = mix(diffuseColor.rgb, ${rgb(APONEUROSIS.color)}, max(skBeside, skUnder));
+}`,
+      );
     }
     shader.fragmentShader = fragment;
   };

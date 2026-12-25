@@ -5,7 +5,7 @@
  * zona projetada (polígono cujos vértices são pontos reais das estruturas de referência).
  */
 import { mammaplastyFolder, mammaplastyGroups, mammaplastyOverviewPack } from "@/data/mammaplasty";
-import { reconstructionGroup } from "@/data/reconstruction";
+import { latissimusArc, reconstructionGroup } from "@/data/reconstruction";
 import { atLevel, betweenNipples, breastStates, measurementsOf, referenceBreast } from "@/lib/breastStates";
 import type { SectionAxis } from "@/lib/sectioning";
 import type { SkinWindow } from "@/lib/viewerTypes";
@@ -764,9 +764,11 @@ export const packGroups: PackGroup[] = [
             pose: "abducao-90",
             labels: [
               { structure: "pectoralis-major", near: "axillaryArteryCenter", nearOffsetMm: [0, -40, 30], text: "Prega anterior (peitoral maior)", roamMm: 50 },
-              { structure: "latissimus-dorsi", near: "latissimusAnteriorBorder.0", text: "Prega posterior (GD)", roamMm: 50 },
+              { structure: "latissimus-dorsi", near: "latissimusAnteriorBorder.0", nearOffsetMm: [8, -60, -5], text: "Prega posterior (GD)", roamMm: 40 },
               { structure: "axillary-vessels", near: "axillaryArteryCenter", text: "Veia/artéria axilares" },
               { structure: "intercostobrachial-nerve", near: "axillaryArteryCenter", text: "Intercostobraquial" },
+              { structure: "long-thoracic-nerve", near: "thoracodorsalArteryDistal", text: "Torácico longo (sobre o serrátil)" },
+              { structure: "thoracodorsal-vessels", near: "thoracodorsalArteryDistal", text: "Pedículo toracodorsal" },
             ],
             relations: [
               "Na abdução, as pregas axilares (peitoral maior e GD) se afastam e a base da axila se abre",
@@ -937,7 +939,7 @@ export const packGroups: PackGroup[] = [
             anchor: "latissimusCenter",
             labels: [
               { structure: "latissimus-dorsi", near: "latissimusInferior", text: "Origem: fáscia toracolombar / crista ilíaca", roamMm: 60 },
-              { structure: "latissimus-dorsi", near: "latissimusAnteriorBorder.0", text: "Borda anterior livre", roamMm: 40 },
+              { structure: "latissimus-dorsi", near: "latissimusAnteriorBorder.1", nearOffsetMm: [-8, 50, -5], text: "Borda anterior livre", roamMm: 40 },
               { structure: "latissimus-dorsi", near: "scapulaInferiorAngle", text: "Borda superior: cobre o ângulo inferior da escápula", roamMm: 25 },
               { structure: "trapezius", near: "trapeziusInferiorBorder", text: "Trapézio (borda inferior)", roamMm: 30 },
             ],
@@ -1002,17 +1004,7 @@ export const packGroups: PackGroup[] = [
             labels: [{ structure: "external-oblique", near: "iliacCrestTop", text: "Triângulo lombar (Petit)" }],
             relations: ["Ausculta: trapézio, borda superior do GD e borda medial da escápula", "Petit: borda anterior do GD, oblíquo externo e crista ilíaca"],
           },
-          {
-            id: "arco",
-            title: "Arco de rotação",
-            description: "Posição didática do músculo transposto para a parede anterior, com o pedículo real na axila.",
-            structures: ["latissimus-dorsi", "thoracodorsal-vessels", "thoracodorsal-nerve", "axillary-vessels", "pectoralis-major", ...thoracicCage, "breast", "breast-fat", "nipple-areola"],
-            focus: ["latissimus-dorsi", "thoracodorsal-vessels"],
-            orientation: "anterolateral",
-            anchor: "breastCenter",
-            manipulations: { "ld-flap": 1 },
-            relations: ["O pedículo é o pivô: a liberação até a subescapular aumenta o arco", "Transformação rígida didática: não representa a dobra real do músculo"],
-          },
+          latissimusArc,
         ],
       },
       {
@@ -1034,7 +1026,7 @@ export const packGroups: PackGroup[] = [
               { structure: "lateral-thoracic-vessels", near: "breastLateral", text: "Torácica lateral" },
               { structure: "intercostal-vessels", near: "breastLateral", text: "Perfurantes laterais (intercostais, LICAP)" },
               { structure: "thoracodorsal-vessels", near: "thoracodorsalArteryDistal", text: "Toracodorsais (TDAP)" },
-              { structure: "latissimus-dorsi", near: "latissimusAnteriorBorder.0", text: "Borda anterior do GD", roamMm: 40 },
+              { structure: "latissimus-dorsi", near: "latissimusAnteriorBorder.1", nearOffsetMm: [-6, 40, 0], text: "Borda anterior do GD", roamMm: 40 },
             ],
             relations: ["Perfurantes intercostais laterais emergem ao longo da borda anterior do GD (4º–8º espaços)", "A torácica lateral corre sobre o serrátil, na borda lateral do peitoral menor"],
           },
@@ -1105,13 +1097,16 @@ export const packGroups: PackGroup[] = [
             structures: [...thoracicCage, "intercostal-muscles", "serratus-anterior", "pectoralis-minor", "external-oblique", "axilla"],
             orientation: "anterolateral",
             anchor: "breastCenter",
-            ask: [
-              { structure: "serratus-anterior", near: "breastCenter", nearOffsetMm: [-70, -40, -30] },
-              { structure: "pectoralis-minor", near: "pectoralis-minor" },
-              { structure: "intercostal-muscles", near: "breastCenter" },
-              { structure: "external-oblique", near: "external-oblique" },
+            labels: [
+              { structure: "chest-wall", near: "breastCenter", nearOffsetMm: [99, 50, -35], text: "Esterno", roamMm: 20 },
+              { structure: "costal-cartilages", near: "breastCenter", nearOffsetMm: [60, -10, -25], text: "Cartilagem costal", roamMm: 30 },
+              { structure: "intercostal-muscles", near: "breastCenter", text: "Intercostais" },
+              { structure: "pectoralis-minor", near: "pectoralis-minor", text: "Peitoral menor" },
+              { structure: "serratus-anterior", near: "breastCenter", nearOffsetMm: [-42, 0, -100], text: "Serrátil anterior", roamMm: 30 },
+              { structure: "external-oblique", near: "inframammaryFold", nearOffsetMm: [-30, -65, -34], text: "Oblíquo externo: interdigita com o serrátil", roamMm: 40 },
+              { structure: "external-oblique", near: "inframammaryFold", nearOffsetMm: [65, -85, 35], text: "Aponeurose: lâmina anterior da bainha do reto", roamMm: 40 },
             ],
-            relations: ["O serrátil interdigita com o oblíquo externo nas costelas inferiores"],
+            relations: ["O serrátil interdigita com o oblíquo externo nas costelas inferiores", "O músculo do oblíquo externo termina pouco antes da borda lateral do reto e na altura da espinha ilíaca anterossuperior; dali em diante é aponeurose, que passa à frente do reto e forma a lâmina anterior da bainha"],
           },
           {
             id: "feixes",

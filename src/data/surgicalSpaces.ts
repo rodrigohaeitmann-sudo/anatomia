@@ -199,7 +199,7 @@ export const surgicalSpaces: SurgicalSpace[] = [
 export type Manipulation = {
   id: string;
   label: string;
-  kind: "reflect" | "retract" | "transpose";
+  kind: "reflect" | "retract";
   structures: string[];
   /** hinge pivot: nearest vertex of `pivotStructure` to landmark/structure `pivotNear` */
   pivotStructure: string;
@@ -207,24 +207,20 @@ export type Manipulation = {
   axis: [number, number, number];
   maxAngle?: number;
   distanceMm?: number;
-  /** transpose: landmark the structure centroid is carried to (arc around the operative side) */
-  target?: string;
-  targetOffsetMm?: [number, number, number];
   hint: string;
 };
 
 export const manipulations: Manipulation[] = [
   {
     id: "ld-flap",
-    label: "Elevar e transpor o grande dorsal",
-    kind: "transpose",
+    label: "Rebater o grande dorsal",
+    kind: "reflect",
     structures: ["latissimus-dorsi"],
-    pivotStructure: "",
-    pivotNear: "",
+    pivotStructure: "latissimus-dorsi",
+    pivotNear: "latissimusAnteriorBorder.0",
     axis: [0, 1, 0],
-    target: "breastCenter",
-    targetOffsetMm: [0, 25, 30],
-    hint: "Arco didático: o músculo é levado rigidamente do dorso, pelo lado lateral do tórax, até a parede anterior. Os vasos e o nervo toracodorsais reais permanecem na posição anatômica (axila).",
+    maxAngle: 95,
+    hint: "Solto das origens e rebatido lateralmente em torno do tendão: expõe o serrátil, a ponta da escápula e a face profunda, por onde entra o pedículo toracodorsal.",
   },
   {
     id: "pec-major",

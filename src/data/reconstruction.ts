@@ -353,6 +353,33 @@ const latissimusViews: PackView[] = [
   },
 ];
 
+/** The way of the flap from the back to the breast round its pedicle, without the skin, for the pack of the anatomy of the muscle. */
+export const latissimusArc: PackView = {
+  id: "arco",
+  title: "Arco de rotação",
+  description: `O retalho gira ${lm.rotationDeg ?? 0}° em volta do pedículo. O tendão e os vasos toracodorsais ficam na axila; a parte distal do músculo, liberada do dorso, contorna a parede lateral e chega à parede anterior. A linha do tempo mostra o caminho.`,
+  structures: [lid("muscle"), lid("remnant"), ...ldVessels, "subscapular-vessels", "axillary-vessels", "teres-major", "serratus-anterior", "pectoralis-major", "axilla", ...chestWall],
+  focus: [lid("muscle"), ...ldVessels],
+  orientation: "lateral",
+  anchor: `step:${L}:tunnel`,
+  // (the whole movement stays in the picture: half way the muscle is turned back, open like a page)
+  anchorOffsetMm: [0, 0, -45],
+  distance: 1.1,
+  follow: false,
+  surgery: surgery(L, "tunel", { replayFrom: frameOf(L, "liberacao"), caption: "Do dorso à parede anterior" }),
+  labels: withPoints([
+    label(L, lid("artery"), "pedicle-front", "Pivô: pedículo toracodorsal"),
+    label(L, lid("muscle"), "flap-front", "Parte distal, sobre o peitoral maior"),
+    label(L, lid("remnant"), "remnant", "Parte lombar: fica no dorso"),
+  ]),
+  relations: [
+    "O pedículo é o pivô: a liberação até a subescapular aumenta o arco",
+    "O tendão, liberado em parte, continua preso ao úmero: seccionado por inteiro, o retalho avança mais",
+    "Na operação, o caminho é um túnel sob a pele da axila (retalho do grande dorsal, passo 5)",
+    modelNote,
+  ],
+};
+
 const latissimusPack: Pack = {
   id: "grande-dorsal-passo-a-passo",
   title: "Retalho do grande dorsal",
@@ -370,9 +397,9 @@ const breastCommon = { orientation: "anterolateral" as const, anchor: `step:${T}
 const zones = [tid("zone-1"), tid("zone-2"), tid("zone-3"), tid("zone-3-tip"), tid("zone-4")];
 const tramSkin = ["skin", "contralateral-breast", tid("skin"), tid("abdomen-skin"), tid("abdomen-window")];
 const flapSkin = [tid("island"), tid("flap-skin"), tid("discard-skin"), tid("tip-skin")];
-const abdominalWall = [tid("contra-rectus"), tid("linea-alba"), tid("pyramidalis"), tid("external-oblique"), "iliac-crest", tid("inguinal"), tid("iliac")];
+const abdominalWall = [tid("contra-rectus"), tid("contra-sheath"), tid("linea-alba"), tid("pyramidalis"), tid("external-oblique"), "iliac-crest", tid("inguinal"), tid("iliac")];
 /** the wall round the pedicle (each step shows only what it is about: the landmarks of the lower abdomen only below) */
-const wallFrame = [tid("contra-rectus"), tid("linea-alba"), tid("external-oblique")];
+const wallFrame = [tid("contra-rectus"), tid("contra-sheath"), tid("linea-alba"), tid("external-oblique")];
 const pelvisFrame = ["iliac-crest", tid("inguinal"), tid("pyramidalis")];
 const tramVessels = [tid("superior-epigastric"), tid("inferior-epigastric"), tid("inferior-epigastric-stays"), tid("perforators"), tid("contra-epigastric")];
 const tramIsland = `${cm(tm.islandLengthMm ?? 0)} × ${cm(tm.islandWidthMm ?? 0)} cm`;
@@ -631,6 +658,7 @@ export const reconstructionDetails: Record<string, AnatomyDetail> = {
   [tid("inferior-epigastric-stays")]: { summary: "Vasos epigástricos inferiores profundos ligados: o trecho que fica, da ilíaca externa à ligadura." },
   [tid("perforators")]: { summary: "Perfurantes periumbilicais (esquemáticas): fileiras medial e lateral que atravessam o reto e a bainha até a pele." },
   [tid("sheath")]: { summary: "Bainha anterior do reto: aberta para tirar o músculo e fechada no fim (ou reforçada com tela). Abaixo da linha arqueada o reparo é obrigatório." },
+  [tid("contra-sheath")]: { summary: "Bainha anterior do reto do outro lado, que fica inteira. Acima da linha arqueada é formada pela aponeurose do oblíquo externo e pela lâmina anterior da aponeurose do oblíquo interno; abaixo dela, pelas aponeuroses dos três músculos planos." },
   [tid("sheath-strip")]: { summary: "Faixa da bainha anterior em volta das perfurantes: vai com o músculo e o retalho." },
   [tid("posterior-sheath")]: {
     summary: "Bainha posterior do reto, formada pela lâmina posterior da aponeurose do oblíquo interno e pela do transverso: é o leito que fica quando o músculo é levantado, acima da linha arqueada.",

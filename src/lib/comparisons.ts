@@ -32,7 +32,8 @@ export function captionOf(pack: Pack | null, view: PackView, breast: string | nu
   return { title: view.title, detail: [title, ...state.map((part) => part?.replace(/ /g, "\u00a0"))].filter(Boolean).join(" · ") };
 }
 
-const surgeryOf = (views: PackView[]) => views.find((view) => view.surgery)?.surgery?.technique ?? null;
+/** the operation a pack goes through from its first view on (a view of the anatomy may show one movement of an operation) */
+const surgeryOf = (views: PackView[]) => views[0].surgery?.technique ?? null;
 /** key of a technique whatever the degree it is applied to */
 const family = (technique: string) => technique.split("-")[0];
 
@@ -78,9 +79,10 @@ function ofOperation(pack: Pack, view: PackView, technique: string): ComparisonG
 export function comparisonsOf(packId: string | null, index: number, breast: string | null, pose: string | null): ComparisonGroup[] {
   const pack = packId ? packEntry(packId)?.pack : undefined;
   const view = pack?.views[index];
-  if (pack && view?.surgery) return ofOperation(pack, view, view.surgery.technique);
+  if (pack && view?.surgery && surgeryOf(pack.views)) return ofOperation(pack, view, view.surgery.technique);
   const with_ = (id: string, label: string, right: Other): Comparison => ({ id, label, hint: "", left: null, right });
-  const groups: ComparisonGroup[] = [
+  // (a movement of an operation is on the body it was planned on)
+  const groups: ComparisonGroup[] = view?.surgery ? [] : [
     { title: "Outra forma da mama", short: true, items: breastChoices.filter((id) => id !== breast).map((id) => with_(`forma:${id ?? "exame"}`, breastShort(id), { breast: id })) },
     { title: "Outra posição do braço", short: true, items: [null, ...armPoses.map((item) => item.id)].filter((id) => id !== pose).map((id) => with_(`braco:${id ?? "anatomica"}`, poseShort(id), { pose: id })) },
   ];

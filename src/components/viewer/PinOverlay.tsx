@@ -68,8 +68,9 @@ export function PinOverlay({ store, entries, activePin, onPin, onOpenDetails, on
         {placed.map((pin) => {
           const entry = entries.get(pin.key);
           if (!entry) return null;
-          const dotX = pin.dot ? (pin.flip ? pin.x + pin.w - 6 : pin.x + 6) : pin.x + pin.w / 2;
-          const dotY = pin.y + pin.h / 2;
+          const [from, to] = pin.flip ? [pin.x, pin.x + pin.w - 20] : [pin.x + 20, pin.x + pin.w];
+          const dotX = pin.slid ? Math.max(from + 14, Math.min(to - 14, pin.ax)) : pin.dot ? (pin.flip ? pin.x + pin.w - 6 : pin.x + 6) : pin.x + pin.w / 2;
+          const dotY = pin.slid ? (pin.y > pin.ay ? pin.y + 2 : pin.y + pin.h - 2) : pin.y + pin.h / 2;
           if (Math.hypot(dotX - pin.ax, dotY - pin.ay) < 2) return null;
           const color = entry.kind === "note" ? roseDeep : entry.kind === "label" ? ink : entry.color;
           return (
@@ -130,7 +131,7 @@ export function PinOverlay({ store, entries, activePin, onPin, onOpenDetails, on
             data-covered={pin.covered || undefined}
             style={{ top: pin.y, height: pin.h, opacity: pin.covered && !isActive ? PALE : undefined, transition: "opacity .2s", ...(pin.flip ? { right: width - (pin.x + pin.w) } : { left: pin.x }) }}
           >
-            <span className="h-3 w-3 shrink-0 rounded-full bg-white" style={{ border: `2.5px solid ${strong ? roseDeep : tone}`, boxShadow: strong ? "0 0 0 6px #F4E1E5" : "none" }} />
+            <span className={`h-3 w-3 shrink-0 rounded-full bg-white ${pin.slid ? "invisible" : ""}`} style={{ border: `2.5px solid ${strong ? roseDeep : tone}`, boxShadow: strong ? "0 0 0 6px #F4E1E5" : "none" }} />
             <span
               className={`flex min-w-0 items-center gap-1.5 rounded-full border font-semibold shadow-pin ${pin.flip ? "flex-row-reverse" : ""} ${compact ? "py-[3px] text-[12px]" : "py-1 text-[13px]"} ${pin.flip ? (compact ? "pl-[9px] pr-[3px]" : "pl-[11px] pr-1") : compact ? "pl-[3px] pr-[9px]" : "pl-1 pr-[11px]"}`}
               style={{ background: strong ? roseDeep : "#FFFFFF", color: strong ? "#FCF9F6" : "#221C20", borderColor: strong ? "transparent" : "#E3D8CB" }}

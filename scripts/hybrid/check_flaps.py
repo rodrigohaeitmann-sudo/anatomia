@@ -18,7 +18,8 @@ app loads: src/data/reconstructionSteps.json and the binaries of public/models/h
   * implant: the muscle covers it, and it does not come out through the muscle;
   * vessels: they run on the deep surface of the muscle of the flap, and show through it at no frame; in the step of the
     thoracodorsal pedicle, most of it is seen from where the app looks at it;
-  * umbilicus: the opening of the closed abdomen is a ring round it; sheath: once opened, it does not lie over the muscle;
+  * umbilicus: the opening of the closed abdomen is a ring round it; sheath: once opened, it does not lie over the muscle,
+    and that of the other side covers its rectus from the linea alba on;
   * zones: each zone of the TRAM lies between its borders, the midline and the lateral borders of the recti;
   * trimmed: the zone of the TRAM that is discarded is laid clear of the body and seen whole from the front;
   * measures: volumes and lengths written by build_flaps.py.
@@ -33,6 +34,7 @@ from pathlib import Path
 
 import numpy as np
 import shapely
+import trimesh
 from scipy.spatial import cKDTree
 from shapely.geometry import Polygon
 
@@ -58,6 +60,7 @@ LIMITS = {
     "asideMm": 5.0,  # trimmed tissue: this far off the skin, and from the flap in the front view
     "throughMm2": 30.0,  # vessels seen through the muscle that should cover them
     "seenPct": 70.0,  # the thoracodorsal vessels and their branches seen in the step that shows them
+    "bareCm2": 0.5,  # the rectus of the other side seen past its sheath, from the front or a little to the side
 }
 
 
@@ -414,6 +417,20 @@ def check_abdomen(tr, tech: dict, meshes: dict, ids: list[str], failures: list[s
         if over.any():
             failures.append(f"tram: the opened sheath still lies over the muscle ({frame}, {int(over.sum())} points)")
     print("  sheath: opened, off the bed of the muscle" if not any("sheath" in f for f in failures) else "  sheath: still over the muscle")
+    # what is seen of the wall on the other side, every 2 mm from the costal margin to the pubis
+    wall = [name for name in meshes if name.startswith("recon_tram_za_") or name.endswith(("FJ1452M", "_sheath"))]
+    parts = [trimesh.Trimesh(meshes[name]["frames"][0], meshes[name]["idx"], process=False) for name in wall]
+    owner = np.repeat(np.arange(len(parts)), [len(part.faces) for part in parts])
+    middle = meshes["recon_tram_za_Linea_alba"]["frames"][0][:, 0].mean()
+    at = np.stack(np.meshgrid(np.arange(middle, middle + 90.0, 2.0), np.arange(-320.0, -40.0, 2.0), [100.0], indexing="ij"), -1).reshape(-1, 3)
+    bare = []
+    for side in (-0.35, 0.0, 0.35):
+        way = np.array([side, 0.0, -1.0]) / np.hypot(side, 1.0)
+        faces = trimesh.util.concatenate(parts).ray.intersects_first(at - 400.0 * way, np.repeat([way], len(at), 0))
+        bare.append(float((owner[faces[faces >= 0]] == wall.index("recon_tram_za_Rectus_abdominis_muscler")).sum()) * 0.04)
+    print(f"  sheath of the other side: {', '.join(f'{b:.1f}' for b in bare)} cm2 of the rectus seen past it")
+    if max(bare) > LIMITS["bareCm2"]:
+        failures.append(f"tram: {max(bare):.1f} cm2 of the rectus of the other side seen past its sheath")
 
 
 def main() -> int:

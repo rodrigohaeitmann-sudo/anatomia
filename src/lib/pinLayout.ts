@@ -18,6 +18,8 @@ export type PlacedPin = Area & {
   /** a pill, with the dot at one end (the right one when flipped); if not, a disc */
   dot: boolean;
   flip: boolean;
+  /** the pill lies over or under its point, slid to the side: its line goes straight to it, and it has no dot */
+  slid?: boolean;
   offscreen: boolean;
   covered: boolean;
 };
@@ -136,7 +138,7 @@ export function placePins(pins: ProjectedPin[], entries: Map<string, AnnotationE
           const box = { x, y: cy + dy - h / 2, w, h };
           if (box.x < minX || box.x + w > maxX || box.y < minY || box.y + h > maxY) continue;
           if (hit(box) || (clear && hides(box, pin)) || (aside && course.some(([px, py]) => px > box.x && px < box.x + w && py > box.y && py < box.y + h))) continue;
-          return { key: pin.key, ax: pin.x, ay: pin.y, ...box, flip, offscreen, dot: pill, covered };
+          return { key: pin.key, ax: pin.x, ay: pin.y, ...box, flip, offscreen, dot: pill, covered, slid };
         }
       }
       return null;
