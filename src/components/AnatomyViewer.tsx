@@ -414,7 +414,7 @@ function CameraFollow({ shift, signature }: { shift: THREE.Vector3; signature: s
     const next = new THREE.Vector3();
     let frame = 0;
     const step = (now: number) => {
-      const k = Math.min(1, (now - begin) / 550);
+      const k = calm() ? 1 : Math.min(1, (now - begin) / 550);
       next.lerpVectors(start, goal, ease(k));
       const delta = next.clone().sub(applied.current);
       camera.position.add(delta);
@@ -516,7 +516,7 @@ function ViewInsets({ top, bottom }: { top: number; bottom: number }) {
       invalidate();
     };
     const step = (now: number) => {
-      const t = Math.min(1, (now - begin) / 260);
+      const t = calm() ? 1 : Math.min(1, (now - begin) / 260);
       const eased = 1 - Math.pow(1 - t, 3);
       current.current = start + (goal - start) * eased;
       apply(current.current);

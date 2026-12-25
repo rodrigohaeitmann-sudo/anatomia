@@ -16,7 +16,6 @@ const empty: Review = { by: "", landmarks: {}, views: {}, findings: [] };
 const store = createStore<Review>("anatomia.review.v2", empty, () => ({ ...empty, landmarks: JSON.parse(window.localStorage.getItem("anatomia.review.v1") ?? "{}") as Review["landmarks"] }));
 
 export const useReview = () => useStore(store);
-export const readReview = () => store.get();
 
 const now = () => new Date().toISOString();
 const signed = (by: string) => (by.trim() ? { by: by.trim() } : {});

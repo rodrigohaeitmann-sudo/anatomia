@@ -28,7 +28,8 @@ const packName = (title: string) => title.replace(/: passo a passo$/, "");
 export function captionOf(pack: Pack | null, view: PackView, breast: string | null, pose: string | null) {
   const { title, detail } = pack ? { detail: undefined, ...shortName(pack) } : { title: "Modo livre", detail: undefined };
   const state = view.surgery ? [detail] : [breastShort(breast), pose && poseShort(pose)];
-  return { title: view.title, detail: [title, ...state].filter(Boolean).join(" · ") };
+  // (a grade does not go to the next line without its word)
+  return { title: view.title, detail: [title, ...state.map((part) => part?.replace(/ /g, "\u00a0"))].filter(Boolean).join(" · ") };
 }
 
 const surgeryOf = (views: PackView[]) => views.find((view) => view.surgery)?.surgery?.technique ?? null;
