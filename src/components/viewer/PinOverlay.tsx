@@ -182,7 +182,7 @@ export function PinOverlay({ store, entries, activePin, onPin, onOpenDetails, on
   const bubble = active && activeEntry && (!showNames || activeEntry.kind === "note" || activeEntry.structure || activeEntry.group);
 
   return (
-    <div className="pointer-events-none absolute inset-0 z-[15]">
+    <div data-pins className="pointer-events-none absolute inset-0 z-[15]">
       <svg className="absolute inset-0 h-full w-full" aria-hidden>
         {placed.map((pin) => {
           const entry = entries.get(pin.key);

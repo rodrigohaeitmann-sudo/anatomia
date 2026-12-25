@@ -7,62 +7,50 @@ import { structureNames } from "@/data/nomenclature";
 import { allPacks, packFolders, packGroups, type Pack, type PackFolder, type PackGroup, type PackView } from "@/data/packs";
 import type { IconName } from "@/components/ui/Icon";
 import { layerLandmarks } from "@/lib/anatomyLayers";
+import { assetUrl } from "@/lib/assets";
 import { fold } from "@/lib/text";
 import { modelStructures } from "@/lib/modelConfig";
 
 /**
- * Cover of each pack (public/covers). Provisional crops of the renders in docs/img where one exists;
- * packs without a cover get a tile in the colour of their group. Replace or add files here.
+ * Covers: pictures of the views as the app draws them (public/covers, made by scripts/app/covers.mjs). The packs of
+ * anatomy have one of each view, and the view named here stands for the pack; an operation has one, of its stage that
+ * tells most.
  */
-const covers: Record<string, string> = {
-  "ptose-mamaria": "/covers/ptose-2.jpg",
-  "mamoplastia-pitanguy-passo-a-passo": "/covers/passos-pitanguy.jpg",
-  "mamoplastia-wise-passo-a-passo": "/covers/passos-wise.jpg",
-  "mamoplastia-vertical-passo-a-passo": "/covers/passos-vertical.jpg",
-  "vascular-mama": "/covers/irrigacao-0.jpg",
-  // reduction mammaplasty by degree of ptosis: the overview and each technique step by step
-  "mamoplastia-tecnica-por-grau": "/covers/tecnica-por-grau.jpg",
-  ...Object.fromEntries(
-    [
-      "lejour",
-      "periareolar-p1",
-      "lejour-p1",
-      "pitanguy-p3",
-      "wise-p3",
-      "vertical-p3",
-      "orlando-p3",
-      "pitanguy-g3",
-      "wise-g3",
-      "vertical-g3",
-      "orlando-g3",
-      "pitanguy-g4",
-      "wise-g4",
-      "vertical-g4",
-      "orlando-g4",
-      "thorek-g4",
-    ].map((key) => [`mamoplastia-${key}-passo-a-passo`, `/covers/passos-${key}.jpg`]),
-  ),
-  // mastectomy and the flap reconstructions (src/data/reconstruction.ts)
-  "mastectomia-passo-a-passo": "/covers/passos-mastectomia.jpg",
-  "grande-dorsal-passo-a-passo": "/covers/passos-grande-dorsal.jpg",
-  "tram-passo-a-passo": "/covers/passos-tram.jpg",
+const coverViews: Record<string, string> = {
+  "anatomia-mama": "camadas",
+  "ptose-mamaria": "corte-sagital",
+  "mamoplastia-tecnica-por-grau": "tecnicas-ptose-2",
+  "vascular-mama": "ramos-mamarios",
+  linfatica: "grupos",
+  "planos-reconstrucao": "subpeitoral",
+  "disseccao-axilar": "limites",
+  "marcos-axila": "axila-aberta",
+  "grande-dorsal": "musculo",
+  toracolateral: "pediculos",
+  "parede-toracica": "arcabouco",
+  "espacos-ombro": "quadrangular",
+  "mastectomia-passo-a-passo": "mastectomia-retalhos",
+  "grande-dorsal-passo-a-passo": "grande-dorsal-pediculo",
+  "tram-passo-a-passo": "tram-musculo",
 };
-/** Optional per-view covers (thumbnails in the view list); default: the pack cover. */
-const viewCovers: Record<string, string> = {
-  "ptose-mamaria/sem-ptose": "/covers/ptose-0.jpg",
-  "ptose-mamaria/ptose-1": "/covers/ptose-1.jpg",
-  "ptose-mamaria/ptose-2": "/covers/ptose-2.jpg",
-  "ptose-mamaria/ptose-3": "/covers/ptose-3.jpg",
-  "vascular-mama/ramos-mamarios": "/covers/irrigacao-0.jpg",
-  "vascular-mama/septo": "/covers/irrigacao-1.jpg",
-  "vascular-mama/inervacao-cap": "/covers/irrigacao-2.jpg",
-  "vascular-mama/septo-ptose": "/covers/irrigacao-3.jpg",
-  // the overview: the marking of each degree (captured in the app)
-  ...Object.fromEntries(["ptose-1", "ptose-2", "ptose-3", "g3", "g4"].map((planCase) => [`mamoplastia-tecnica-por-grau/tecnicas-${planCase}`, `/covers/tecnicas-${planCase}.jpg`])),
-};
+const steps = /-passo-a-passo$/;
+/** (the mammaplasties: the pedicle on its way up; a graft has none) */
+const coverViewOf = ({ id, views }: Pack) => coverViews[id] ?? (views.find((view) => view.id.endsWith("-transposicao")) ?? views.find((view) => view.id.endsWith("-resseccao")))?.id ?? null;
+const fileOf = (packId: string, viewId: string) => `covers/${packId}--${viewId}.webp`;
 
-export const coverOf = (packId: string): string | null => covers[packId] ?? null;
-export const viewCoverOf = (packId: string, viewId: string): string | null => viewCovers[`${packId}/${viewId}`] ?? covers[packId] ?? null;
+/** the view that stands for a pack */
+export const coverView = (packId: string): string | null => {
+  const pack = packEntry(packId)?.pack;
+  return pack ? coverViewOf(pack) : null;
+};
+const addressOf = (packId: string, viewId: string) => `/${assetUrl(fileOf(packId, viewId))}`;
+export const coverOf = (packId: string): string | null => {
+  const view = coverView(packId);
+  return view && addressOf(packId, view);
+};
+export const viewCoverOf = (packId: string, viewId: string): string | null => (steps.test(packId) ? coverOf(packId) : addressOf(packId, viewId));
+/** every picture of public/covers (its path there) and the view it shows */
+export const coverFiles = () => allPacks.flatMap(({ pack }) => pack.views.filter((view) => !steps.test(pack.id) || view.id === coverViewOf(pack)).map((view) => ({ packId: pack.id, view, file: fileOf(pack.id, view.id) })));
 
 /** Groups of the reduction mammaplasty, one per degree of ptosis (src/data/mammaplasty.ts). */
 const mammaplastyShort: Record<string, string> = {

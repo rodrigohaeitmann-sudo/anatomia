@@ -35,6 +35,7 @@
     "check:drawing": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/app/check_drawing.mjs",
     "check:quiz": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/app/check_quiz.mjs",
     "check:review": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/app/check_review.mjs",
+    "covers": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/app/covers.mjs",
     "check:views": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/app/check_views.mjs",
     "check": "node scripts/check.mjs"
   },

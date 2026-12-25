@@ -34,8 +34,8 @@ export type PackZone = {
   label: string;
   color: string;
   corners: AnchoredPoint[];
-  /** draw each edge with its own caption (e.g. the dissection limits) */
-  edgeLabels?: string[];
+  /** draw each edge with its own caption (e.g. the dissection limits); null: the edge goes on the one before */
+  edgeLabels?: (string | null)[];
 };
 
 export type PackView = {
@@ -750,7 +750,7 @@ export const packGroups: PackGroup[] = [
                   { structure: "latissimus-dorsi", near: "latissimusAnteriorBorder.0", nearOffsetMm: [16, -84, -5] },
                   { structure: "latissimus-dorsi", near: "latissimusAnteriorBorder.0" },
                 ],
-                edgeLabels: ["Superior: veia axilar", "Medial: peitoral menor / parede torácica", "Inferior: n. intercostobraquial / 4º espaço", "Lateral: borda anterior do GD"],
+                edgeLabels: ["Superior: veia axilar", "Medial: peitoral menor / parede torácica", "Inferior: n. intercostobraquial / 4º espaço", "Lateral: borda anterior do GD", null],
               },
             ],
             relations: ["Limite superior: face inferior da veia axilar", "Medial: parede torácica com o nervo torácico longo aderido ao serrátil", "Lateral: borda anterior do grande dorsal", "Posterior: subescapular com o pedículo toracodorsal", "Zona aproximada: vértices em pontos reais das estruturas, não um volume segmentado"],

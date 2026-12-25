@@ -152,9 +152,9 @@ function edgePlaces(view: PackView, snap: Snapper | null): Map<string, Landmark[
   const places = new Map<string, Landmark[]>();
   view.zones?.forEach((zone, zoneIndex) => {
     const corners = zone.corners.map((corner) => resolveAnchored(corner, snap)).filter((c): c is Landmark => Boolean(c));
-    zone.edgeLabels?.forEach((_, index) => {
+    zone.edgeLabels?.forEach((text, index) => {
       const [a, b] = [corners[index], corners[(index + 1) % corners.length]];
-      if (a && b) places.set(`zone:${zoneIndex}:${index}`, ALONG_EDGE.map((t) => v3(a).lerp(v3(b), t).toArray()));
+      if (text && a && b) places.set(`zone:${zoneIndex}:${index}`, ALONG_EDGE.map((t) => v3(a).lerp(v3(b), t).toArray()));
     });
   });
   return places;

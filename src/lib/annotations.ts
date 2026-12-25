@@ -41,7 +41,7 @@ export function viewAnnotations(view: PackView, space: SurgicalSpace | null): An
   const push = (entry: Omit<AnnotationEntry, "number">) => entries.push({ ...entry, number: entries.length + 1 });
   view.labels?.forEach((label, index) => push({ key: `label:${index}`, text: label.text, color: labelColor, kind: "label", structure: label.structure, behind: label.behind }));
   view.zones?.forEach((zone, zoneIndex) =>
-    zone.edgeLabels?.forEach((text, edgeIndex) => push({ key: `zone:${zoneIndex}:${edgeIndex}`, text, color: zone.color, kind: "edge", group: zone.label })),
+    zone.edgeLabels?.forEach((text, edgeIndex) => text && push({ key: `zone:${zoneIndex}:${edgeIndex}`, text, color: zone.color, kind: "edge", group: zone.label })),
   );
   space?.walls.forEach((wall, index) => push({ key: `wall:${index}`, text: wall.label, color: wallColor(wall, index), kind: "wall", structure: wall.structures[0], group: space.label }));
   return entries;

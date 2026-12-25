@@ -20,7 +20,7 @@ export function Cover({ packId, groupId, viewId, className, style, rounded = "ro
   const src = viewId ? viewCoverOf(packId, viewId) : coverOf(packId);
   if (src) {
     return (
-      <div role={label ? "img" : undefined} aria-label={label} className={cx("shrink-0 overflow-hidden bg-[#1B1A24] bg-cover bg-center bg-no-repeat", rounded, className)} style={{ backgroundImage: `url(${asset(src)})`, ...style }} />
+      <div role={label ? "img" : undefined} aria-label={label} className={cx("shrink-0 overflow-hidden bg-[#F6EFE6] bg-cover bg-center bg-no-repeat", rounded, className)} style={{ backgroundImage: `url(${asset(src)})`, ...style }} />
     );
   }
   const [from, to, ink] = tileTones[groupId] ?? tileTones["parede-ombro"];

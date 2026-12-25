@@ -10,9 +10,10 @@
  * With the meshes of the model decoded (assets/build/model-meshes), labels are also placed: one that lands far from
  * where it was meant to is reported, and so is the name of a face of a cut that the plane does not open there. The cards are checked too: every structure of the anatomy has its name in English
  * (and in Latin, where the Terminologia Anatomica has one), its source and licence; every landmark a whole card.
- * And no view draws more triangles, nor makes anybody download more, than the budget of each kind of device.
+ * And no view draws more triangles, nor makes anybody download more, than the budget of each kind of device. Every
+ * picture of the library exists and belongs to a view (scripts/app/covers.mjs makes them).
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { register } from "node:module";
 import { fileURLToPath } from "node:url";
 
@@ -36,6 +37,7 @@ const { structureNames } = await import("@/data/nomenclature");
 const { layerLandmarks } = await import("@/lib/anatomyLayers");
 const { landmarkDetail, landmarkFacts, landmarkMeasure, landmarkReference } = await import("@/lib/landmarkCards");
 const { modelSources, sourceOf } = await import("@/lib/modelSources");
+const { coverFiles, coverView } = await import("@/lib/catalog");
 
 /** a label may land this far from the point it names, between its place in the text and the nearest vertex of its structure */
 const FAR_MM = 90;
@@ -346,6 +348,14 @@ for (const [device, { file, triangles, bytes }] of Object.entries(BUDGET)) {
   heaviest.push(`${device} ${Math.round(most.count / 1000)} mil (${most.id})`);
 }
 
+// ---- the pictures of the library: one for every view that has a cover, and no other ----
+where = "capas";
+const covers = coverFiles().map(({ file }) => file.replace("covers/", ""));
+const kept = new Set(readdirSync(new URL("../../public/covers", import.meta.url)));
+for (const { pack } of allPacks) if (!covers.includes(`${pack.id}--${coverView(pack.id)}.webp`)) say(`"${pack.id}" não tem capa`);
+for (const file of covers) if (!kept.delete(file)) say(`falta public/covers/${file}: npm run covers`);
+for (const file of kept) say(`public/covers/${file} não é de nenhuma vista`);
+
 problems.forEach((line) => console.log(line));
-console.log(`${views} vistas, ${labels} rótulos e pontos de zona${existsSync(meshes) ? `, ${placed.size} postos sobre as malhas, ${faces} em faces de corte` : " (sem as malhas decodificadas: posições não conferidas)"}; ${anatomy.length} nomes de estruturas, ${layerLandmarks.length} fichas de marcos, ${tracks} linhas do tempo, ${pairs} comparações; a vista mais pesada: ${heaviest.join(", ")}: ${problems.length ? `${problems.length} problemas` : "ok"}`);
+console.log(`${views} vistas, ${covers.length} capas, ${labels} rótulos e pontos de zona${existsSync(meshes) ? `, ${placed.size} postos sobre as malhas, ${faces} em faces de corte` : " (sem as malhas decodificadas: posições não conferidas)"}; ${anatomy.length} nomes de estruturas, ${layerLandmarks.length} fichas de marcos, ${tracks} linhas do tempo, ${pairs} comparações; a vista mais pesada: ${heaviest.join(", ")}: ${problems.length ? `${problems.length} problemas` : "ok"}`);
 process.exit(problems.length ? 1 : 0);
