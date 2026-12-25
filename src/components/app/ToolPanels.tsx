@@ -79,8 +79,8 @@ const poseTiles = [{ id: null as string | null, degrees: "0°", name: "Anatômic
 /** First sentences of a description, as short facts. */
 const facts = (text: string, count: number) =>
   text
-    .split(/(?<=\.)\s+/)
-    .map((item) => item.trim().replace(/\.$/, ""))
+    .split(/\.(?:\s+|$)/)
+    .map((item) => item.trim())
     .filter(Boolean)
     .slice(0, count);
 

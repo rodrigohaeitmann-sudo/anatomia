@@ -52,8 +52,9 @@ export type PackView = {
   /** < 1 = closer */
   distance?: number;
   /**
-   * how much farther a phone stands. If not given, 1.45 in a step of an operation (the breast and what was taken from it,
-   * side by side), 1.3 in a profile, 1.2 in a cut and 1 in the others
+   * how much farther the camera stands on an upright phone; a small window of a computer goes as far back as it takes to
+   * show the same width. If not given, 1.45 in a step of an operation (the breast and what was taken from it, side by
+   * side), 1.3 in a profile, 1.2 in a cut and 1 in the others
    */
   narrow?: number;
   /** degrees the camera goes to its right and up from where the orientation puts it */

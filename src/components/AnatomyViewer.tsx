@@ -244,6 +244,11 @@ function StudioEnvironment({ intensity }: { intensity: number }) {
   return null;
 }
 
+/** width over height of the canvas of an upright phone, for which the views say how far the camera stands back */
+const PHONE_SHAPE = 0.5;
+/** ... and of a canvas on which none of them needs to */
+const WIDE_SHAPE = 0.8;
+
 type Place = { position: THREE.Vector3; target: THREE.Vector3 };
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -277,20 +282,22 @@ function travel(camera: THREE.Camera, orbit: Orbit, goal: Place, ms: number, inv
 /**
  * Puts the camera where the view asks for it, or takes it there: always in the steps of a surgery (`smooth`), and when the
  * frame of the same scene is asked for again and nothing has shifted it (`settled`). When only the `stage` changes, the
- * side the user looks from stays: the camera goes along with what the view looks at, as near as the view is.
+ * side the user looks from stays: the camera goes along with what the view looks at, as near as the view is. The same when
+ * the canvas gets another shape (a panel opens, the window is resized): only how far `back` the camera stands changes.
  */
-function CameraDirector({ frame, signature, stage, scene, smooth, settled }: { frame: Place & { rotation: THREE.Euler }; signature: string; stage: string; scene: string; smooth: boolean; settled: boolean }) {
+function CameraDirector({ frame, signature, stage, scene, back, smooth, settled }: { frame: Place & { rotation: THREE.Euler }; signature: string; stage: string; scene: string; back: number; smooth: boolean; settled: boolean }) {
   const { camera, controls, invalidate } = useThree();
-  const last = useRef<{ signature: string; scene: string; frame: Place & { rotation: THREE.Euler } } | null>(null);
+  const last = useRef<{ signature: string; scene: string; back: number; frame: Place & { rotation: THREE.Euler } } | null>(null);
   /** where it is going, while it is on its way */
   const goingTo = useRef<Place | null>(null);
   // (before the next picture: the body has turned for the new view already)
   useLayoutEffect(() => {
     const orbit = controls as unknown as Orbit | null;
     const was = last.current;
-    last.current = orbit && { signature, scene, frame };
+    last.current = orbit && { signature, scene, back, frame };
     const goal = { position: frame.position.clone(), target: frame.target.clone() };
-    if (orbit && was && smooth) {
+    const resized = Boolean(was && was.signature === signature && was.scene === scene && was.back !== back);
+    if (orbit && was && (smooth || resized)) {
       const now = goingTo.current ?? { position: camera.position.clone(), target: orbit.target.clone() };
       // the body turns under the camera between two sides: the camera goes round with it, and then on from there
       const turned = frame.rotation.y - was.frame.rotation.y;
@@ -301,8 +308,8 @@ function CameraDirector({ frame, signature, stage, scene, smooth, settled }: { f
         goal.position.copy(now.position).sub(now.target).multiplyScalar(nearer).add(goal.target);
       }
     }
-    // the first framing of a canvas is put at once
-    if (!orbit || !was || calm() || !(smooth || (settled && was.scene === scene))) {
+    // the first framing of a canvas is put at once, and so is the one of another shape, or the camera goes on to it
+    if (!orbit || !was || calm() || (resized ? !goingTo.current : !(smooth || (settled && was.scene === scene)))) {
       goingTo.current = null;
       if (orbit) endSwing(camera, orbit);
       camera.position.copy(goal.position);
@@ -329,7 +336,7 @@ function CameraDirector({ frame, signature, stage, scene, smooth, settled }: { f
       orbit.removeEventListener("start", taken);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [signature, stage, controls]);
+  }, [signature, stage, back, controls]);
   return null;
 }
 
@@ -601,9 +608,17 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
   const mobile = layout === "mobile";
   const stageRef = useRef<HTMLDivElement>(null);
   const [upright, setUpright] = useState(false);
-  useEffect(() => {
+  /** width over height of the canvas, as far as it changes how far the camera stands */
+  const [shape, setShape] = useState(WIDE_SHAPE);
+  useLayoutEffect(() => {
     if (!stageRef.current) return;
-    const observer = new ResizeObserver(([entry]) => setUpright(entry.contentRect.height > entry.contentRect.width));
+    const measure = ({ width, height }: { width: number; height: number }) => {
+      if (!width || !height) return;
+      setUpright(height > width);
+      setShape(Math.min(WIDE_SHAPE, Math.round((100 * width) / height) / 100));
+    };
+    const observer = new ResizeObserver(([entry]) => measure(entry.contentRect));
+    measure(stageRef.current.getBoundingClientRect());
     observer.observe(stageRef.current);
     return () => observer.disconnect();
   }, []);
@@ -747,8 +762,10 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
   }, [view.anchor, view.anchorOffsetMm]);
   const anchor = focusAnchor ?? viewAnchor ?? (space ? resolvePoint(space.centre) : undefined) ?? L.breastCenter;
   // a step-by-step sequence shows the whole breast and the specimen beside it, and a profile the breast that hangs furthest
-  // out: a narrow canvas (phones, half a screen) steps back, as far as the view says if it does
-  const back = split === "columns" ? (view.cut ? 1.65 : 1.45) : mobile && !split ? view.narrow ?? (view.surgery ? 1.45 : orientation === "profile" ? 1.3 : view.cut ? 1.2 : 1) : 1;
+  // out: on an upright phone the camera steps back, as far as the view says if it does; in a small window of a computer, as
+  // far as it takes to show as much width as on the phone
+  const onPhone = view.narrow ?? (view.surgery ? 1.45 : orientation === "profile" ? 1.3 : view.cut ? 1.2 : 1);
+  const back = split === "columns" ? (view.cut ? 1.65 : 1.45) : split ? 1 : Math.max(mobile ? onPhone : 1, (onPhone * PHONE_SHAPE) / shape);
   // ... and two views that turn round different points need both in the picture
   const facing = split && !focusAnchor ? beside?.model?.anchor : undefined;
   const between = facing ? Math.hypot(facing[0] - anchor[0], facing[1] - anchor[1], facing[2] - anchor[2]) : 0;
@@ -1542,7 +1559,7 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
             ) : (
               <>
                 {!lowPower && <FloorShadow y={FLOOR} />}
-                <CameraDirector frame={frame} signature={cameraSignature} stage={view.surgery ? viewKey : ""} scene={`${viewKey}|${focus?.nonce ?? ""}`} smooth={Boolean(view.surgery)} settled={anchorShift.lengthSq() === 0} />
+                <CameraDirector frame={frame} signature={cameraSignature} stage={view.surgery ? viewKey : ""} scene={`${viewKey}|${focus?.nonce ?? ""}`} back={back} smooth={Boolean(view.surgery)} settled={anchorShift.lengthSq() === 0} />
                 <CameraFollow shift={anchorShift} signature={cameraSignature} />
                 <CameraHold signature={cameraSignature} held={heldCamera} />
                 <CameraKeys />

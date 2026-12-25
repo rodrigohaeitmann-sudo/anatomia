@@ -73,7 +73,7 @@ O CI roda as mesmas conferências em cada pull request. O que cada uma mede est�
 
 As figuras da biblioteca (`public/covers`) são as próprias vistas do app, uma por vista de anatomia e uma por operação. Quando o modelo, uma operação ou o enquadramento de uma vista mudar: `npm run build && npm run covers` (precisa do Playwright com Chromium; aceita uma expressão para refazer só algumas, como `npm run covers -- '^disseccao-axilar'`).
 
-Da mesma forma, `npm run audit:labels` abre cada vista no tamanho de um celular e no de um computador e diz que rótulos não aparecem, apontam para uma estrutura coberta por outra ou caem fora da área visível (`-- --phone` ou `-- --computer` para um só; sem placa gráfica, a passagem completa leva mais de uma hora). `npm run check:views` confere em segundos, sem navegador, se cada rótulo está sobre a sua estrutura.
+Da mesma forma, `npm run audit:labels` abre cada vista no tamanho de um celular e no de um computador e diz que rótulos não aparecem, apontam para uma estrutura coberta por outra ou caem fora da área visível (`-- --phone` ou `-- --computer` para um só, `-- --size 1024x700` para outro tamanho de janela; sem placa gráfica, a passagem completa leva mais de uma hora). `npm run check:views` confere em segundos, sem navegador, se cada rótulo está sobre a sua estrutura.
 
 ## Modelo anatômico
 
