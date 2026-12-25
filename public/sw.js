@@ -3,7 +3,7 @@
 // Static assets and 3D models: cache first (immutable, hashed or versioned files).
 // The name comes from the model files and covers (scripts/asset-versions.mjs, before every build): with new ones, the old
 // copies leave the device.
-const CACHE = "anatomia-bb14dffa72";
+const CACHE = "anatomia-6a6de7460e";
 const SCOPE = self.registration.scope;
 const SHELL = [SCOPE, `${SCOPE}manifest.webmanifest`, `${SCOPE}icons/icon-192.png`, `${SCOPE}icons/icon-512.png`];
 

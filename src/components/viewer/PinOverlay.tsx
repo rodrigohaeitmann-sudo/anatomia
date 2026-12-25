@@ -110,7 +110,9 @@ export function PinOverlay({ store, entries, activePin, onPin, onOpenDetails, on
               onClick={press}
               title={pin.offscreen ? "Fora da área visível" : pin.covered ? `${entry.text} (atrás de outra estrutura)` : entry.text}
               className={`pointer-events-auto absolute grid place-items-center rounded-full border-[2.5px] text-[11px] font-bold shadow-pin transition-transform ${isActive ? "z-10 scale-110" : ""} ${pin.offscreen ? "border-dashed opacity-80" : ""}`}
+              data-pin={pin.key}
               data-covered={pin.covered || undefined}
+              data-outside={pin.offscreen || undefined}
               style={{ opacity: pin.covered && !isActive ? PALE : undefined, width: pin.w, height: pin.h, left: pin.x, top: pin.y, borderColor: filled ? roseDeep : tone, background: filled ? roseDeep : "#FFFFFF", color: filled ? "#FCF9F6" : "#221C20" }}
             >
               {note ? <PenGlyph size={13} color="#FCF9F6" /> : entry.mark ?? entry.number}
@@ -128,7 +130,9 @@ export function PinOverlay({ store, entries, activePin, onPin, onOpenDetails, on
             title={pin.offscreen ? "Estrutura fora da área visível" : pin.covered ? `${entry.text} (atrás de outra estrutura)` : entry.text}
             className={`pointer-events-auto absolute flex w-max items-center gap-2 ${pin.flip ? "flex-row-reverse" : ""} ${isActive ? "z-10" : ""}`}
             // the dot sits on the slot's anchor side; the pill grows away from it
+            data-pin={pin.key}
             data-covered={pin.covered || undefined}
+            data-outside={pin.offscreen || undefined}
             style={{ top: pin.y, height: pin.h, opacity: pin.covered && !isActive ? PALE : undefined, transition: "opacity .2s", ...(pin.flip ? { right: width - (pin.x + pin.w) } : { left: pin.x }) }}
           >
             <span className={`h-3 w-3 shrink-0 rounded-full bg-white ${pin.slid ? "invisible" : ""}`} style={{ border: `2.5px solid ${strong ? roseDeep : tone}`, boxShadow: strong ? "0 0 0 6px #F4E1E5" : "none" }} />

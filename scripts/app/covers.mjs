@@ -5,19 +5,16 @@
  *
  *   npm run build && npm run covers -- [regex of the views, "pack/view"] [--jobs N]
  *
- * It takes them from the exported app (out/, or another folder in COVERS_SITE) and needs Playwright with Chromium, which is
- * not a dependency of the project. Run it again when the model, an operation or the framing of a view changes, and commit
- * the pictures; `npm run check:views` tells when one is missing or left over.
+ * It takes them from the exported app (site.mjs). Run it again when the model, an operation or the framing of a view
+ * changes, and commit the pictures; `npm run check:views` tells when one is missing or left over.
  */
-import { createReadStream, existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
-import { createRequire, register } from "node:module";
-import { extname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { register } from "node:module";
+import { join } from "node:path";
+import { PATIENCE, root, serveApp } from "./site.mjs";
 
 register("./ts-hook.mjs", import.meta.url);
 const { coverFiles } = await import("@/lib/catalog");
-const { chromium } = createRequire(import.meta.url)("playwright");
 
 const SIZE = [480, 415];
 /** pixels of the page: a canvas a little larger than the cover, whose labels can be read */
@@ -28,43 +25,30 @@ const QUALITY = 0.82;
 const EDGE = 1.08;
 const CLOSEST = 0.6;
 
-const root = fileURLToPath(new URL("../../", import.meta.url));
-const site = resolve(process.env.COVERS_SITE ?? join(root, "out"));
 const args = process.argv.slice(2);
 const at = args.indexOf("--jobs");
 const jobs = at < 0 ? 2 : Number(args.splice(at, 2)[1]);
 const only = new RegExp(args[0] ?? ".");
 const wanted = coverFiles().filter(({ packId, view }) => only.test(`${packId}/${view.id}`));
 
-const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".webp": "image/webp", ".woff2": "font/woff2", ".wasm": "application/wasm" };
-const server = createServer((request, response) => {
-  let file = join(site, decodeURIComponent(new URL(request.url, "http://x").pathname));
-  if (existsSync(file) && statSync(file).isDirectory()) file = join(file, "index.html");
-  if (!file.startsWith(site) || !existsSync(file)) return response.writeHead(404).end();
-  response.writeHead(200, { "content-type": types[extname(file)] ?? "application/octet-stream" });
-  createReadStream(file).pipe(response);
-});
-await new Promise((ready) => server.listen(0, ready));
-const base = `http://localhost:${server.address().port}/?inspect`;
+const app = await serveApp();
 
 /** labels say what is studied on a skin that hides everything else */
 const keepsLabels = (view) => !view.cut && (view.solid ?? []).includes("skin");
 /** in a mammaplasty the see-through body fills the view: the cover is about the parts that are named, and goes round them */
 const ROUND = 1.6;
 const roundParts = (packId) => /^mamoplastia-.+-passo-a-passo$/.test(packId);
-/** (drawn without a graphics card a view may take a minute) */
-const PATIENCE = 180_000;
 const still = (page) => page.waitForFunction(() => window.__viewer?.ready(), null, { timeout: PATIENCE, polling: 200 });
 
 mkdirSync(join(root, "public/covers"), { recursive: true });
 const queue = [...wanted];
 const work = async () => {
-  const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+  const browser = await app.launch();
   const context = await browser.newContext({ viewport: PAGE, serviceWorkers: "block" });
   for (let next = queue.shift(); next; next = queue.shift()) {
     const { packId, view, file } = next;
     const page = await context.newPage();
-    await page.goto(`${base}#${packId}/${view.id}`);
+    await page.goto(`${app.base}#${packId}/${view.id}`);
     await still(page);
     const [box, labels] = await page.evaluate(([labelled, parts, round]) => {
       const { x, y, width, height } = document.querySelector(".viewer-shell canvas").getBoundingClientRect();
@@ -134,5 +118,5 @@ const work = async () => {
   await browser.close();
 };
 await Promise.all(Array.from({ length: Math.min(jobs, wanted.length) }, work));
-server.close();
+app.close();
 console.log(`${wanted.length} covers`);

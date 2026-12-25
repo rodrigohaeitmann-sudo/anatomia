@@ -51,7 +51,10 @@ export type PackView = {
   anchorOffsetMm?: [number, number, number];
   /** < 1 = closer */
   distance?: number;
-  /** how much farther an upright phone stands in a step of an operation: 1.45 (the breast and what was taken from it, side by side) if not given */
+  /**
+   * how much farther a phone stands. If not given, 1.45 in a step of an operation (the breast and what was taken from it,
+   * side by side), 1.3 in a profile, 1.2 in a cut and 1 in the others
+   */
   narrow?: number;
   /** degrees the camera goes to its right and up from where the orientation puts it */
   turn?: [right: number, up: number];
@@ -304,6 +307,7 @@ export const packGroups: PackGroup[] = [
             anchor: "breastCenter",
             anchorOffsetMm: [82, -14, -84],
             distance: 0.8,
+            narrow: 1.35,
             cut: { axis: "transverse", at: "nipple" },
             labels: [
               onCut("skin", "nipple", [-28, 0, -24], "Pele"),
@@ -381,6 +385,7 @@ export const packGroups: PackGroup[] = [
             focus: ["breast", "breast-ligaments"],
             orientation: "anterolateral",
             anchor: "nipple",
+            anchorOffsetMm: [0, 25, 0],
             distance: 0.7,
             breast: "ptose-2",
             labels: [
@@ -402,8 +407,11 @@ export const packGroups: PackGroup[] = [
             structures: ["skin", ...breastParts, "pectoral-fascia", "pectoralis-major", "pectoralis-minor", "intercostal-muscles", ...thoracicCage],
             orientation: "lateral",
             anchor: "breastCenter",
-            anchorOffsetMm: [0, 10, -4],
+            // the middle of what the cut shows, from the ribs to the papilla of the breast that hangs
+            anchorOffsetMm: [0, -6, -11],
+            follow: false,
             distance: 0.8,
+            narrow: 1.35,
             breast: "ptose-2",
             cut: { axis: "sagittal", at: "nipple" },
             labels: ptosisLayers,
@@ -588,7 +596,9 @@ export const packGroups: PackGroup[] = [
             focus: ["horizontal-septum", ...mammaryArteries],
             orientation: "anterolateral",
             anchor: "nipple",
+            anchorOffsetMm: [-20, 50, -15],
             distance: 0.6,
+            narrow: 1.1,
             breast: "ptose-2",
             labels: [
               { structure: "horizontal-septum", near: "nipple", nearOffsetMm: [10, 0, -30], text: "Septo, agora oblíquo" },
@@ -613,7 +623,9 @@ export const packGroups: PackGroup[] = [
             focus: ["horizontal-septum", ...mammaryArteries],
             orientation: "anterolateral",
             anchor: "nipple",
+            anchorOffsetMm: [-25, state === "g3" ? 65 : 75, -20],
             distance: state === "g3" ? 0.75 : 0.85,
+            narrow: state === "g3" ? 1.1 : 1.15,
             breast: state,
             labels: [
               { structure: "horizontal-septum", near: "nipple", nearOffsetMm: [10, 0, -30], text: "Septo, quase vertical" },
@@ -872,7 +884,7 @@ export const packGroups: PackGroup[] = [
             labels: [
               { structure: "axillary-vessels", near: "axillaryArteryCenter", text: "Artéria/veia axilares" },
               { structure: "thoracoacromial-vessels", near: "axillaryArteryCenter", text: "Toracoacromial (2ª parte)" },
-              { structure: "lateral-thoracic-vessels", near: "breastLateral", text: "Torácica lateral (2ª parte)" },
+              { structure: "lateral-thoracic-vessels", near: "axillaryArteryCenter", nearOffsetMm: [0, -45, 20], text: "Torácica lateral (2ª parte)" },
               { structure: "subscapular-vessels", near: "thoracodorsalArteryOrigin", text: "Subescapular (3ª parte)" },
             ],
             relations: ["O peitoral menor divide a artéria axilar em três partes", "A veia axilar fica anteromedial à artéria"],
@@ -1001,6 +1013,7 @@ export const packGroups: PackGroup[] = [
             structures: ["latissimus-dorsi", "trapezius", "rhomboids", "external-oblique", "iliac-crest", "axilla", ...thoracicCage],
             orientation: "posterolateral",
             space: "auscultation-triangle",
+            narrow: 1.25,
             labels: [{ structure: "external-oblique", near: "iliacCrestTop", text: "Triângulo lombar (Petit)" }],
             relations: ["Ausculta: trapézio, borda superior do GD e borda medial da escápula", "Petit: borda anterior do GD, oblíquo externo e crista ilíaca"],
           },
@@ -1021,7 +1034,9 @@ export const packGroups: PackGroup[] = [
             focus: ["lateral-thoracic-vessels", "intercostal-vessels", "thoracodorsal-vessels"],
             orientation: "lateral",
             anchor: "breastLateral",
+            anchorOffsetMm: [0, 0, -70],
             distance: 0.75,
+            narrow: 1.15,
             labels: [
               { structure: "lateral-thoracic-vessels", near: "breastLateral", text: "Torácica lateral" },
               { structure: "intercostal-vessels", near: "breastLateral", text: "Perfurantes laterais (intercostais, LICAP)" },
@@ -1118,6 +1133,7 @@ export const packGroups: PackGroup[] = [
             anchor: "breastCenter",
             anchorOffsetMm: [50, -4, -90],
             distance: 0.62,
+            narrow: 1.35,
             cut: { axis: "transverse", at: "nipple", offsetMm: 10 },
             labels: [
               onCut("intercostal-vessels", "breastCenter", [-7, -4, -76], "Veia intercostal", { part: true }),

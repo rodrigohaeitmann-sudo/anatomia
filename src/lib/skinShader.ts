@@ -96,7 +96,11 @@ const GLANDS: [number, number, number][] = [
  * 3 mm from there on. In mm of the model: the midline, the half width, the level and how much the fibres stagger; the
  * colour is that of the sheath in the TRAM (COLORS in scripts/hybrid/build_flaps.py).
  */
-const APONEUROSIS = { midline: 42, half: 89, level: -297, stagger: 5, color: new THREE.Color("#d9dde3") };
+export const APONEUROSIS = { midline: 42, half: 89, level: -297, stagger: 5, color: new THREE.Color("#d9dde3") };
+/** that mesh, its mirror image and its pieces in the operations */
+export const withAponeurosis = (meshName: string) => meshName.endsWith("FJ1452M");
+/** whether a point (mm of the model, at rest) of that mesh is on the aponeurosis: what the shader draws, without the fibres */
+export const onAponeurosis = (x: number, y: number) => Math.abs(x - APONEUROSIS.midline) < APONEUROSIS.half || y < APONEUROSIS.level;
 const float = (value: number) => value.toFixed(4);
 const rgb = (color: THREE.Color) => `vec3(${float(color.r)}, ${float(color.g)}, ${float(color.b)})`;
 
@@ -434,10 +438,34 @@ export type SurfaceOptions = {
 /** what a selected structure gives out (as makeMaterial in HybridModel.tsx) */
 const GLOW = new THREE.Color("#fde68a").multiplyScalar(0.45);
 
+/** Where the muscle has ended, the colour of its aponeurosis, `shade` times as light. */
+const aponeurosisTint = (shade: number) => `
+{
+  float skEnds = ${float(APONEUROSIS.stagger)} * (sk_snoise(vec3(vRestMm.y / 4.0, 0.0, 1.7)) + sk_snoise(vec3(vRestMm.y / 13.0, 5.0, 3.1)));
+  float skBeside = 1.0 - smoothstep(-3.0, 3.0, abs(vRestMm.x - ${float(APONEUROSIS.midline)}) - ${float(APONEUROSIS.half)} + skEnds);
+  float skUnder = 1.0 - smoothstep(-3.0, 3.0, vRestMm.y - ${float(APONEUROSIS.level)} + ${float(APONEUROSIS.stagger)} * sk_snoise(vec3(vRestMm.x / 6.0, 2.0, 0.4)));
+  diffuseColor.rgb = mix(diffuseColor.rgb, ${rgb(APONEUROSIS.color)} * ${float(shade)}, max(skBeside, skUnder));
+}`;
+
+/** The same on what is drawn on the face of a cut (viewer/SectionCaps.tsx), which needs restAttributes too. */
+export function applyAponeurosisToCut(material: THREE.Material, shade: number) {
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nattribute vec3 restMm;\nvarying vec3 vRestMm;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvRestMm = restMm;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", `#include <common>\nvarying vec3 vRestMm;\n${SIMPLEX}`)
+      .replace("#include <color_fragment>", `#include <color_fragment>${aponeurosisTint(shade)}`);
+  };
+  material.customProgramCacheKey = () => `aponeurosis-cut-${shade}`;
+}
+
 /** Gives a material one of the procedural looks. */
 export function applySurfaceLook(material: THREE.MeshStandardMaterial, look: SurfaceLook, { worldPerMm, lite = false, inward = false, veins, nac }: SurfaceOptions) {
   const skin = look === "skin" || look === "nipple";
   const areola = skin && Boolean(nac);
+  // (quickLook.ts, which has no shader, draws it as another colour)
+  material.userData.aponeurosis = look === "aponeurosis";
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uWorldPerMm = { value: worldPerMm };
     shader.uniforms.uSkinSaturation = skinUniforms.uSkinSaturation;
@@ -531,18 +559,7 @@ export function applySurfaceLook(material: THREE.MeshStandardMaterial, look: Sur
     if (look === "gland") {
       fragment = fragment.replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb *= 1.0 + 0.06 * sk_snoise(vRestMm / 3.0) + 0.04 * sk_snoise(vRestMm / 9.0 + 4.0);");
     }
-    if (look === "aponeurosis") {
-      fragment = fragment.replace(
-        "#include <color_fragment>",
-        `#include <color_fragment>
-{
-  float skEnds = ${float(APONEUROSIS.stagger)} * (sk_snoise(vec3(vRestMm.y / 4.0, 0.0, 1.7)) + sk_snoise(vec3(vRestMm.y / 13.0, 5.0, 3.1)));
-  float skBeside = 1.0 - smoothstep(-3.0, 3.0, abs(vRestMm.x - ${float(APONEUROSIS.midline)}) - ${float(APONEUROSIS.half)} + skEnds);
-  float skUnder = 1.0 - smoothstep(-3.0, 3.0, vRestMm.y - ${float(APONEUROSIS.level)} + ${float(APONEUROSIS.stagger)} * sk_snoise(vec3(vRestMm.x / 6.0, 2.0, 0.4)));
-  diffuseColor.rgb = mix(diffuseColor.rgb, ${rgb(APONEUROSIS.color)}, max(skBeside, skUnder));
-}`,
-      );
-    }
+    if (look === "aponeurosis") fragment = fragment.replace("#include <color_fragment>", `#include <color_fragment>${aponeurosisTint(1)}`);
     shader.fragmentShader = fragment;
   };
   material.customProgramCacheKey = () => `surface-${look}${lite ? "-lite" : ""}${inward ? "-inward" : ""}${veins ? "-veins" : ""}${areola ? (nac?.toMm ? "-areola-now" : "-areola") : ""}`;

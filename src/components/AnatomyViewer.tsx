@@ -747,11 +747,12 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
   }, [view.anchor, view.anchorOffsetMm]);
   const anchor = focusAnchor ?? viewAnchor ?? (space ? resolvePoint(space.centre) : undefined) ?? L.breastCenter;
   // a step-by-step sequence shows the whole breast and the specimen beside it, and a profile the breast that hangs furthest
-  // out: a narrow canvas (phones, half a screen) steps back
+  // out: a narrow canvas (phones, half a screen) steps back, as far as the view says if it does
+  const back = split === "columns" ? (view.cut ? 1.65 : 1.45) : mobile && !split ? view.narrow ?? (view.surgery ? 1.45 : orientation === "profile" ? 1.3 : view.cut ? 1.2 : 1) : 1;
   // ... and two views that turn round different points need both in the picture
   const facing = split && !focusAnchor ? beside?.model?.anchor : undefined;
   const between = facing ? Math.hypot(facing[0] - anchor[0], facing[1] - anchor[1], facing[2] - anchor[2]) : 0;
-  const distance = Math.max((view.distance ?? (space ? 0.8 : 1)) * (split === "columns" && view.cut ? 1.65 : split === "columns" ? 1.45 : mobile && view.surgery && !split ? view.narrow ?? 1.45 : mobile && orientation === "profile" && !split ? 1.3 : mobile && view.cut && !split ? 1.2 : 1), between * (split === "columns" ? 0.9 : 0.45));
+  const distance = Math.max((view.distance ?? (space ? 0.8 : 1)) * back, between * (split === "columns" ? 0.9 : 0.45));
   const frame = useMemo(() => framing(orientation, anchor, focusAnchor ? focus?.distance ?? 0.55 : distance, focus?.from, focusAnchor ? undefined : view.turn), [orientation, anchor, focusAnchor, distance, focus?.from, focus?.distance, view.turn]);
   /** the side of the body that the view shows */
   const seenFrom = useMemo(() => frame.position.clone().sub(frame.target), [frame]);

@@ -9,7 +9,7 @@ import { deltaUnit, influencesAt, loadPose, variantOf } from "@/lib/armPoses";
 import { buildSchematicMeshes, emptyPiece, loadPlan, planPieceMeshes, schematicMeshNames, sheetVertices, tubeClearance, tubeFollow, tubeVertices, type SheetSpec, type TubeSpec } from "@/lib/breastAnatomy";
 import { breastChartRadius, breastCharts, breastDisplacements, breastLevel, breastMeshSides, breastSideIds, breastSkinMesh, breastStates, ductMeshes, gatherDucts, loadBreastSides, nacDisplacements, nacFrame, nacMeshes, nacMeshName, type BreastSideId } from "@/lib/breastStates";
 import { levelShares } from "@/lib/breastMap";
-import { applyCaps, applySurfaceLook, loadSkinTextures, makeNacUniforms, placeNac, restAttributes, skinUniforms, type NacUniforms, type SurfaceLook } from "@/lib/skinShader";
+import { applyCaps, applySurfaceLook, loadSkinTextures, makeNacUniforms, placeNac, restAttributes, skinUniforms, withAponeurosis, type NacUniforms, type SurfaceLook } from "@/lib/skinShader";
 import { lensDepthMaterial, withLens } from "@/lib/skinLens";
 import { signedDistance, WINDOW_REACH, windowDepthMaterial, withWindow } from "@/lib/skinWindow";
 import { isReconstruction, loadSteps, stepCaseOf, stepFramesOf, stepHolesOf, stepMeshesOf, stepMeshTechnique, type StepHole } from "@/lib/mammaplastySteps";
@@ -540,8 +540,6 @@ const VEINS_FROM = breastLevel("g4") - 1;
 
 /** tissues that carry the attributes of the procedural looks */
 const LOOK_TISSUES = new Set<string>(["skin", "areola", "nipple", "fat", "gland"]);
-/** the external oblique (and its pieces in the operations): one mesh with its aponeurosis, told apart by the colour */
-const withAponeurosis = (record: { name: string }) => record.name.endsWith("FJ1452M");
 /** those lit as skin, whose shade depends on how sharply they bend */
 const BENDING_TISSUES = new Set<string>(["skin", "areola", "nipple"]);
 
@@ -572,7 +570,7 @@ export function HybridModel(props: Props) {
       // rest position in mm (and the cut rim of the trunk skin) for the procedural looks; the clone has no parent yet,
       // so its world matrices are mesh-to-model
       const record = recordFor(object);
-      if (record && (LOOK_TISSUES.has(record.tissue) || withAponeurosis(record))) restAttributes(object.geometry, object.matrixWorld, mm, record.name === breastSkinMesh ? (y) => !isArmLine(y) : null, BENDING_TISSUES.has(record.tissue));
+      if (record && (LOOK_TISSUES.has(record.tissue) || withAponeurosis(record.name))) restAttributes(object.geometry, object.matrixWorld, mm, record.name === breastSkinMesh ? (y) => !isArmLine(y) : null, BENDING_TISSUES.has(record.tissue));
       // the trunk skin is whole again until a step-by-step view opens it
       const hole = skinHoles.get(object.geometry);
       if (hole && object.geometry.index !== hole.full) {
@@ -1281,7 +1279,7 @@ export function HybridModel(props: Props) {
         // the trunk skin opens where the skin of an operation takes its place
         window: record.name === breastSkinMesh,
         inward: looksInward(record),
-        aponeurosis: withAponeurosis(record),
+        aponeurosis: withAponeurosis(record.name),
         nac: nacPaintOf(record, () => new THREE.Matrix4().makeScale(1 / mm, 1 / mm, 1 / mm).multiply(restMatrix(object))),
       };
       looks.current.set(object, opts);

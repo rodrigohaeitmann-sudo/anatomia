@@ -3,13 +3,14 @@ import { zipSync } from "three/examples/jsm/libs/fflate.module.js";
 import { TRUNK_AXIS } from "@/lib/ar";
 import { hybridTorsoModel, meshColor, tissueColors, type Tissue } from "@/lib/modelConfig";
 import { filledTissues, fromSection, shapesFor, type SectionLoop, type SectionResult } from "@/lib/sectioning";
-import { skinRegion, skinUniforms, type NacUniforms } from "@/lib/skinShader";
+import { APONEUROSIS, onAponeurosis, skinRegion, skinUniforms, type NacUniforms } from "@/lib/skinShader";
 
 /**
  * The model on the screen as a file for Quick Look, the viewer of the iPhone, which can put it on a table (Safari has no
  * WebXR). The file is a USDZ: a zip that compresses nothing, with the scene in the text form of USD and the pictures of
  * its materials. Quick Look knows neither our clipping planes nor our shaders. So what is cut is cut here, in the
- * triangles, with real faces on the cut; and the tone of the skin and the areolas come from a small picture.
+ * triangles, with real faces on the cut; the tone of the skin and the areolas come from a small picture; and a muscle and
+ * its aponeurosis go apart, each with its colour.
  */
 
 /** what a mesh of the still copy tells about itself (HybridModel.freeze) */
@@ -72,6 +73,8 @@ function addMesh(parts: Map<string, Part>, copy: THREE.Mesh, still: StillCopy, p
   const toFile = new THREE.Matrix4().multiplyMatrices(place, copy.matrix);
   const turn = new THREE.Matrix3().getNormalMatrix(toFile);
   const points: number[] = [], normals: number[] = [], st: number[] = [];
+  /** 1 on the aponeurosis that the shader draws at the end of the muscle */
+  const pale = material.userData.aponeurosis && restMm ? Array.from({ length: count }, (_, i) => Number(onAponeurosis(restMm.getX(i), restMm.getY(i)))) : null;
   const p = new THREE.Vector3();
   for (let i = 0; i < count; i++) {
     p.fromBufferAttribute(position, i).applyMatrix4(toFile);
@@ -115,6 +118,7 @@ function addMesh(parts: Map<string, Part>, copy: THREE.Mesh, still: StillCopy, p
         put(points, 3);
         put(normals, 3);
         if (painted) put(st, 2);
+        if (pale) put(pale, 1);
         fields.forEach((other, k) => (k >= own ? put(other, 1) : other.push(0)));
         made.set(key, id);
       }
@@ -154,14 +158,26 @@ function addMesh(parts: Map<string, Part>, copy: THREE.Mesh, still: StillCopy, p
     away = volume < 0;
   }
   const both = closed ? cut && !capped.has(name) : !(ofSkin && material.transparent);
-  const part = partOf(parts, {
+  const look: Look = {
     color: material.vertexColors ? new THREE.Color(tissueColors[tissue]) : material.color,
     opacity: material.transparent ? material.opacity : 1,
     roughness: material.roughness,
     clearcoat: material.clearcoat ?? 0,
     emissive: material.emissive,
     painted,
-  });
+  };
+  const onSheet = (corner: number) => {
+    const f = corner - (corner % 3);
+    return pale !== null && pale[triangles[f]] + pale[triangles[f + 1]] + pale[triangles[f + 2]] > 1.5;
+  };
+  const sheet = pale ? triangles.filter((_, corner) => onSheet(corner)) : [];
+  const muscle = sheet.length ? triangles.filter((_, corner) => !onSheet(corner)) : triangles;
+  if (muscle.length) addFaces(partOf(parts, look), muscle, { points, normals, st }, both, away);
+  if (sheet.length) addFaces(partOf(parts, { ...look, color: APONEUROSIS.color }), sheet, { points, normals, st }, both, away);
+}
+
+/** Writes triangles in the part of a material, on one face or on both; `away`: their order looks into the body. */
+function addFaces(part: Part, triangles: number[], { points, normals, st }: Pick<Part, "points" | "normals" | "st">, both: boolean, away: boolean) {
   for (const back of both ? [false, true] : [false]) {
     const flip = back !== away;
     const sign = flip ? -1 : 1;
@@ -172,7 +188,7 @@ function addMesh(parts: Map<string, Part>, copy: THREE.Mesh, still: StillCopy, p
         id = part.points.length / 3;
         part.points.push(points[3 * i], points[3 * i + 1], points[3 * i + 2]);
         part.normals.push(sign * normals[3 * i], sign * normals[3 * i + 1], sign * normals[3 * i + 2]);
-        if (painted) part.st.push(st[2 * i], st[2 * i + 1]);
+        if (part.painted) part.st.push(st[2 * i], st[2 * i + 1]);
         placed.set(i, id);
       }
       return id;
