@@ -10,6 +10,15 @@ import { fromFirstVersion, recorded, type QuizKind, type QuizResult, type QuizSt
  */
 export type Store<T> = { get: () => T; set: (next: T | ((current: T) => T)) => void; subscribe: (listener: () => void) => () => void; initial: T };
 
+/** What was kept, without the values that are not of the kind the app writes: one of them would stop every screen that reads it, on every visit. */
+function sound<T extends object>(kept: Partial<T>, initial: T): Partial<T> {
+  const right = (key: string, value: unknown) => {
+    const model = (initial as Record<string, unknown>)[key];
+    return model === undefined || model === null || (value !== null && typeof value === typeof model && Array.isArray(value) === Array.isArray(model));
+  };
+  return Object.fromEntries(Object.entries(kept).filter(([key, value]) => right(key, value))) as Partial<T>;
+}
+
 /** `before`: what an earlier version kept, when there is nothing under the key yet */
 export function createStore<T extends object>(key: string, initial: T, before?: () => T): Store<T> {
   let state = initial;
@@ -20,7 +29,7 @@ export function createStore<T extends object>(key: string, initial: T, before?: 
     loaded = true;
     try {
       const raw = window.localStorage.getItem(key);
-      if (raw) state = { ...initial, ...(JSON.parse(raw) as Partial<T>) };
+      if (raw) state = { ...initial, ...sound(JSON.parse(raw) as Partial<T>, initial) };
       else if (before) state = before();
     } catch {
       // storage unavailable or corrupt: start fresh

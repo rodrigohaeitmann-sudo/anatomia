@@ -21,8 +21,23 @@ export type Route =
   | { name: "viewer"; mode: "guided"; packId: string; viewId: string | null }
   | { name: "viewer"; mode: "free"; structure: string | null };
 
+/** a link may arrive cut in the middle of a coded letter: it is then read as it came */
+function decoded(text: string) {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+}
+
+/** the pack an address names; a view it does not have (an old or mistyped link) leaves the first one of the pack */
+function guided(packId: string | undefined, viewId: string | undefined): Route | null {
+  const views = allPacks.find((entry) => entry.pack.id === packId)?.pack.views;
+  return packId && views ? { name: "viewer", mode: "guided", packId, viewId: views.find((view) => view.id === viewId)?.id ?? null } : null;
+}
+
 export function parseHash(hash: string): Route | null {
-  const raw = decodeURIComponent(hash.replace(/^#/, ""));
+  const raw = decoded(hash.replace(/^#/, ""));
   if (!raw || raw === "/") return null;
   if (raw.startsWith("/")) {
     const [head, a, b] = raw.slice(1).split("/");
@@ -41,14 +56,13 @@ export function parseHash(hash: string): Route | null {
       case "livre":
         return { name: "viewer", mode: "free", structure: a || null };
       case "vista":
-        return a && allPacks.some((entry) => entry.pack.id === a) ? { name: "viewer", mode: "guided", packId: a, viewId: b || null } : { name: "library" };
+        return guided(a, b) ?? { name: "library" };
       default:
         return { name: "home" };
     }
   }
   const [packId, viewId] = raw.split("/");
-  if (allPacks.some((entry) => entry.pack.id === packId)) return { name: "viewer", mode: "guided", packId, viewId: viewId || null };
-  return { name: "home" };
+  return guided(packId, viewId) ?? { name: "home" };
 }
 
 export function formatRoute(route: Route): string {

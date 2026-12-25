@@ -15,7 +15,8 @@
  * where it was meant to is reported, and so is the name of a face of a cut that the plane does not open there. The cards are checked too: every structure of the anatomy has its name in English
  * (and in Latin, where the Terminologia Anatomica has one), its source and licence; every landmark a whole card.
  * And no view draws more triangles, nor makes anybody download more, than the budget of each kind of device. Every
- * picture of the library exists and belongs to a view (scripts/app/covers.mjs makes them).
+ * picture of the library exists and belongs to a view (scripts/app/covers.mjs makes them). The address of every view opens
+ * that view, and one that is cut, old or mistyped still opens something.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { register } from "node:module";
@@ -47,6 +48,7 @@ const { MAX_COMPACT_TEXT, MAX_TEXT, pillText, pillTextWidth } = await import("@/
 const { placePins } = await import("@/lib/pinLayout");
 const { viewAnnotations } = await import("@/lib/annotations");
 const { linesOf, PACK_ROOM, PACK_ROOM_390, PACK_SIZES, textWidth, VIEW_ROOM, VIEW_SIZES } = await import("@/lib/textWidth");
+const { formatRoute, parseHash } = await import("@/components/app/router");
 
 /** a label may land this far from the point it names, between its place in the text and the nearest vertex of its structure */
 const FAR_MM = 90;
@@ -484,6 +486,29 @@ for (const [width, height] of PHONES) {
 }
 where = "rótulos no celular";
 if (named < NAMED) say(`só ${Math.round(named * 100)}% mostram o nome (os outros, um número)`);
+
+// ---- addresses ------------------------------------------------------------------------------------
+for (const { pack } of allPacks) {
+  for (const view of pack.views) {
+    where = `${pack.id}/${view.id}`;
+    const route = { name: "viewer", mode: "guided", packId: pack.id, viewId: view.id };
+    if (JSON.stringify(parseHash(formatRoute(route))) !== JSON.stringify(route) || JSON.stringify(parseHash(`#/vista/${where}`)) !== JSON.stringify(route)) say("o endereço da vista não a abre");
+  }
+}
+const [first] = allPacks;
+for (const [address, wanted] of [
+  ["#", null],
+  ["#/", null],
+  ["#nao-existe/x", { name: "home" }],
+  ["#/nao-existe", { name: "home" }],
+  ["#%E0%A4%A", { name: "home" }],
+  [`#${first.pack.id}/%C3`, { name: "viewer", mode: "guided", packId: first.pack.id, viewId: null }],
+  [`#${first.pack.id}/nao-existe`, { name: "viewer", mode: "guided", packId: first.pack.id, viewId: null }],
+  ["#/vista/nao-existe", { name: "library" }],
+]) {
+  where = `endereço ${address}`;
+  if (JSON.stringify(parseHash(address)) !== JSON.stringify(wanted)) say(`abre ${JSON.stringify(parseHash(address))}, e devia abrir ${JSON.stringify(wanted)}`);
+}
 
 problems.forEach((line) => console.log(line));
 console.log(`${views} vistas, ${covers.length} capas, ${labels} rótulos e pontos de zona${existsSync(meshes) ? `, ${placed.size} postos sobre as malhas, ${stepLabels} nas peças das operações, ${lineLabels} nas linhas das marcações, ${faces} em faces de corte` : " (sem as malhas decodificadas: posições não conferidas)"}; ${Math.round(named * 100)}% com o nome no celular; ${anatomy.length} nomes de estruturas, ${layerLandmarks.length} fichas de marcos, ${tracks} linhas do tempo, ${pairs} comparações; a vista mais pesada: ${heaviest.join(", ")}: ${problems.length ? `${problems.length} problemas` : "ok"}`);
