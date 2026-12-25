@@ -1935,10 +1935,10 @@ class Tram:
         """Fat of the flap by zones (closed slabs from the fascia to under the skin) and the base of every point."""
         a = self.abd
         self.slabs = {}
+        # the inset island is longer than zone I is wide: the fat under it is of the zones it lies over
+        island, centre = a["labels"] == "island", a["pts"][a["tri"]].mean(1)
         for z in ("zone-1", "zone-2", "zone-3", "zone-3-tip", "zone-4"):
-            faces = a["labels"] == z
-            if z == "zone-1":
-                faces |= a["labels"] == "island"
+            faces = (a["labels"] == z) | (island & shapely.contains_xy(self.zones[z], centre[:, 0], centre[:, 1]))
             if not faces.any():
                 continue
             zp, zt, used = fg.compact(a["pts"], a["tri"], faces)

@@ -19,6 +19,7 @@ app loads: src/data/reconstructionSteps.json and the binaries of public/models/h
   * vessels: they run on the deep surface of the muscle of the flap, and show through it at no frame; in the step of the
     thoracodorsal pedicle, most of it is seen from where the app looks at it;
   * umbilicus: the opening of the closed abdomen is a ring round it; sheath: once opened, it does not lie over the muscle;
+  * zones: each zone of the TRAM lies between its borders, the midline and the lateral borders of the recti;
   * trimmed: the zone of the TRAM that is discarded is laid clear of the body and seen whole from the front;
   * measures: volumes and lengths written by build_flaps.py.
 
@@ -52,6 +53,7 @@ LIMITS = {
     "edgeMm": 0.3, "edgeSlope": 0.5,  # the edge of the patch against the trunk skin, and how steeply it leaves it (mm/mm)
     "implantBarePct": 3.0, "implantOutMm": 0.5, "navelMm": 0.5,
     "islandMidlineMm": 20.0, "islandOffMusclePct": 3.0,  # the island of the back: off the midline, over the muscle
+    "zoneMm": 1.0,  # how far the fat of a zone goes past its borders
     "asideMm": 5.0,  # trimmed tissue: this far off the skin, and from the flap in the front view
     "throughMm2": 30.0,  # vessels seen through the muscle that should cover them
     "seenPct": 70.0,  # the thoracodorsal vessels and their branches seen in the step that shows them
@@ -302,6 +304,18 @@ def check_back_island(tr, meshes: dict, failures: list[str]) -> None:
         failures.append(f"grande-dorsal: {off:.1f}% of the island is not over the muscle")
 
 
+def check_zones(tr, meshes: dict, failures: list[str]) -> None:
+    """The zones of Hartrampf as marked: I and II over the recti, on each side of the midline; III and IV lateral to them."""
+    border, told = bf.TRAM["zoneBorder"], []
+    for name, low, high in (("zone_1", 0.0, border), ("zone_2", -border, 0.0), ("zone_3", border, np.inf), ("zone_3_tip", border, np.inf), ("zone_4", -np.inf, -border)):
+        across = tr.flat(meshes[f"recon_tram_{name}"]["frames"][0])[:, 0]
+        past = float(max(low - across.min(), across.max() - high, 0.0))
+        told.append(f"{past:.1f}")
+        if past > LIMITS["zoneMm"]:
+            failures.append(f"tram: {name} goes {past:.1f} mm past its border")
+    print(f"  zones past their borders: {', '.join(told)} mm")
+
+
 def check_trimmed(meshes: dict, ids: list[str], failures: list[str]) -> None:
     """Zone IV, once trimmed: off the skin of the trunk and, seen from the front, nothing of the operation before it."""
     k = ids.index("ilha")
@@ -492,6 +506,7 @@ def main() -> int:
                 if outside > LIMITS["outsideSkinMm"] and "rectus" not in name:
                     failures.append(f"{key} {name}: {outside:.1f} mm outside the skin")
             if key == "tram":
+                check_zones(tr, meshes, failures)
                 check_trimmed(meshes, ids, failures)
                 # the skins as posed in the result, sampled densely over their triangles (the advanced upper flap of the
                 # abdomen is stretched: its vertices alone are too far apart), and the rectus under them

@@ -397,7 +397,7 @@ Depois de as fáscias, os vasos do tórax e o alto da mama serem refeitos ([plan
 | Implante e gordura sob a ilha | 206 mL e 23 mm |
 | Cicatriz do dorso | 19,6 cm, horizontal |
 | Lente do TRAM | 37,2 × 14,0 cm, com 5,7 cm de gordura |
-| Retalho do TRAM | 1.399 mL: zona I 678, zona II 602, zona III 44 (mais a ponta de 10, aparada) e zona IV 65 mL, descartada; restam 1.324 mL |
+| Retalho do TRAM | 1.399 mL: zona I 635, zona II 635, zona III 54 (mais a ponta de 10, aparada) e zona IV 65 mL, descartada; restam 1.324 mL |
 | Reto entre o rebordo e a ilha | 148 mm; transposição de 180°; avanço do retalho abdominal superior de 14,0 cm |
 
 ### 7.5 Vasos dos retalhos e rótulos dos passos (25/12/2026)
