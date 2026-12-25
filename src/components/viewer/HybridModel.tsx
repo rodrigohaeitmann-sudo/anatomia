@@ -6,13 +6,13 @@ import { useThree, type ThreeEvent } from "@react-three/fiber";
 import * as THREE from "three";
 import { manipulations as manipulationDefs } from "@/data/surgicalSpaces";
 import { deltaUnit, influencesAt, loadPose, variantOf } from "@/lib/armPoses";
-import { buildSchematicMeshes, loadPlan, planPieceMeshes, schematicMeshNames, sheetVertices, tubeClearance, tubeFollow, tubeVertices, type SheetSpec, type TubeSpec } from "@/lib/breastAnatomy";
+import { buildSchematicMeshes, emptyPiece, loadPlan, planPieceMeshes, schematicMeshNames, sheetVertices, tubeClearance, tubeFollow, tubeVertices, type SheetSpec, type TubeSpec } from "@/lib/breastAnatomy";
 import { breastChartRadius, breastCharts, breastDisplacements, breastLevel, breastMeshSides, breastSideIds, breastSkinMesh, breastStates, ductMeshes, gatherDucts, loadBreastSides, nacDisplacements, nacFrame, nacMeshes, nacMeshName, type BreastSideId } from "@/lib/breastStates";
 import { levelShares } from "@/lib/breastMap";
 import { applyCaps, applySurfaceLook, loadSkinTextures, makeNacUniforms, placeNac, restAttributes, skinUniforms, type NacUniforms, type SurfaceLook } from "@/lib/skinShader";
 import { lensDepthMaterial, withLens } from "@/lib/skinLens";
 import { signedDistance, WINDOW_REACH, windowDepthMaterial, withWindow } from "@/lib/skinWindow";
-import { isReconstruction, loadSteps, stepCaseOf, stepFramesOf, stepHolesOf, stepMeshTechnique, type StepHole } from "@/lib/mammaplastySteps";
+import { isReconstruction, loadSteps, stepCaseOf, stepFramesOf, stepHolesOf, stepMeshesOf, stepMeshTechnique, type StepHole } from "@/lib/mammaplastySteps";
 import { assetUrl } from "@/lib/assets";
 import { faceOutwards, openBorder } from "@/lib/meshTopology";
 import { dropFrame, nextFrame } from "@/lib/frames";
@@ -227,6 +227,12 @@ function writeInfluences(mesh: THREE.Mesh, slot: MorphSlot, influences: number[]
 const breastMorphs = new WeakMap<THREE.BufferGeometry, MorphSet | null>();
 /** Key frames of the step meshes, per (shared) geometry, likewise. */
 const stepMorphs = new WeakMap<THREE.BufferGeometry, MorphSet>();
+/**
+ * The operations whose pieces are in place, the one seen last at the end: the ones before the last few go again, or every
+ * operation opened would take its 25 MB (half of it on the graphics card) until the page is closed.
+ */
+const operationsKept: string[] = [];
+const OPERATIONS_KEPT = 3;
 /** The trunk skin's own index and, per set of outlines (one per case of the step sequences), what opens it there (skinWindow.ts). */
 const skinHoles = new WeakMap<THREE.BufferGeometry, { full: THREE.BufferAttribute; open: Map<StepHole[], { index: THREE.BufferAttribute; window: THREE.BufferAttribute }> }>();
 
@@ -931,17 +937,18 @@ export function HybridModel(props: Props) {
     const state = surgery.current;
     const request = ++state.request;
     if (state.key === technique) return;
-    const steps = await loadSteps(technique);
+    const steps = operationsKept.includes(technique) ? null : await loadSteps(technique);
     // the latest request wins, and a model unmounted meanwhile must not touch the shared geometries
     if (request !== surgery.current.request || !alive.current) return;
     const meshes: THREE.Mesh[] = [];
-    steps.forEach((step, name) => {
+    for (const name of stepMeshesOf(technique)) {
       for (const mesh of meshesByName.get(name) ?? []) {
         const geometry = mesh.geometry;
         const known = stepMorphs.get(geometry);
+        const step = steps?.get(name);
         if (known) {
           setMorphTargets(mesh, known);
-        } else {
+        } else if (step) {
           // the steps are drawn in model space, as the other generated meshes: frame 0 is the geometry
           const base = step.positions[0];
           geometry.setAttribute("position", new THREE.BufferAttribute(base, 3));
@@ -955,10 +962,28 @@ export function HybridModel(props: Props) {
         }
         meshes.push(mesh);
       }
-    });
+    }
     state.key = technique;
     state.meshes = meshes;
     setSurgeryLevel(state.level);
+    if (operationsKept.includes(technique)) operationsKept.splice(operationsKept.indexOf(technique), 1);
+    operationsKept.push(technique);
+    operationsKept.splice(0, operationsKept.length - OPERATIONS_KEPT).forEach(dropSurgery);
+  };
+  /** the pieces of an operation are again as before it was first opened */
+  const dropSurgery = (technique: string) => {
+    for (const mesh of stepMeshesOf(technique).flatMap((name) => meshesByName.get(name) ?? [])) {
+      stepMorphs.delete(mesh.geometry);
+      emptyPiece(mesh.geometry);
+      setMorphTargets(mesh, null);
+    }
+    // and what opens the skin for it, unless another one uses it or the skin still wears it
+    const outlines = stepHolesOf(technique);
+    if (operationsKept.some((key) => stepHolesOf(key) === outlines)) return;
+    for (const { geometry } of meshesByName.get(breastSkinMesh) ?? []) {
+      const open = skinHoles.get(geometry)?.open;
+      if (open?.get(outlines)?.index !== geometry.index) open?.delete(outlines);
+    }
   };
   const setSkinHole = async (on: boolean, technique?: string) => {
     let changed = false;

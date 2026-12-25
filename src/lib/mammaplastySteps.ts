@@ -64,8 +64,12 @@ export const stepFramesOf = (key: string) => techniques[key]?.frames ?? [];
  * them. A mammaplasty has one, round the breast; a flap reconstruction also opens the back or the abdomen.
  */
 const holes = new Map<string, StepHole[]>();
-files.forEach((file) => Object.entries(file.techniques).forEach(([key, item]) => holes.set(key, item.holes ?? [{ outline: file.hole, depth: true }])));
 const firstHoles = [{ outline: files[0].hole, depth: true }];
+files.forEach((file, k) => {
+  // (one list for all the techniques of a case: the opening is worked out once per list)
+  const ofCase = k ? [{ outline: file.hole, depth: true }] : firstHoles;
+  Object.entries(file.techniques).forEach(([key, item]) => holes.set(key, item.holes ?? ofCase));
+});
 export const stepHolesOf = (key: string) => holes.get(key) ?? firstHoles;
 const noReplace = { structures: [] as string[], meshes: [] as string[] };
 /** What of the torso model a technique carries itself (hidden in its steps). */
@@ -77,6 +81,7 @@ export const isReconstruction = (key: string) => reconstructionKeys.has(key);
 export const stepMeshTechnique = new Map<string, string>();
 Object.entries(techniques).forEach(([key, item]) => item.meshes.forEach((mesh) => stepMeshTechnique.set(mesh.name, key)));
 export const stepMeshNames = [...stepMeshTechnique.keys()];
+export const stepMeshesOf = (key: string) => techniques[key]?.meshes.map((mesh) => mesh.name) ?? [];
 /** triangles of all the pieces of a technique */
 export const stepTriangles = (key: string) => techniques[key]?.meshes.reduce((sum, mesh) => sum + mesh.triangles, 0) ?? 0;
 /** Label anchors of the step views, as "step:<technique>:<piece>" (see PackLabel.near). */
@@ -161,7 +166,8 @@ const pending = new Map<string, Promise<Map<string, StepGeometry>>>();
 
 /**
  * Positions of every mesh of a technique at every key frame (model units) and its indices. A frame a mesh does not
- * store repeats the one before it (or the first stored frame when none is before it).
+ * store repeats the one before it (or the first stored frame when none is before it). Nothing is kept here once it is
+ * read: the pieces are, by the model (HybridModel.prepareSurgery).
  */
 export function loadSteps(key: string): Promise<Map<string, StepGeometry>> {
   let request = pending.get(key);
@@ -195,10 +201,7 @@ export function loadSteps(key: string): Promise<Map<string, StepGeometry>> {
         }
         return out;
       })
-      .catch((error) => {
-        pending.delete(key);
-        throw error;
-      });
+      .finally(() => pending.delete(key));
     pending.set(key, request);
   }
   return request;
