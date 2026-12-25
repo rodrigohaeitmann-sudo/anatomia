@@ -45,7 +45,8 @@ from body_reference import Surface, body  # noqa: E402
 DATA = bb.ROOT / "src/data/reconstructionSteps.json"
 BIN_DIR = bb.ROOT / "public/models/hybrid"
 LIMITS = {
-    "stretch": 1.01, "islandMm": 2.0, "insideWallMm": 2.0, "outsideSkinMm": 1.5, "flippedPct": 1.0,
+    "stretch": 1.01, "islandMm": 2.0, "insideWallMm": 2.0, "outsideSkinMm": 1.5,
+    "flippedMm2": 0.5,  # skin lying on the body turned over, seen as dark triangles
     "edge": 6.0,  # times: the longest edge of a triangle against its rest length (edges under 1 mm count as 1 mm)
     "altitudeMm": 0.1,  # the skin: no triangle thinner than this at rest
     "creaseMm": 130.0,  # the skin lying on the body: length of its edges bent more than 45 degrees
@@ -93,7 +94,7 @@ def on_triangles(pos: np.ndarray, idx: np.ndarray, n: int = 6) -> np.ndarray:
 
 
 def outward_flips(trunk, frames: list[np.ndarray], idx: np.ndarray) -> list[float]:
-    """Share (%) of triangles whose facing against the outward direction of the trunk differs from the first frame."""
+    """Area (mm2) of the triangles whose facing against the outward direction of the trunk differs from the first frame."""
     def facing(p):
         a, b, c = p[idx[:, 0]], p[idx[:, 1]], p[idx[:, 2]]
         n = np.cross(b - a, c - a)
@@ -101,12 +102,10 @@ def outward_flips(trunk, frames: list[np.ndarray], idx: np.ndarray) -> list[floa
         q = trunk.chart(centre)
         theta = q[:, 0] / bb.RREF
         radial = np.c_[-trunk.ch.s * np.sin(theta), np.zeros(len(q)), np.cos(theta)]
-        area = np.linalg.norm(n, axis=1)
-        return np.sign((n * radial).sum(1)), area
+        return np.sign((n * radial).sum(1)), np.linalg.norm(n, axis=1) / 2
 
-    s0, area0 = facing(frames[0])
-    ok = area0 > 1e-3
-    return [100.0 * float(((facing(p)[0] != s0) & ok).sum()) / max(int(ok.sum()), 1) for p in frames]
+    start = facing(frames[0])[0]
+    return [float(area[side != start].sum()) for side, area in map(facing, frames)]
 
 
 def edge_lengths(p: np.ndarray, idx: np.ndarray) -> np.ndarray:
@@ -442,10 +441,10 @@ def main() -> int:
             ks = [ids.index(f) for f in on_body[name]]
             flips = outward_flips(tr, [mesh["frames"][k] for k in ks], mesh["idx"])
             worst = max(flips)
-            flag = "" if worst <= LIMITS["flippedPct"] else "  <-- turned over"
-            print(f"  skin {name}: turned over at worst {worst:.2f}% ({on_body[name][int(np.argmax(flips))]}){flag}")
+            flag = "" if worst <= LIMITS["flippedMm2"] else "  <-- turned over"
+            print(f"  skin {name}: turned over at worst {worst:.2f} mm2 ({on_body[name][int(np.argmax(flips))]}){flag}")
             if flag:
-                failures.append(f"{key} {name}: {worst:.2f}% of its triangles turned over")
+                failures.append(f"{key} {name}: {worst:.2f} mm2 of it turned over")
         kinds = {r["name"]: r["tissue"] for r in data["meshes"]}
         check_openings(tr, key, tech, meshes, kinds, ids, failures)
         check_whole(key, meshes, kinds, ids, on_body, failures)

@@ -583,7 +583,7 @@ class Mastectomy:
         scar = surface_line(tr, scar_xy, lambda u, v: self.closed_radius(np.c_[u, v]), step=1.5, lift=0.5)
         frames_, faces = tube_frames([[scar]] * n, 0.9)
         writer.add("recon_mast_scar", sid("scar"), "Cicatriz transversa", COLORS["scar"], 1.0, "marking", faces, frames_)
-        points = self.anchors(writer, model, scar)
+        points = self.anchors(writer, model, scar, k_of["resseccao"])
         values = self.measures(model)
         values["scarMm"] = round(fg.polyline_length(scar))
         start = np.array(points["specimen"]) / MM
@@ -604,8 +604,9 @@ class Mastectomy:
         ident = lambda p: np.asarray(p)  # noqa: E731
         return [ident, ident, ident, make(0.45, 45.0, -12.0), make(1.0, 0.0, -25.0), make(1.0, 0.0, -25.0), make(1.0, 0.0, -25.0)]
 
-    def anchors(self, writer, model: dict, scar: np.ndarray) -> dict:
-        """Where the labels and the camera of the steps are (model units): labels on what moves as the first frame has it (rides)."""
+    def anchors(self, writer, model: dict, scar: np.ndarray, taken: int) -> dict:
+        """Where the labels and the camera of the steps are (model units): labels on what moves as the first frame has it
+        (rides). `taken`: the frame of the specimen laid aside."""
         def on(xy, pose="rest"):
             i = int(np.argmin(np.linalg.norm(self.pts - np.asarray(xy), axis=1)))
             return model[pose][i]
@@ -626,8 +627,13 @@ class Mastectomy:
             "bed": on(self.centre, "bed"),
             "scar": scar[len(scar) // 2],
         }
-        fat = next(m["full"][0] for m in writer.meshes if m["name"] == "recon_mast_hra_VH_F_fat_L")
-        out["specimen"] = fat[np.argmax(fat[:, 2])]
+        full = {m["name"]: m for m in writer.meshes}
+        fat, fascia = full["recon_mast_hra_VH_F_fat_L"]["full"], full["recon_mast_fascia_specimen"]
+        out["specimen"] = fat[0][np.argmax(fat[0][:, 2])]
+        # the fascia is on the deep face of the specimen: its label goes where, from the front, it is seen beside the breast
+        seen, edge = fascia["full"][taken][:, :2], np.unique(np.concatenate(fg.boundary_loops(fascia["faces"])))
+        beside = np.minimum(cKDTree(fat[taken][:, :2]).query(seen)[0], 2 * cKDTree(seen[edge]).query(seen)[0])
+        out["fascia"] = fascia["full"][0][int(np.argmax(beside))]
         return {k: r3(np.asarray(v) * MM) for k, v in out.items()}
 
     def skin_axes(self) -> tuple[float, float]:
@@ -2196,8 +2202,14 @@ class Tram:
         closed_xy = pts.copy()
         sel = (region == "upper") | ((region == "skin") & (pts[:, 1] > upper_edge - 0.5) & (np.abs(x) < self.half_width))
         closed_xy[sel, 1] = hinge - (hinge - pts[sel, 1]) * ratio[sel]
-        keep = np.isin(a["labels"], ["skin", "upper", "opening", "navel"])
-        self.closure_flips = signed_area_flips(closed_xy, a["tri"][keep], pts)
+        # just past the tips the skin follows a little, or the last triangle of each would turn over
+        tri = a["tri"][np.isin(a["labels"], ["skin", "upper", "opening", "navel"])]
+        edges = [self.lens.exterior, self.abd_domain.exterior, self.navel_disc.exterior, self.opening.exterior]
+        fixed = np.min([shapely.distance(edge, shapely.points(pts)) for edge in edges], axis=0) < fg.NODE
+        eased = mr.turned_back(pts, tri, fixed | (region == "navel"), closed_xy)
+        sel |= (eased != closed_xy).any(1)
+        closed_xy = eased
+        self.closure_flips = signed_area_flips(closed_xy, tri, pts)
         uv2 = tr.uv(closed_xy[:, 0], closed_xy[:, 1])
         r2 = tr.sample(tr.skin, uv2[:, 0], uv2[:, 1]) + LIFT
         closed = np.c_[closed_xy, r2 - tr.sample(tr.wall, uv2[:, 0], uv2[:, 1])]

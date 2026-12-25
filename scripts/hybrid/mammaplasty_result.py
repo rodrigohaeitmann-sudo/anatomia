@@ -625,15 +625,15 @@ def relax(rest: np.ndarray, tri: np.ndarray, fixed: np.ndarray, slide: np.ndarra
     return target, int(first or 0), float(moved[slide].max()) if slide.any() else 0.0
 
 
-def turned_back(rest: np.ndarray, tri: np.ndarray, fixed: np.ndarray, target: np.ndarray, areola: "Rim", rounds: int = 120) -> np.ndarray:
+def turned_back(rest: np.ndarray, tri: np.ndarray, fixed: np.ndarray, target: np.ndarray, areas=signed_areas, rounds: int = 120) -> np.ndarray:
     """What `relax` leaves turned over: in a strip of skin a few millimetres wide that becomes the whole lower pole, a vertex
     between two slanting rays has the mean of its neighbours on the wrong side of one of them. The free vertices of these
-    triangles and of those round them move together, as little as they can, until each triangle keeps a share of its area:
-    a linear programme at every step, as long as the areas (Rim.areas) are nearly linear over it. A step that leaves more to
-    be opened is halved."""
+    triangles and of those round them move together, as little as they can, until each triangle keeps a share of its area
+    (next to an areola, as Rim.areas measures it): a linear programme at every step, as long as the areas are nearly
+    linear over it. A step that leaves more to be opened is halved."""
     TINY, WANTED, ENOUGH = 1e-4, 0.15, 0.05
     target, reference = target.copy(), signed_areas(rest, tri)
-    share, step = areola.areas(target, tri) / reference, 1.0  # mm
+    share, step = areas(target, tri) / reference, 1.0  # mm
     for _ in range(rounds):
         if share.min() >= ENOUGH:
             break
@@ -647,7 +647,7 @@ def turned_back(rest: np.ndarray, tri: np.ndarray, fixed: np.ndarray, target: np
         column[free] = np.arange(len(free))
 
         def shares(places: np.ndarray) -> np.ndarray:
-            return areola.areas(places.reshape(-1, 2), alone) / reference[own]
+            return areas(places.reshape(-1, 2), alone) / reference[own]
 
         slope = np.zeros((len(own), 2 * len(free)))
         for k in range(3):
@@ -662,7 +662,7 @@ def turned_back(rest: np.ndarray, tri: np.ndarray, fixed: np.ndarray, target: np
         place = target.copy()
         if best.success:
             place[free] += (best.x[:n] - best.x[n : 2 * n]).reshape(-1, 2)
-        then = areola.areas(place, tri) / reference
+        then = areas(place, tri) / reference
         lacking = lambda x: np.maximum(WANTED - x, 0).sum()  # noqa: E731
         if lacking(then) < lacking(share) - 1e-3:
             target, share, step = place, then, min(1.5 * step, 2.0)
@@ -825,7 +825,7 @@ class Closure:
         reference = np.sign(signed_areas(self.iso, self.tri))
         self.flipped_before = int((areola.areas(target, self.tri) * reference <= 0).sum())
         target, self.relaxed, _ = relax(self.iso, self.tri, fixed, np.zeros(len(used), bool), curve_of, curves, target, areola, threshold=0.05)
-        target = turned_back(self.iso, self.tri, fixed, target, areola)
+        target = turned_back(self.iso, self.tri, fixed, target, areola.areas)
         self.flipped = int((areola.areas(target, self.tri) * reference <= 0).sum())
         self.target_iso = target
         self.target_uv = patch.rest.uv(target)
