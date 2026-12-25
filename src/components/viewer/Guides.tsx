@@ -67,15 +67,24 @@ export function useProbe(store: PinStore | null, key: string, point: Landmark) {
 }
 
 function WallMark({ index, centre, nearest, entry, annotations, store }: { index: number; centre: Landmark; nearest: Landmark; entry: AnnotationEntry; annotations: AnnotationProps; store: PinStore }) {
-  const state = usePinState(store, `wall:${index}`);
-  if (state === "far") return null;
+  const label = usePinState(store, `wall:${index}`);
+  const mark = useProbe(store, `wall:${index}:mark`, nearest);
+  if (label === "far") return null;
+  // where something covers the point, the label goes to another place where the wall is seen, and the mark would be left
+  // alone over what covers it
+  const drawn = mark === "front" || (mark === "covered" && label === "covered");
   return (
     <group>
-      <GuideLine points={[centre, nearest]} color={entry.color} width={2} dashed pale={state === "covered"} />
-      <Marker position={nearest} color={entry.color} pale={state === "covered"} />
+      {drawn && <GuideLine points={[centre, nearest]} color={entry.color} width={2} dashed pale={mark === "covered"} />}
+      {drawn && <Marker position={nearest} color={entry.color} pale={mark === "covered"} />}
       <Annotation position={nearest} entry={entry} stack={index} annotations={annotations} />
     </group>
   );
+}
+
+/** The middle of a space: the lines to its walls start there. */
+function CentreMark({ centre, store }: { centre: Landmark; store: PinStore }) {
+  return <Marker position={centre} color="#221C20" pale={useProbe(store, "space:centre", centre) !== "front"} />;
 }
 
 /** the middle of a space that lies on one of its walls is not marked beside the mark of the wall */
@@ -88,7 +97,7 @@ export function SpaceOverlay({ space, snap, sight, annotations, store }: { space
   const walls = space.walls.map((wall) => wallPoint(wall, centre, snap, sight));
   return (
     <group>
-      {walls.every((point) => !point || v3(point).distanceTo(v3(centre)) > APART_MM * mm) && <Marker position={centre} color="#221C20" />}
+      {walls.every((point) => !point || v3(point).distanceTo(v3(centre)) > APART_MM * mm) && <CentreMark centre={centre} store={store} />}
       {space.walls.map((wall, index) => {
         const entry = annotations.entries.get(`wall:${index}`);
         const nearest = walls[index];

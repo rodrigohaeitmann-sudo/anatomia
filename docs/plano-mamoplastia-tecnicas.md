@@ -388,7 +388,7 @@ A terceira revisão deixou quatro defeitos que só apareceram ao medir o resulta
 - **Lista de camadas.** As estruturas dos planos aparecem na lista só nas vistas de um plano, e só as do caso dessa vista (eram 61, de todos os casos, em qualquer vista).
 - **Pacote do app.** A primeira carga passou de 587 para 645 kB: os metadados dos planos e dos passos dos cinco casos (cerca de 120 kB comprimidos) entram no pacote; os binários, não. As pastas do celular, na revisão, levaram a 648 kB; na segunda revisão, as estruturas novas dos passos (artérias e nervos cortados à parte, a haste dos pedículos), a 658 kB.
 - **Capas:** são as próprias vistas do app, feitas por script (`npm run covers`, `scripts/app/covers.mjs`): 78 figuras WebP de 480 × 415 px, uma por vista dos packs de anatomia e uma por operação (a vista da transposição, no passo a passo das mamoplastias). O script abre a vista, tira a figura do que ela mostra e a enquadra; `npm run check:views` acusa a que faltar ou sobrar. Quando a forma de uma operação mudar, é só rodá-lo de novo. Até a terceira revisão eram capturadas à mão.
-- **Service worker:** cache v11.
+- **Service worker:** o nome do cache sai dos arquivos do modelo e das capas (`scripts/asset-versions.mjs`), antes de cada build.
 
 Arquivos: `src/data/planCases.ts` (os cinco casos), `src/data/mammaplasty.ts` (textos das técnicas, vistas, fichas, grupos), `src/data/packs.ts` e `src/lib/catalog.ts` (grupos e pastas da biblioteca), `src/components/app/mobile/MobileScreens.tsx` e `src/components/app/router.ts` (pastas do celular), `src/lib/breastAnatomy.ts` e `src/components/viewer/HybridModel.tsx` (peças por caso).
 
