@@ -36,6 +36,8 @@ const DISC = 28;
 const EDGE = 4;
 /** room left free round the point of another pin, and how far past the middle a point goes before its pill changes side */
 const POINT = 6;
+/** a line this near to its own point is under the dot, whatever the place of the pill */
+const UNDER_DOT = 12;
 const SWAY = 24;
 /** names of the lines, points and zones of the skin: a small tag with a swatch of their colour */
 const TAG_H = 21;
@@ -63,19 +65,22 @@ for (const dx of [40, 80]) for (const dy of [0, -30, 30, -60, 60]) offsets.push(
 offsets.sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
 
 /**
- * How a pin may be drawn, the best way first. `clear`: it hides the point of no other pin. `slid`: over or under its own
- * point, as far to the side as it needs to fit in the picture (a long name in the middle of a phone).
+ * How a pin may be drawn, the best way first. `clear`: it hides the point of no other pin. `aside`: nor any of the line it
+ * names. `slid`: over or under its own point, as far to the side as it needs to fit in the picture (a long name in the
+ * middle of a phone).
  */
-type Way = { pill: boolean; clear: boolean; slid?: boolean };
+type Way = { pill: boolean; clear: boolean; aside?: boolean; slid?: boolean };
+const AS_NAME_OF_LINE: Way[] = [{ pill: true, clear: true, aside: true }, { pill: true, clear: true, aside: true, slid: true }];
 const AS_NAME: Way[] = [{ pill: true, clear: true }, { pill: true, clear: true, slid: true }, { pill: true, clear: false }, { pill: false, clear: true }, { pill: false, clear: false }];
 const AS_NUMBER: Way[] = [{ pill: false, clear: true }, { pill: false, clear: false }];
 const AS_TAG: Way[] = [{ pill: true, clear: true }];
 
 /**
  * Greedy screen-space declutter: each pin takes the nearest free slot. The pill grows away from the middle of the screen,
- * where the model is, or to the other side where there is no room, and never back over its own anchor; it covers the
- * anchor of another pin only when nothing else is left, and becomes a disc when it finds no room at all. Anchors outside
- * the visible area are held at the edge with a dashed leader, and a pin with no free slot at all is drawn on its anchor.
+ * where the model is, or to the other side where there is no room, and never back over its own anchor, nor over the line it
+ * names while there is another place; it covers the anchor of another pin only when nothing else is left, and becomes a
+ * disc when it finds no room at all. Anchors outside the visible area are held at the edge with a dashed leader, and a pin
+ * with no free slot at all is drawn on its anchor.
  * Points on the other side of the body have no pin (unless it is the open one, or the view points at them on purpose);
  * those behind another structure come after the others and are drawn pale. All of them keep off what is written over the
  * picture (the caption of a step, the names of zones). What a question asks for always has its pin.
@@ -118,7 +123,8 @@ export function placePins(pins: ProjectedPin[], entries: Map<string, AnnotationE
     const covered = pin.state !== "front" && !entry.mark;
     if (Math.abs(pin.x - middle) > SWAY || !left.has(pin.key)) left.set(pin.key, pin.x < middle);
     const outwards = left.get(pin.key)!;
-    const slot = ({ pill, clear, slid }: Way): PlacedPin | null => {
+    const course = pin.course?.filter(([x, y]) => Math.hypot(x - pin.x, y - pin.y) > UNDER_DOT) ?? [];
+    const slot = ({ pill, clear, aside, slid }: Way): PlacedPin | null => {
       const [w, h] = pill ? [pillW, pillH] : [DISC, DISC];
       for (const [dx, dy] of offsets) {
         if (slid && (dx || !dy)) continue;
@@ -129,14 +135,14 @@ export function placePins(pins: ProjectedPin[], entries: Map<string, AnnotationE
           const x = slid ? Math.max(minX, Math.min(maxX - w, beside)) : beside;
           const box = { x, y: cy + dy - h / 2, w, h };
           if (box.x < minX || box.x + w > maxX || box.y < minY || box.y + h > maxY) continue;
-          if (hit(box) || (clear && hides(box, pin))) continue;
+          if (hit(box) || (clear && hides(box, pin)) || (aside && course.some(([px, py]) => px > box.x && px < box.x + w && py > box.y && py < box.y + h))) continue;
           return { key: pin.key, ax: pin.x, ay: pin.y, ...box, flip, offscreen, dot: pill, covered };
         }
       }
       return null;
     };
     let best: PlacedPin | null = null;
-    for (const way of mark ? AS_TAG : names || entry.kind === "note" ? AS_NAME : AS_NUMBER) if ((best = slot(way))) break;
+    for (const way of mark ? AS_TAG : names || entry.kind === "note" ? [...(course.length ? AS_NAME_OF_LINE : []), ...AS_NAME] : AS_NUMBER) if ((best = slot(way))) break;
     if (mark) {
       if (!best) continue;
       named.add(entry.group!);

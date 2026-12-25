@@ -109,7 +109,8 @@ const mastectomyViews: PackView[] = [
     solid: mastSkin,
     focus: [mid("specimen"), "pectoralis-major"],
     labels: withPoints([
-      label(M, mid("specimen"), "specimen", `Peça: mama (${ml(mm.breastMl ?? 0)}) com a fáscia peitoral`),
+      label(M, mid("specimen"), "specimen", `Peça: mama (${ml(mm.breastMl ?? 0)})`),
+      label(M, mid("specimen"), "fascia", "Fáscia peitoral, na peça"),
       label(M, "pectoralis-major", "pectoralis", "Peitoral maior, sem a fáscia"),
       label(M, mid("flap-fat"), "flap-upper", "Retalho superior"),
     ]),

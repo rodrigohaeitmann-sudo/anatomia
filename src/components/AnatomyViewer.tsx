@@ -37,7 +37,7 @@ import { AttachmentAreas, FibreLines, LandmarkDots, PerforatorZones, QuizFeedbac
 import { typing } from "@/components/ui/focus";
 import { Circ } from "@/components/ui/kit";
 import { askedColor, viewAnnotations, wallColor, type AnnotationEntry, type LabelMode } from "@/lib/annotations";
-import { annotationAnchors, askedPoint, labelPlaces, PackOverlay, SelectionMarker, SpaceOverlay, type AnnotationProps, type Sight } from "./viewer/Guides";
+import { annotationAnchors, askedPoint, labelCourses, labelPlaces, PackOverlay, SelectionMarker, SpaceOverlay, type AnnotationProps, type Sight } from "./viewer/Guides";
 import { ArStage, heading, type ArCopy } from "./viewer/ArStage";
 import { forward, StillPass, type Beside, type StillModel } from "./viewer/Beside";
 import { CameraLights } from "./viewer/CameraLights";
@@ -724,6 +724,7 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
   }, [view, handle, sight, ownAnchors, found, notePins, labelMode, asked]);
   const pinStore = useMemo(() => new PinStore(), []);
   const labelSpots = useMemo(() => (handle && ownAnchors.size ? labelPlaces(view, space, handle.snap, sight) : null), [handle, view, space, sight, ownAnchors]);
+  const labelLines = useMemo(() => (handle && ownAnchors.size ? labelCourses(view, handle.snap, sight) : null), [handle, view, sight, ownAnchors]);
   const findPlaces = useCallback((points: Map<string, Landmark>) => setFound({ of: ownAnchors, points }), [ownAnchors]);
   const shellRef = useRef<HTMLDivElement>(null);
   /** size of what the pins lie over: the canvas, or the picture of the camera in an AR session */
@@ -1551,7 +1552,7 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
             <PictureTaker picture={picture} />
             <Invalidator deps={[cutModel, skinModel, rotationMatrix]} />
             <Inspector view={viewKey} busy={!handle?.wears(visible) || animating || uncut} store={pinStore} />
-            <PinProjector anchors={unsettled ? emptyAnchors : allAnchors} rotation={frame.rotation} store={pinStore} over={arRoot} />
+            <PinProjector anchors={unsettled ? emptyAnchors : allAnchors} courses={labelLines} rotation={frame.rotation} store={pinStore} over={arRoot} />
             {labelSpots && !ar && !unsettled && !closed && !asked && labelMode !== "hidden" && found?.of !== ownAnchors && <PinSeeker places={labelSpots} rotation={frame.rotation} store={pinStore} onFound={findPlaces} />}
           </Canvas>
           {!handle && !file.failed && (

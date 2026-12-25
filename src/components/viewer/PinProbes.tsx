@@ -66,7 +66,7 @@ export function makeProbe(gl: WebGL2RenderingContext, geometry: THREE.BufferGeom
 export const probeRadius = (distance: number, camera: THREE.Camera, height: number) => Math.max(PROBE_MM * mm, (2 * PROBE_PX * distance) / (camera.projectionMatrix.elements[5] * height));
 
 /** Projects the anchors to the pixels of the canvas (or of `over`, what lies over the camera of an AR session) on every rendered frame, and keeps the store's positions and states up to date. */
-export function PinProjector({ anchors, rotation, store, over }: { anchors: Map<string, Landmark>; rotation: THREE.Euler; store: PinStore; over?: HTMLElement }) {
+export function PinProjector({ anchors, courses, rotation, store, over }: { anchors: Map<string, Landmark>; courses?: Map<string, Landmark[]> | null; rotation: THREE.Euler; store: PinStore; over?: HTMLElement }) {
   const { gl: renderer, invalidate, camera } = useThree();
   const cameraRef = useRef<THREE.Camera>(camera);
   cameraRef.current = camera;
@@ -180,9 +180,14 @@ export function PinProjector({ anchors, rotation, store, over }: { anchors: Map<
       probe.far.mesh.scale.setScalar(radius);
     });
     const pins: ProjectedPin[] = [];
-    anchors.forEach((point, key) => {
+    const place = (point: Landmark): [number, number] => {
       screen.set(point[0], point[1], point[2]).applyEuler(rotation).project(by);
-      pins.push({ key, x: ((screen.x + 1) / 2) * size.width, y: ((1 - screen.y) / 2) * size.height, visible: screen.z < 1 && screen.z > -1, state: store.stateOf(key) });
+      return [((screen.x + 1) / 2) * size.width, ((1 - screen.y) / 2) * size.height];
+    };
+    anchors.forEach((point, key) => {
+      const course = courses?.get(key)?.map(place);
+      const [x, y] = place(point);
+      pins.push({ key, x, y, visible: screen.z < 1 && screen.z > -1, state: store.stateOf(key), course });
     });
     store.setPins(pins, (by.projectionMatrix.elements[5] * size.height * mm) / (2 * nearest));
   });

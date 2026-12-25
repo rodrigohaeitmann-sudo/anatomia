@@ -7,7 +7,8 @@ import type { Landmark } from "@/lib/modelConfig";
  */
 export type PinState = "front" | "covered" | "far";
 
-export type ProjectedPin = { key: string; x: number; y: number; visible: boolean; state: PinState };
+/** `course`: other points, on the picture, of the line it names (a scar, a cut, a mark of the pen) */
+export type ProjectedPin = { key: string; x: number; y: number; visible: boolean; state: PinState; course?: [number, number][] };
 
 /**
  * Positions of the pins on the screen and what covers them. It lives outside React's state: while the camera moves it
@@ -58,7 +59,7 @@ export class PinStore {
 
   setPins(pins: ProjectedPin[], pxPerMm = this.pxPerMm) {
     this.pxPerMm = pxPerMm;
-    const signature = pins.map((pin) => `${pin.key}:${Math.round(pin.x)}:${Math.round(pin.y)}:${pin.visible}:${pin.state}`).join("|");
+    const signature = pins.map(({ key, x, y, visible, state, course }) => `${key}:${Math.round(x)}:${Math.round(y)}:${visible}:${state}:${course?.at(-1)?.map(Math.round)}`).join("|");
     if (signature === this.signature) return;
     this.signature = signature;
     this.pins = pins;

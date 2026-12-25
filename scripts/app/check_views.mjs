@@ -10,7 +10,7 @@
  * The pill of every label says a whole name, on the computer and on the phone (src/lib/pillText.ts), and the titles of the
  * packs and of the views fit in the viewer on a phone (src/lib/textWidth.ts). The labels are laid out on phones of three
  * sizes with their points here and there (src/lib/pinLayout.ts): no name over another, under a button or over what is
- * written on the picture, and on a usual phone hardly any reduced to its number.
+ * written on the picture, on a usual phone hardly any reduced to its number, and the name of a line never over that line.
  * With the meshes of the model decoded (assets/build/model-meshes), labels are also placed: one that lands far from
  * where it was meant to is reported, and so is the name of a face of a cut that the plane does not open there. The cards are checked too: every structure of the anatomy has its name in English
  * (and in Latin, where the Terminologia Anatomica has one), its source and licence; every landmark a whole card.
@@ -452,6 +452,9 @@ for (const file of kept) say(`public/covers/${file} não é de nenhuma vista`);
 const PHONES = [[320, 496], [360, 568], [390, 772]];
 /** share of the labels that have to show their name on the last of these phones, and tries for each view */
 const NAMED = 0.97;
+/** on a phone this wide, the name of a line lies over it in this share of the places at most (a long line may leave no other) */
+const USUAL = 390;
+const HIDDEN = 0.02;
 const TRIES = 8;
 const BARS = { top: 71, bottom: 205, right: 64, rightUntil: 270 };
 const caption = { x: 12, y: 81, w: 220, h: 30 };
@@ -483,6 +486,17 @@ for (const [width, height] of PHONES) {
     }
   }
   named = tally.names / tally.all;
+  // a label that names a line (a scar, a cut) keeps off it, whatever way the line runs
+  where = `rótulo de uma linha num celular de ${width} px`;
+  const line = { number: 1, kind: "label", text: "Cicatriz suprapúbica", structure: "x", color: "#000000" };
+  let hidden = 0;
+  for (let i = 0; i < 400; i++) {
+    const [x, y, way] = [width * (0.3 + 0.4 * random()), BARS.top + (height - BARS.top - BARS.bottom) * (0.3 + 0.4 * random()), Math.PI * random()];
+    const course = Array.from({ length: 48 }, (_, k) => [x + (k - 24) * 6 * Math.cos(way), y + (k - 24) * 6 * Math.sin(way)]);
+    const [pin] = placePins([{ key: "a", x, y, visible: true, state: "front", course }], new Map([["a", line]]), { width, height, insets: BARS, written: [] }, true, true, null, new Map());
+    if (!pin.dot || course.some(([px, py]) => Math.hypot(px - x, py - y) > 12 && px > pin.x && px < pin.x + pin.w && py > pin.y && py < pin.y + pin.h)) hidden += 1;
+  }
+  if (width >= USUAL && hidden > 400 * HIDDEN) say(`${hidden} de 400 ficam sobre a linha que nomeiam`);
 }
 where = "rótulos no celular";
 if (named < NAMED) say(`só ${Math.round(named * 100)}% mostram o nome (os outros, um número)`);

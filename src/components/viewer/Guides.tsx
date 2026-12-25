@@ -9,7 +9,7 @@ import { inkOn, type AnnotationEntry, type LabelMode } from "@/lib/annotations";
 import type { Landmark } from "@/lib/modelConfig";
 import type { CutFace } from "@/lib/sectionPlaces";
 import { usePinState, type PinStore } from "@/lib/pinStore";
-import { mm, resolvePoint, structureById, v3, type Snapper } from "./shared";
+import { isLine, mm, resolvePoint, structureById, v3, type Snapper } from "./shared";
 
 // Overlays anchored to real anatomy: annotation pins/labels and zone polygons whose vertices are
 // snapped to the nearest vertex of the referenced structures. No anatomical structure is drawn here.
@@ -185,6 +185,19 @@ export function annotationAnchors(view: PackView, space: SurgicalSpace | null, s
     });
   }
   return anchors;
+}
+
+/** how many points tell the way of a line */
+const COURSE = 48;
+
+/** The lines the labels of a view name (scars, cuts, stitches, marks of the pen), point by point: the pill of a label keeps off its own. */
+export function labelCourses(view: PackView, snap: Snapper, sight: Sight): Map<string, Landmark[]> {
+  const courses = new Map<string, Landmark[]>();
+  view.labels?.forEach((label, index) => {
+    const near = nearOf(label);
+    if (near && isLine(label.structure) && labelPoint(label, snap, sight)) courses.set(`label:${index}`, snap.around(label.structure, near, COURSE));
+  });
+  return courses;
 }
 
 /** For each label, where else on its mesh (or along its edge of a zone) it could point at (viewer/PinSeeker.tsx); the first is its own point. */

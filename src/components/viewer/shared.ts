@@ -8,6 +8,11 @@ import { skinPartOf } from "@/lib/skinParts";
 
 export const meshRecordByName = new Map(modelMeshes.map((mesh) => [mesh.name, mesh]));
 export const structureById = new Map(modelStructures.map((structure) => [structure.id, structure]));
+/** a scar, a cut, stitches or a mark of the pen: drawn as lines, not a piece of the body */
+export const isLine = (structureId: string) => {
+  const names = structureById.get(structureId)?.meshNames ?? [];
+  return names.length > 0 && names.every((name) => meshRecordByName.get(name)?.tissue === "marking");
+};
 export const mm = L.unitsPerMm;
 /**
  * Material of a line drawn on the skin: where it is seen aslant, the skin beside it stands nearer than its middle and would
