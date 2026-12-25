@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { useFrame, useThree } from "@react-three/fiber";
+import { addAfterEffect, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { endSwing, type Orbit } from "@/lib/orbit";
 import type { PinStore } from "@/lib/pinStore";
@@ -9,8 +9,10 @@ import type { PinStore } from "@/lib/pinStore";
 declare global {
   interface Window {
     __viewer?: {
-      /** the model is in place, nothing moves and the picture on the screen is the last one */
+      /** the model is in place, nothing moves, the picture on the screen is the last one and the labels know what covers them */
       ready: () => boolean;
+      /** the view that is on the model, as in the address ("pack/view"): the address changes first */
+      view: () => string;
       /** turns the camera from the framing of the view: degrees to its right and up, and a factor of the distance */
       orbit: (right: number, up: number, distance: number) => void;
       /** x and y in the pixels of the picture */
@@ -32,12 +34,14 @@ const STILL_MS = 600;
  * A handle for the automatic captures and checks of the app (scripts/app): it exists only with `?inspect` in the
  * address. They place the camera at exact angles and wait for the picture instead of for a fixed time.
  */
-export function Inspector({ busy, store }: { busy: boolean; store: PinStore }) {
+export function Inspector({ view, busy, store }: { view: string; busy: boolean; store: PinStore }) {
   const { camera, controls, invalidate, scene } = useThree();
   const last = useRef(0);
   const asked = useRef(0);
   const base = useRef<THREE.Vector3 | null>(null);
   const busyRef = useRef(busy);
+  const viewRef = useRef(view);
+  viewRef.current = view;
   useEffect(() => {
     // the picture that counts is one drawn after the model is in place
     if (busyRef.current && !busy) {
@@ -46,14 +50,14 @@ export function Inspector({ busy, store }: { busy: boolean; store: PinStore }) {
     }
     busyRef.current = busy;
   }, [busy, invalidate]);
-  useFrame(() => {
-    last.current = performance.now();
-  });
+  // (from the end of the picture: on a slow machine one takes longer than the wait, and what it was told of comes after it)
+  useEffect(() => addAfterEffect(() => void (last.current = performance.now())), []);
   useEffect(() => {
     if (!new URLSearchParams(window.location.search).has("inspect")) return;
     const orbit = controls as unknown as Orbit | null;
     window.__viewer = {
-      ready: () => !busyRef.current && !store.seeking && last.current > asked.current && performance.now() - last.current > STILL_MS,
+      ready: () => !busyRef.current && !store.seeking && !store.waiting && last.current > asked.current && performance.now() - last.current > STILL_MS,
+      view: () => viewRef.current,
       orbit: (right, up, distance) => {
         if (!orbit) return;
         endSwing(camera, orbit);

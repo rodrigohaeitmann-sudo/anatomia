@@ -25,7 +25,8 @@ function Main({ children, className }: { children: ReactNode; className?: string
 function PackCard({ pack, group, onOpen, summary = false }: { pack: Pack; group: PackGroup; onOpen: () => void; summary?: boolean }) {
   const progress = usePackProgress(pack.id);
   return (
-    <button type="button" onClick={onOpen} className="group min-w-0 text-left">
+    // (a column: stretched by the row, a plain button centres what it holds, and the pictures of a row stood at two heights)
+    <button type="button" onClick={onOpen} className="group flex min-w-0 flex-col text-left">
       <div className="relative">
         <Cover packId={pack.id} groupId={group.id} className="h-[124px] w-full transition-opacity group-hover:opacity-90" rounded="rounded-2xl" label={pack.title} />
         {progress.count > 0 && (

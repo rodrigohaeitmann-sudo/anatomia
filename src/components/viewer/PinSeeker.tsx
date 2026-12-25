@@ -57,6 +57,7 @@ export function PinSeeker({ places, rotation, store, onFound }: { places: Map<st
     let round: { key: string; points: Landmark[]; probes: Probe[] }[] = [];
     let timer = 0;
     let latest = 0;
+    let drawn = false;
     let over = false;
     let ready = false;
     const world = new THREE.Vector3();
@@ -70,6 +71,7 @@ export function PinSeeker({ places, rotation, store, onFound }: { places: Map<st
     };
     const read = () => {
       window.clearTimeout(latest);
+      window.clearTimeout(timer);
       timer = latest = 0;
       const probes = round.flatMap((item) => item.probes);
       for (const probe of probes) {
@@ -100,6 +102,8 @@ export function PinSeeker({ places, rotation, store, onFound }: { places: Map<st
     const finish = (found: Map<string, Landmark>) => {
       over = true;
       store.seeking = false;
+      // (the picture with the labels at their new places is still to come)
+      store.waiting ||= found.size > 0;
       done.current(found);
     };
     const ask = (items: { key: string; points: Landmark[] }[]) => {
@@ -120,16 +124,22 @@ export function PinSeeker({ places, rotation, store, onFound }: { places: Map<st
           return probe;
         }),
       }));
+      drawn = false;
       invalidate();
-      // (when none of them is on the screen no answer ever starts the reading)
-      latest = window.setTimeout(read, 1500);
     };
 
     const last = new THREE.Matrix4();
     let still = 0;
     store.seeking = true;
     work.current = () => {
-      if (!ready || over || round.length) return;
+      if (!ready || over) return;
+      if (round.length) {
+        // once the picture with the places in it is drawn, however long that takes: when none of them is on the screen no
+        // answer ever starts the reading
+        if (!drawn) latest = window.setTimeout(read, 100);
+        drawn = true;
+        return;
+      }
       const now = cameraRef.current.matrixWorld;
       still = last.equals(now) ? still + 1 : 0;
       last.copy(now);

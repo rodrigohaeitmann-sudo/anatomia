@@ -121,16 +121,20 @@ const breastFacts = (state: string | null) => {
   const reduction = m.berrocal ? `; uma redução a ${m.reductionToMl} mL retiraria ≈ ${m.reductionG} g (hipertrofia ${m.berrocal} de Berrocal Revueltas)` : "";
   return `${nipple}, fúrcula–mamilo ${cm(m.notchToNippleMm)} cm, mamilo–sulco ${cm(m.nippleToFoldSkinMm)} cm, ${volume}${reduction}`;
 };
+/** The tip of the nipple. From the landmark, at its base, the plate of the areola is nearer, and that lies under the skin. */
+const atNipple = (text: string): PackLabel => ({ structure: "nipple-areola", near: "nipple", nearOffsetMm: [0, 0, 6], text });
+/** The lower pole, on the half that a profile sees: on the meridian it is the lowest contour, and looks away from every side. */
+const atLowerPole = (text: string, roamMm: number): PackLabel => ({ structure: "skin", near: "nipple", nearOffsetMm: [-18, -30, -10], text, roamMm });
 // Surface views: opaque skin with the nipple-areola complex on it. Profiles leave the far nipple out:
 // at eye level it would show beside the near breast.
 const ptosisProfileStructures = ["skin", "nipple-areola"];
 const ptosisSurface = [...ptosisProfileStructures, "contralateral-breast"];
 const ptosisLabels = (hanging: boolean): PackLabel[] => [
-  { structure: "nipple-areola", near: "nipple", text: "Mamilo" },
+  atNipple("Mamilo"),
   // (the breast that hangs over the fold hides it)
   { structure: "skin", near: "inframammaryFold", text: "Sulco inframamário (fixo)", ...(hanging && { behind: true }) },
   { structure: "skin", near: "nipple", nearOffsetMm: [0, 60, -25], text: "Polo superior" },
-  { structure: "skin", near: "nipple", nearOffsetMm: [0, -32, -8], text: "Polo inferior", roamMm: 40 },
+  atLowerPole("Polo inferior", 40),
 ];
 const ptosisProfile = (index: number, extra: string[]): PackView => {
   const state = breastStates[index];
@@ -141,8 +145,9 @@ const ptosisProfile = (index: number, extra: string[]): PackView => {
     structures: ptosisProfileStructures,
     solid: ["skin"],
     orientation: "profile",
-    // same fixed frame for every grade: the nipple is seen going down past the fold
+    // same fixed frame for every grade, wide enough for the largest: the nipple is seen going down past the fold
     anchor: "breastProfile",
+    anchorOffsetMm: [0, 0, 25],
     follow: false,
     distance: 0.9,
     breast: state.id,
@@ -153,18 +158,39 @@ const ptosisProfile = (index: number, extra: string[]): PackView => {
 
 /** The name of a face of the cut, at a place told from a landmark (mm). */
 const onCut = (structure: string, near: string, nearOffsetMm: [number, number, number], text: string, more?: Partial<PackLabel>): PackLabel => ({ structure, near, nearOffsetMm, text, onCut: true, ...more });
-/** The breast on the plane through the nipple, over the chest wall. */
-const sagittalLayers: PackLabel[] = [
-  onCut("breast-fat", "breastCenter", [-11, 32, -4], "Tecido adiposo"),
-  onCut("breast", "nipple", [0, -16, -35], "Lobos da glândula"),
+/** The chest wall on the plane through the nipple. */
+const chestLayers: PackLabel[] = [
   onCut("pectoralis-major", "breastCenter", [-11, 58, -62], "Peitoral maior"),
   onCut("pectoralis-minor", "breastCenter", [-11, 57, -90], "Peitoral menor"),
   onCut("chest-wall", "breastCenter", [-11, 9, -81], "5ª costela", { part: true }),
 ];
-const hangingLayers: PackLabel[] = [
+/** The same with the breast before it. */
+const sagittalLayers: PackLabel[] = [
+  onCut("breast-fat", "breastCenter", [-11, 32, -4], "Tecido adiposo"),
+  onCut("breast", "nipple", [0, -16, -35], "Lobos da glândula"),
+  ...chestLayers,
+];
+/** With ptosis II, where the nipple stands 15 mm further to the side: the plane opens the pectoralis minor and the ribs further up and back. */
+const ptosisLayers: PackLabel[] = [
   onCut("skin", "nipple", [0, 60, -30], "Pele do polo superior", { roamMm: 40 }),
-  { structure: "nipple-areola", near: "nipple", text: "Papila" },
-  ...sagittalLayers,
+  atNipple("Papila"),
+  onCut("breast-fat", "breastCenter", [-14, 53, -8], "Tecido adiposo"),
+  onCut("breast", "nipple", [4, -19, -22], "Lobos da glândula"),
+  onCut("pectoralis-major", "breastCenter", [-27, 60, -72], "Peitoral maior"),
+  onCut("pectoralis-minor", "breastCenter", [-27, 90, -114], "Peitoral menor"),
+  onCut("chest-wall", "breastCenter", [-27, 35, -130], "5ª costela", { part: true }),
+  onCut("skin", "inframammaryFold", [-33, 14, -19], "Sulco inframamário (fixo)", { roamMm: 15 }),
+];
+/**
+ * With G4 the nipple stands beside the ribs, and a plane through it would leave them whole: the cut follows the meridian
+ * of the breast on the chest wall. What grew there came from nearer the midline.
+ */
+const giantLayers: PackLabel[] = [
+  onCut("skin", "nipple", [26, 57, -35], "Pele do polo superior", { roamMm: 40 }),
+  onCut("nipple-areola", "nipple", [17, 2, -4], "Aréola"),
+  onCut("breast-fat", "breastCenter", [18, 17, 10], "Tecido adiposo"),
+  onCut("breast", "nipple", [23, -23, -28], "Lobos da glândula"),
+  ...chestLayers,
   onCut("skin", "inframammaryFold", [-17, 0, 0], "Sulco inframamário (fixo)", { roamMm: 15 }),
 ];
 
@@ -191,7 +217,7 @@ export const packGroups: PackGroup[] = [
             labels: [
               { structure: "breast", near: "breastCenter", text: "Parênquima (lobos)" },
               { structure: "breast-fat", near: "breastLateral", text: "Corpo adiposo" },
-              { structure: "nipple-areola", near: "nipple", text: "Complexo areolopapilar" },
+              atNipple("Complexo areolopapilar"),
               { structure: "pectoralis-major", near: "breastCenter", text: "Peitoral maior" },
               { structure: "serratus-anterior", near: "breastLateral", text: "Serrátil anterior" },
             ],
@@ -211,7 +237,7 @@ export const packGroups: PackGroup[] = [
             anchor: "breastCenter",
             breast: referenceBreast.id,
             labels: [
-              { structure: "nipple-areola", near: "nipple", text: `Mamilo: ${measurementsOf(referenceBreast.id).nippleLevel}` },
+              atNipple(`Mamilo: ${measurementsOf(referenceBreast.id).nippleLevel}`),
               { structure: "skin", near: "inframammaryFold", text: `Sulco inframamário: ${measurementsOf(referenceBreast.id).foldLevel}` },
               { structure: "costal-cartilages", near: "nipple", nearOffsetMm: [58, 45, -88], text: "4ª cartilagem costal" },
               { structure: "costal-cartilages", near: "nipple", nearOffsetMm: [50, -24, -76], text: "6ª cartilagem costal" },
@@ -250,7 +276,7 @@ export const packGroups: PackGroup[] = [
             cut: { axis: "sagittal", at: "nipple" },
             labels: [
               onCut("skin", "nipple", [0, 55, -30], "Pele"),
-              { structure: "nipple-areola", near: "nipple", text: "Papila" },
+              atNipple("Papila"),
               ...sagittalLayers,
               onCut("pectoral-fascia", "breastCenter", [-11, 12, -40], "Fáscia peitoral, atrás do espaço retromamário"),
               onCut("intercostal-muscles", "breastCenter", [-11, -14, -72], "Intercostais"),
@@ -270,7 +296,7 @@ export const packGroups: PackGroup[] = [
             cut: { axis: "transverse", at: "nipple" },
             labels: [
               onCut("skin", "nipple", [-28, 0, -24], "Pele"),
-              { structure: "nipple-areola", near: "nipple", text: "Papila" },
+              atNipple("Papila"),
               onCut("breast-fat", "breastCenter", [36, -14, 0], "Tecido adiposo"),
               onCut("breast", "nipple", [25, 0, -19], "Lobos da glândula"),
               onCut("pectoralis-major", "breastCenter", [27, -14, -33], "Peitoral maior"),
@@ -330,9 +356,9 @@ export const packGroups: PackGroup[] = [
             anchor: "breastCenter",
             breast: "ptose-2",
             labels: [
-              { structure: "nipple-areola", near: "nipple", text: "Mamilo" },
+              atNipple("Mamilo"),
               { structure: "skin", near: "nipple", nearOffsetMm: [0, 60, -25], text: "Polo superior esvaziado" },
-              { structure: "skin", near: "nipple", nearOffsetMm: [0, -32, -8], text: "Polo inferior pendente", roamMm: 40 },
+              atLowerPole("Polo inferior pendente", 40),
             ],
             relations: [`No modelo: ${breastFacts("ptose-2")}`, "A base da mama (pegada sobre o tórax) continua no lugar: o volume, agora maior, acumula-se no polo inferior e alarga a mama"],
           },
@@ -361,16 +387,16 @@ export const packGroups: PackGroup[] = [
           {
             id: "corte-sagital",
             title: "Corte sagital",
-            description: "Plano sagital pelo meridiano da mama com ptose grau II e hipertrofia moderada: polo superior fino, polo inferior espesso e pendente à frente da parede abdominal.",
+            description: "Plano sagital pela papila da mama com ptose grau II e hipertrofia moderada: polo superior fino, polo inferior espesso e pendente à frente da parede abdominal.",
             structures: ["skin", ...breastParts, "pectoral-fascia", "pectoralis-major", "pectoralis-minor", "intercostal-muscles", ...thoracicCage],
             orientation: "lateral",
             anchor: "breastCenter",
-            anchorOffsetMm: [0, 0, 5],
-            distance: 0.75,
+            anchorOffsetMm: [0, 10, -4],
+            distance: 0.8,
             breast: "ptose-2",
             cut: { axis: "sagittal", at: "nipple" },
-            labels: hangingLayers,
-            relations: ["O polo inferior pende à frente da pele abaixo do sulco, sem atravessá-la", "Compare com Anatomia da mama → Corte sagital pelo mamilo (mesmo plano, sem ptose)"],
+            labels: ptosisLayers,
+            relations: ["O polo inferior pende à frente da pele abaixo do sulco, sem atravessá-la", "Compare com Anatomia da mama → Corte sagital pelo mamilo: sem ptose, a papila fica acima do sulco"],
           },
           {
             id: "frente-g4",
@@ -383,9 +409,10 @@ export const packGroups: PackGroup[] = [
             distance: 1.05,
             breast: "g4",
             labels: [
-              { structure: "nipple-areola", near: "nipple", text: "Mamilo no contorno mais baixo" },
+              atNipple("Mamilo no contorno mais baixo"),
               { structure: "skin", near: "nipple", nearOffsetMm: [0, 60, -25], text: "Polo superior esvaziado" },
-              { structure: "skin", near: "nipple", nearOffsetMm: [0, -32, -8], text: "Bolsa pendente", roamMm: 60 },
+              // (seen from the front the lower pole faces down: the front of the pouch is skin from above the areola)
+              { structure: "skin", near: "nipple", nearOffsetMm: [-8, 22, -16], text: "Bolsa pendente" },
             ],
             relations: [`No modelo: ${breastFacts("g4")}`, "Na gigantomastia a base da mama se alarga em direção à axila; o sulco continua no lugar"],
           },
@@ -396,12 +423,16 @@ export const packGroups: PackGroup[] = [
             structures: ["skin", ...breastParts, "pectoral-fascia", "pectoralis-major", "pectoralis-minor", "intercostal-muscles", ...thoracicCage],
             orientation: "lateral",
             anchor: "breastCenter",
-            anchorOffsetMm: [0, 0, 18],
+            anchorOffsetMm: [0, 5, 0],
             distance: 0.95,
             breast: "g4",
-            cut: { axis: "sagittal", at: "nipple" },
-            labels: hangingLayers,
-            relations: ["O tecido junto à parede continua no lugar: o crescimento é do tecido à frente da camada de deslizamento", "Compare com o corte sagital da ptose II (mesmo plano)"],
+            cut: { axis: "sagittal", at: "breastCenter", offsetMm: -11 },
+            labels: giantLayers,
+            relations: [
+              "O tecido junto à parede continua no lugar: o crescimento é do tecido à frente da camada de deslizamento",
+              `A papila se desvia ${Math.round(measurementsOf("g4").nippleToMidlineMm - measurementsOf(null).nippleToMidlineMm)} mm para o lado e sai deste plano, que segue o meridiano da mama sobre a parede torácica`,
+              "Compare com o corte sagital da ptose II",
+            ],
           },
         ],
       },
@@ -526,7 +557,7 @@ export const packGroups: PackGroup[] = [
               { structure: "thoracoacromial-mammary-branch", near: "breastCenter", nearOffsetMm: [0, 40, -10], text: "Ramo da toracoacromial" },
               { structure: "intercostal-perforators", near: "breastCenter", nearOffsetMm: [0, -20, -30], text: "Perfurantes intercostais" },
               { structure: "inframammary-ligament", near: "inframammaryFold", text: "Ligamento do sulco" },
-              { structure: "nipple-areola", near: "nipple", text: "Papila" },
+              atNipple("Papila"),
               onCut("breast", "nipple", [0, -16, -35], "Lobos da glândula"),
               onCut("pectoralis-major", "breastCenter", [-11, 58, -62], "Peitoral maior"),
               onCut("chest-wall", "breastCenter", [-11, 9, -81], "5ª costela", { part: true }),

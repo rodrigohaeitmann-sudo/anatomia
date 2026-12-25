@@ -25,7 +25,16 @@ export const PROBE_ORDER = 1;
 /** a layer of their own: the contact shadow on the floor, drawn by another camera, does not see them */
 export const PROBE_LAYER = 1;
 
-export type Probe = { mesh: THREE.Mesh; query: WebGLQuery | null; open: boolean; pending: boolean; passed: boolean; answered?: boolean };
+export type Probe = {
+  mesh: THREE.Mesh;
+  query: WebGLQuery | null;
+  open: boolean;
+  pending: boolean;
+  passed: boolean;
+  answered?: boolean;
+  /** a picture was drawn while the answer about the one before was still pending: nothing is known of it */
+  missed?: boolean;
+};
 
 export function makeProbe(gl: WebGL2RenderingContext, geometry: THREE.BufferGeometry, material: THREE.Material, camera: () => THREE.Camera, onIssued: () => void): Probe {
   const mesh = new THREE.Mesh(geometry, material);
@@ -35,7 +44,11 @@ export function makeProbe(gl: WebGL2RenderingContext, geometry: THREE.BufferGeom
   mesh.scale.setScalar(PROBE_MM * mm);
   mesh.raycast = () => undefined;
   mesh.onBeforeRender = (_renderer, _scene, by) => {
-    if (probe.pending || !probe.query || by !== camera()) return;
+    if (!probe.query || by !== camera()) return;
+    if (probe.pending) {
+      probe.missed = true;
+      return;
+    }
     gl.beginQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE, probe.query);
     probe.open = true;
   };
@@ -81,6 +94,7 @@ export function PinProjector({ anchors, rotation, store, over }: { anchors: Map<
     timer.current = 0;
     const gl = renderer.getContext() as WebGL2RenderingContext;
     let waiting = false;
+    let missed = false;
     const states = new Map<string, PinState>();
     probes.current.forEach(({ near, far }, key) => {
       for (const probe of [near, far]) {
@@ -94,10 +108,22 @@ export function PinProjector({ anchors, rotation, store, over }: { anchors: Map<
       }
       if (!near.pending && !far.pending) states.set(key, near.passed ? "front" : far.passed ? "covered" : "far");
     });
+    if (!waiting) {
+      probes.current.forEach((both) => {
+        for (const probe of [both.near, both.far]) {
+          missed ||= Boolean(probe.missed);
+          probe.missed = false;
+        }
+      });
+    }
     store.setStates(states);
+    store.waiting = waiting || missed;
     if (waiting) timer.current = window.setTimeout(() => read.current(), 24);
+    // (what is on the screen came after the picture that was told of: it is drawn once more, to be told of too)
+    else if (missed) invalidate();
   };
   const issued = () => {
+    store.waiting = true;
     if (!timer.current) timer.current = window.setTimeout(() => read.current(), 24);
   };
 
@@ -113,10 +139,12 @@ export function PinProjector({ anchors, rotation, store, over }: { anchors: Map<
       made.set(key, { near, far });
     });
     probes.current = made;
+    store.waiting = made.size > 0;
     invalidate();
     return () => {
       window.clearTimeout(timer.current);
       timer.current = 0;
+      store.waiting = false;
       made.forEach(({ near, far }) => {
         for (const probe of [near, far]) {
           group.remove(probe.mesh);
@@ -135,6 +163,7 @@ export function PinProjector({ anchors, rotation, store, over }: { anchors: Map<
     const size = over ? { width: over.clientWidth, height: over.clientHeight } : page;
     const { world, towards, screen, from } = scratch;
     from.setFromMatrixPosition(by.matrixWorld);
+    if (!timer.current) store.waiting = false;
     let nearest = Infinity;
     points.forEach((point, key) => {
       const probe = probes.current.get(key);

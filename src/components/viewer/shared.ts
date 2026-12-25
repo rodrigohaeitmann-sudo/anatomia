@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import { planPoints } from "@/data/mammaplasty";
+import type { PackView } from "@/data/packs";
+import { measurementsOf } from "@/lib/breastStates";
 import { stepPoints } from "@/lib/mammaplastySteps";
 import { modelLandmarks as L, modelMeshes, modelStructures, type Landmark, type ModelLandmarks, type ModelMeshRecord } from "@/lib/modelConfig";
 import { skinPartOf } from "@/lib/skinParts";
@@ -88,6 +90,10 @@ export function resolvePoint(key: string): Landmark | undefined {
   }
   return structureById.get(key)?.labelAnchor;
 }
+
+/** Where the plane of the cut of a view passes. Through the nipple, it goes with it: with ptosis that lies lower and further to the side. */
+export const cutPoint = ({ cut, breast }: Pick<PackView, "cut" | "breast">): Landmark | undefined =>
+  cut && (cut.at === "nipple" && breast ? measurementsOf(breast).nipple : resolvePoint(cut.at));
 
 export type LandmarkKey = keyof ModelLandmarks;
 

@@ -744,11 +744,12 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
     return point && away ? v3(point).addScaledVector(v3(away), mm).toArray() : point;
   }, [view.anchor, view.anchorOffsetMm]);
   const anchor = focusAnchor ?? viewAnchor ?? (space ? resolvePoint(space.centre) : undefined) ?? L.breastCenter;
-  // a step-by-step sequence shows the whole breast and the specimen beside it: a narrow canvas (phones, half a screen) steps back
+  // a step-by-step sequence shows the whole breast and the specimen beside it, and a profile the breast that hangs furthest
+  // out: a narrow canvas (phones, half a screen) steps back
   // ... and two views that turn round different points need both in the picture
   const facing = split && !focusAnchor ? beside?.model?.anchor : undefined;
   const between = facing ? Math.hypot(facing[0] - anchor[0], facing[1] - anchor[1], facing[2] - anchor[2]) : 0;
-  const distance = Math.max((view.distance ?? (space ? 0.8 : 1)) * (split === "columns" && view.cut ? 1.65 : split === "columns" || (mobile && view.surgery && !split) ? 1.45 : mobile && view.cut && !split ? 1.2 : 1), between * (split === "columns" ? 0.9 : 0.45));
+  const distance = Math.max((view.distance ?? (space ? 0.8 : 1)) * (split === "columns" && view.cut ? 1.65 : split === "columns" || (mobile && view.surgery && !split) ? 1.45 : mobile && orientation === "profile" && !split ? 1.3 : mobile && view.cut && !split ? 1.2 : 1), between * (split === "columns" ? 0.9 : 0.45));
   const frame = useMemo(() => framing(orientation, anchor, focusAnchor ? focus?.distance ?? 0.55 : distance, focus?.from, focusAnchor ? undefined : view.turn), [orientation, anchor, focusAnchor, distance, focus?.from, focus?.distance, view.turn]);
   /** the side of the body that the view shows */
   const seenFrom = useMemo(() => frame.position.clone().sub(frame.target), [frame]);
@@ -1073,6 +1074,8 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
   const animating = poseAnimating || breastAnimating || surgeryAnimating || plansLoading || partway === "held";
   /** what the view says is not on the model: its labels wait */
   const unsettled = !handle || animating || partway !== null;
+  /** the plane of the cut is there and its section is not (or is that of the plane before) */
+  const uncut = Boolean(cutModel) && (sliced?.cut !== cutModel || sliced?.handle !== handle);
   // the chart itself, to carry loose overlay points (skin markings, perforator zones) with the breast
   const [breastSides, setBreastSides] = useState<Record<BreastSideId, BreastSide> | null>(null);
   useEffect(() => {
@@ -1248,7 +1251,7 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
   useEffect(() => {
     if (!beside?.take || taken.current === beside.id || !handle || animating || !handle.wears(visible)) return;
     const there = settledPose === pose && breastRun.current.level === breastLevel(breast) && (!surgery || partway !== null || (surgeryRun.current.technique === surgery.technique && surgeryRun.current.level === surgery.frame));
-    if (!there || (cutModel && (sliced?.cut !== cutModel || sliced.handle !== handle))) return;
+    if (!there || uncut) return;
     taken.current = beside.id;
     onStill?.(beside.id, { ...handle.freeze(), section: cutModel ? section : null, facing: cutModel?.plane.normal ?? null, anchor: anchorNow });
   });
@@ -1256,7 +1259,7 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
     if (!grab) return;
     grab.current = () => {
       if (!handle || animating || !handle.wears(visible) || !picture.current) return null;
-      if (cutModel && (sliced?.cut !== cutModel || sliced.handle !== handle)) return null;
+      if (uncut) return null;
       const [whole, small] = [document.createElement("canvas"), document.createElement("canvas")];
       picture.current.take(whole);
       small.width = AR_PICTURE;
@@ -1293,7 +1296,7 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
   slice.current = () => {
     if (!cutModel || !handle || !cut.axis) return;
     const started = performance.now();
-    const result = computeSection(handle.sliceTargets(), cut.axis, cutModel.plane);
+    const result = computeSection(handle.sliceTargets(visible), cut.axis, cutModel.plane);
     setSliced({ section: result, cut: cutModel, handle, of: viewKey });
     onSection({ result, axis: cut.axis, positionModel: cutModel.position, at: cutModel.at });
     slicing.current.free = performance.now() + Math.max(100, 2 * (performance.now() - started));
@@ -1524,7 +1527,7 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
             <SteadyTurning />
             <PictureTaker picture={picture} />
             <Invalidator deps={[cutModel, skinModel, rotationMatrix]} />
-            <Inspector busy={!handle || animating} store={pinStore} />
+            <Inspector view={viewKey} busy={!handle?.wears(visible) || animating || uncut} store={pinStore} />
             <PinProjector anchors={unsettled ? emptyAnchors : allAnchors} rotation={frame.rotation} store={pinStore} over={arRoot} />
             {labelSpots && !ar && !unsettled && !closed && !asked && labelMode !== "hidden" && found?.of !== ownAnchors && <PinSeeker places={labelSpots} rotation={frame.rotation} store={pinStore} onFound={findPlaces} />}
           </Canvas>

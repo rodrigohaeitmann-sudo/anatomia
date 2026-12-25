@@ -6,7 +6,7 @@ import type { ArCopy } from "@/components/viewer/ArStage";
 import type { StillModel } from "@/components/viewer/Beside";
 import type { WayOnSkin } from "@/components/viewer/bodyNow";
 import type { DrawingTold } from "@/components/viewer/useSkinTools";
-import { mm, resolvePoint } from "@/components/viewer/shared";
+import { cutPoint, mm, resolvePoint } from "@/components/viewer/shared";
 import { allPacks, type PackView } from "@/data/packs";
 import { surgicalSpaces } from "@/data/surgicalSpaces";
 import { seenFrom } from "@/lib/landmarkCards";
@@ -107,7 +107,7 @@ function visibilityFor(view: PackView): StructureVisibility {
 
 function cutFor(view: PackView): CutState {
   if (!view.cut) return defaultCut;
-  const point = resolvePoint(view.cut.at);
+  const point = cutPoint(view);
   const absolute = point ? point[axisComponent(view.cut.axis)] + (view.cut.offsetMm ?? 0) * mm : null;
   return { axis: view.cut.axis, position: 0.5, flip: view.cut.flip ?? false, scope: view.cut.scope ?? "all", absolute };
 }

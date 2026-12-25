@@ -27,8 +27,8 @@ import { buildSnapper, isMesh, meshRecordByName, mm, namedNode, recordFor, resol
 
 export type ModelHandle = {
   snap: Snapper;
-  /** meshes currently clipped by the section plane (for caps / 2D view) */
-  sliceTargets: () => SliceTarget[];
+  /** the meshes of the structures of `visible` that the plane of the cut opens (for its caps and the 2D view): a view may have changed them before the model has their look */
+  sliceTargets: (visible: Props["visible"]) => SliceTarget[];
   root: THREE.Object3D;
   /** loads an arm pose and attaches its keyframes as morph targets (null removes them) */
   preparePose: (poseId: string | null) => Promise<void>;
@@ -1069,7 +1069,7 @@ export function HybridModel(props: Props) {
   };
   const handle = (): ModelHandle => ({
     snap: buildSnapper(scene),
-    sliceTargets: () => sliceTargets(scene, visible, planes),
+    sliceTargets: (shown) => sliceTargets(scene, shown, planes),
     root: scene,
     preparePose,
     setPoseFraction,

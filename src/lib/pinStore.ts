@@ -19,6 +19,8 @@ export class PinStore {
   pxPerMm = 1;
   /** covered labels are looking for a place that is seen (viewer/PinSeeker.tsx) */
   seeking = false;
+  /** the graphics card has not yet told what covers the pins in the picture drawn last (viewer/PinProbes.tsx) */
+  waiting = false;
   private states = new Map<string, PinState>();
   private probes = new Map<string, Landmark>();
   private listeners = new Set<() => void>();
