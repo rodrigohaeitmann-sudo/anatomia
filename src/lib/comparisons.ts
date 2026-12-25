@@ -1,4 +1,4 @@
-import type { Pack, PackView } from "@/data/packs";
+import { shortName, type Pack, type PackView } from "@/data/packs";
 import { armPoses, poseShort } from "@/lib/armPoses";
 import { allPacks, packEntry } from "@/lib/catalog";
 import { breastChoices, breastShort } from "@/lib/breastStates";
@@ -24,10 +24,11 @@ const alike = (a: string, b: string) => a === b || ALIKE.some((ids) => ids.inclu
 export const techniqueName = (title: string) => packName(title).replace(/ (na ptose grau [IVX]+|em G\d)$/, "");
 const packName = (title: string) => title.replace(/: passo a passo$/, "");
 
-/** What a side shows, for its caption: the view, and under it its pack with the shape and the arm, which may be all that differs. */
+/** What a side shows, for its caption: the view, and over it its pack (by its short name) with the shape and the arm, which may be all that differs. */
 export function captionOf(pack: Pack | null, view: PackView, breast: string | null, pose: string | null) {
-  const state = view.surgery ? [] : [breastShort(breast), ...(pose ? [poseShort(pose)] : [])];
-  return { title: view.title, detail: [pack ? packName(pack.title) : "Modo livre", ...state].join(" · ") };
+  const { title, detail } = pack ? { detail: undefined, ...shortName(pack) } : { title: "Modo livre", detail: undefined };
+  const state = view.surgery ? [detail] : [breastShort(breast), pose && poseShort(pose)];
+  return { title: view.title, detail: [title, ...state].filter(Boolean).join(" · ") };
 }
 
 const surgeryOf = (views: PackView[]) => views.find((view) => view.surgery)?.surgery?.technique ?? null;

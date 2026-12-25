@@ -257,7 +257,7 @@ export function Dots({ count, active, className }: { count: number; active: numb
   );
 }
 
-export function Stat({ label, value, unit, size = 22 }: { label: string; value: ReactNode; unit?: string; size?: number }) {
+export function Stat({ label, value, unit, note, size = 22 }: { label: string; value: ReactNode; unit?: string; /** another value of the same, under it */ note?: string; size?: number }) {
   return (
     <div className="min-w-0">
       <div className="text-[11px] font-semibold uppercase leading-tight tracking-[0.6px] text-muted">{label}</div>
@@ -267,6 +267,7 @@ export function Stat({ label, value, unit, size = 22 }: { label: string; value: 
         </span>
         {unit && <span className="text-[12.5px] text-muted">{unit}</span>}
       </div>
+      {note && <div className="tabular text-[12.5px] leading-tight text-muted">{note}</div>}
     </div>
   );
 }

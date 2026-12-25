@@ -469,10 +469,10 @@ function CameraHold({ signature, held }: { signature: string; held: MutableRefOb
   return null;
 }
 
-/** What a side of a comparison shows; on the still one, with the ways to swap them and to leave. */
-function SideCaption({ title, detail, top, mobile, onSwap, onEnd }: { title: string; detail: string; top: number; mobile: boolean; onSwap?: () => void; onEnd?: () => void }) {
+/** What a side of a comparison shows; on the still one, with the ways to swap them and to leave. `wide`: the buttons of the viewer are not on this side. */
+function SideCaption({ title, detail, top, mobile, wide = false, onSwap, onEnd }: { title: string; detail: string; top: number; mobile: boolean; wide?: boolean; onSwap?: () => void; onEnd?: () => void }) {
   return (
-    <div data-written className={`glass absolute z-10 flex items-center gap-1 rounded-[18px] border border-line py-1 text-xs leading-tight text-ink-2 shadow-glass ${mobile ? "left-3" : "left-4"} max-w-[calc(100%-5.5rem)] ${onEnd ? "pl-3 pr-1" : "pointer-events-none px-3"}`} style={{ top }}>
+    <div data-written className={`glass absolute z-10 flex items-center gap-1 rounded-[18px] border border-line py-1 text-xs leading-tight text-ink-2 shadow-glass ${mobile ? "left-3" : "left-4"} ${wide ? "max-w-[calc(100%-2rem)]" : "max-w-[calc(100%-5.5rem)]"} ${onEnd ? "pl-3 pr-1" : "pointer-events-none px-3"}`} style={{ top }}>
       <span className="min-w-0 py-0.5">
         <span className="block text-[11px] text-muted">{detail}</span>
         <span className="font-semibold text-ink">{title}</span>
@@ -1416,7 +1416,7 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
       {beside && split && (
         <div className="absolute overflow-hidden" style={places.still}>
           <canvas ref={pictureRef} className="absolute inset-0 h-full w-full cursor-grab touch-none" role="img" aria-label={`${beside.detail}: ${beside.title}`} />
-          <SideCaption title={beside.title} detail={beside.detail} top={captionTop} mobile={mobile} onSwap={onSwapSides} onEnd={onEndComparison} />
+          <SideCaption title={beside.title} detail={beside.detail} top={captionTop} mobile={mobile} wide={split === "columns"} onSwap={onSwapSides} onEnd={onEndComparison} />
           <div className={`pointer-events-none absolute bg-line ${split === "rows" ? "inset-x-0 bottom-0 h-px" : "inset-y-0 right-0 w-px"}`} aria-hidden />
         </div>
       )}

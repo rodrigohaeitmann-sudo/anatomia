@@ -15,9 +15,8 @@ import { layerGroups, type LayerPreset, type ViewerController } from "./useViewe
 const cm = (mm: number) => (mm / 10).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(Math.round(n))}`;
 
-/** Measurements of the operated breast in a state, as measured on the deformed model (build_breast.py). */
-export function breastStats(state: string | null) {
-  const m = measurementsOf(state);
+/** Measurements of the operated breast, as measured on the deformed model (build_breast.py) or on the result of an operation (build_mammaplasty_steps.py). */
+export function breastStats(m: { nippleToFoldMm: number; notchToNippleMm: number; nippleToFoldSkinMm: number; volumeMl: number }) {
   return [
     { label: "Mamilo × sulco", value: signed(m.nippleToFoldMm), unit: "mm" },
     { label: "Fúrcula–mamilo", value: cm(m.notchToNippleMm), unit: "cm" },
@@ -28,7 +27,7 @@ export function breastStats(state: string | null) {
 
 /** The same with the two distances across the chest: what the tape is laid for before a mammaplasty. */
 const allStats = (state: string | null) => {
-  const [nipple, notch, fold, volume] = breastStats(state);
+  const [nipple, notch, fold, volume] = breastStats(measurementsOf(state));
   return [nipple, notch, fold, { label: "Linha média–mamilo", value: cm(measurementsOf(state).nippleToMidlineMm), unit: "cm" }, { label: "Mamilo–mamilo", value: cm(betweenNipples(state)), unit: "cm" }, volume];
 };
 

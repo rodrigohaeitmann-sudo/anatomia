@@ -13,7 +13,7 @@ import type { Pack, PackFolder, PackGroup, PackLabel, PackView } from "@/data/pa
 import { measurementsOf } from "@/lib/breastStates";
 import { modelLandmarks } from "@/lib/modelConfig";
 import { onlyShown } from "@/lib/onlyShown";
-import { apartDistance, stepBranches, stepFramesOf, stepLowerPole, stepMeasurements, stepMeasures, stepPillarVolumes, stepPoints, stepStructuresOf, type StepMeasurements } from "@/lib/mammaplastySteps";
+import { apartDistance, stepBranches, stepFramesOf, stepLowerPole, stepMeasurements, stepMeasures, stepPillarVolumes, stepPoints, stepStructuresOf } from "@/lib/mammaplastySteps";
 
 type Measurements = {
   notchToAMm: number;
@@ -592,14 +592,7 @@ function stepNotesOf(t: CaseTechnique): StepText {
 }
 
 const tints = { excised: "#e9a27f", dermis: "#d97a82" };
-const signed = (mm: number) => `${cm(Math.abs(mm))} cm ${mm >= 0 ? "acima" : "abaixo"} do sulco`;
-/** Before and after, measured on the model as a tape would. */
-const beforeAfter = (m: { before: StepMeasurements; after: StepMeasurements }) => [
-  `Mamilo: ${signed(m.before.nippleToFoldMm)} → ${signed(m.after.nippleToFoldMm)}`,
-  `Fúrcula–mamilo: ${cm(m.before.notchToNippleMm)} → ${cm(m.after.notchToNippleMm)} cm`,
-  `Mamilo–sulco sobre a pele: ${cm(m.before.nippleToFoldSkinMm)} → ${cm(m.after.nippleToFoldSkinMm)} cm`,
-  `Projeção: ${cm(m.before.projectionMm)} → ${cm(m.after.projectionMm)} cm; volume ≈ ${Math.round(m.before.volumeMl / 10) * 10} → ${Math.round(m.after.volumeMl / 10) * 10} mL`,
-];
+const besideFold = (mm: number) => `${cm(Math.abs(mm))} cm ${mm >= 0 ? "acima" : "abaixo"} do sulco`;
 const stepNote = "Modelo geométrico em pé, não simulação física: a pele que fica se fecha nas linhas de sutura e a mama toma as proporções médias publicadas depois da operação, sem edema nem retração da cicatriz";
 /** cm: what is usually marked between the areola and the fold */
 const PILLAR_MARKED = [4.5, 6];
@@ -826,7 +819,8 @@ function stepViews(key: string): PackView[] {
     // only skin, nipple and scars: shown at once (the closure, before this view, is where the tissue moves)
     surgery: surgery(last, { replayFrom: null, instant: true, caption: "Resultado esperado" }),
     relations: [
-      ...beforeAfter(result),
+      // (the other measures before and after are in the card of the view: ViewMeasures)
+      `Mamilo: ${besideFold(result.before.nippleToFoldMm)} antes, ${besideFold(result.after.nippleToFoldMm)} depois. Projeção da mama: ${cm(result.before.projectionMm)} cm antes, ${cm(result.after.projectionMm)} cm depois`,
       `Aréola: ${cm(sizes.areolaNowMm)} cm antes, ${cm(sizes.areolaResultMm)} cm depois`,
       ...(sizes.verticalScarMm ? [`Pilar vertical (aréola–sulco, na cicatriz): ${cm(sizes.verticalScarMm)} cm${sizes.verticalScarMm > 10 * PILLAR_MARKED[1] ? `. Costuma-se marcar de ${PILLAR_MARKED.map((value) => cm(10 * value)).join(" a ")} cm; o polo inferior se alonga nos meses seguintes` : ""}`] : []),
       ...(lowerPole ? [`Polo inferior visto de frente: largura ÷ comprimento = ${lowerPole.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}. Meio círculo dá 1,73; a média publicada depois da operação é 1,9 na cicatriz vertical e 2,05 no T invertido (Swanson, 2013)`] : []),

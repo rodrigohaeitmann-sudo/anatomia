@@ -9,7 +9,8 @@ import { learned } from "@/lib/quiz";
 import { optionKinds, questionIds, type OptionKind } from "@/lib/quizQuestions";
 import { FREE_PACK, useNotes, useProgress, useQuizStore, useSettings, type Note, type TextSize } from "@/lib/store";
 import { poseShort } from "@/lib/armPoses";
-import { breastShort } from "@/lib/breastStates";
+import { breastShort, measurementsOf } from "@/lib/breastStates";
+import { stepMeasurements } from "@/lib/mammaplastySteps";
 import { relativeDay } from "@/lib/text";
 import { isLong, VIEW_ROOM, VIEW_SIZES } from "@/lib/textWidth";
 import { Cover } from "@/components/ui/Cover";
@@ -116,14 +117,18 @@ export function ViewLegend({ ctl }: { ctl: ViewerController }) {
   );
 }
 
-/** Measurements of the breast in views about its shape (ptosis), as on the model. */
+/** Measurements of the breast in views about its shape (ptosis), as on the model; in those of an operation, before it, and in its result what is expected beside what there was. */
 export function ViewMeasures({ ctl, columns = 2 }: { ctl: ViewerController; columns?: 2 | 4 }) {
   if (!ctl.breastSettled && !ctl.view.breast) return null;
-  const stats = breastStats(ctl.breastSettled);
+  const { surgery } = ctl.view;
+  const result = (surgery?.instant && stepMeasurements(surgery.technique)) || null; // (a reconstruction has none)
+  const before = breastStats(result ? result.before : measurementsOf(ctl.breastSettled));
+  const stats = result ? breastStats(result.after) : before;
   return (
     <div className={cx("grid gap-3 rounded-2xl bg-surface-alt px-4 py-3.5", columns === 4 ? "grid-cols-4" : "grid-cols-2")}>
-      {stats.map((item) => (
-        <Stat key={item.label} label={item.label} value={item.value} unit={item.unit} size={20} />
+      {surgery && <Lbl as="h3" className="col-span-full">{result ? "Resultado esperado" : "Antes da cirurgia"}</Lbl>}
+      {stats.map((item, k) => (
+        <Stat key={item.label} label={item.label} value={item.value} unit={item.unit} note={result ? `antes, ${before[k].value}` : undefined} size={20} />
       ))}
     </div>
   );
