@@ -321,10 +321,10 @@ export function SearchResults({ hits, query, onPick, filter }: { hits: SearchHit
                       {hit.kind === "structure" ? <span className="h-3 w-3 rounded-full shadow-[inset_0_0_0_1px_rgba(34,28,32,.18)]" style={{ background: hit.color }} /> : <Icon name={hitIcon[hit.kind]} size={18} />}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-[15.5px] font-semibold">
+                      <div className="line-clamp-2 text-[15.5px] font-semibold leading-snug">
                         <Highlight text={hit.title} query={query} />
                       </div>
-                      <div className="mt-px truncate text-[13px] text-muted">{hit.sub}</div>
+                      <div className="mt-px line-clamp-2 text-[13px] leading-snug text-muted">{hit.sub}</div>
                     </div>
                     <Icon name="chevR" size={17} color="#B6ADB1" />
                   </button>

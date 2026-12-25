@@ -355,6 +355,7 @@ const latissimusViews: PackView[] = [
 const latissimusPack: Pack = {
   id: "grande-dorsal-passo-a-passo",
   title: "Retalho do grande dorsal",
+  short: { title: "Grande dorsal", detail: "Retalho" },
   summary: "Fuso transverso na linha do sutiã, liberação do músculo, pedículo toracodorsal, túnel axilar, implante e inserção da ilha girada no defeito da mastectomia.",
   views: latissimusViews.map(onlyShown),
 };

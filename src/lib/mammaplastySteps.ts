@@ -87,11 +87,25 @@ Object.entries(techniques).forEach(([key, item]) => Object.entries(item.points).
  * this distance (PackView.distance). They go from the upper pole down to the lowest point of the pieces.
  */
 const UPPER_POLE_MM = 90;
+/**
+ * The closure looks at "step:<technique>:closing". The camera of a sequence turns round "centre", halfway between the old
+ * and the new place of the nipple (and this deep to it): where the nipple climbs far, that is well below the breast that is
+ * left, and the closure looks this far under the new nipple instead, as in the smaller breasts.
+ */
+const CENTRE_DEEP_MM = 30;
+const UNDER_NIPPLE_MM = 36;
 /** distance at which one millimetre more fits: what is shown takes two thirds of the height, and the timeline lies below it */
 const PER_MM = 0.0025;
 const apart = new Map<string, number>();
 Object.entries(techniques).forEach(([key, { min, max, points }]) => {
-  const [, y, z] = points.centre;
+  const [x, y, z] = points.centre;
+  const { nac } = points;
+  if (nac) {
+    const deep = CENTRE_DEEP_MM * modelLandmarks.unitsPerMm;
+    const nipple = [2 * x - nac[0], 2 * y - nac[1], 2 * (z + deep) - nac[2]];
+    const under = nipple[1] - UNDER_NIPPLE_MM * modelLandmarks.unitsPerMm;
+    stepPoints[`step:${key}:closing`] = y >= under ? [x, y, z] : [nipple[0], under, nipple[2] - deep];
+  }
   const top = y + UPPER_POLE_MM * modelLandmarks.unitsPerMm;
   stepPoints[`step:${key}:apart`] = [(min[0] + max[0]) / 2, (top + min[1]) / 2, z];
   apart.set(key, ((top - min[1]) / modelLandmarks.unitsPerMm) * PER_MM);

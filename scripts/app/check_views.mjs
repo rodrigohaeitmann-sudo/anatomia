@@ -7,7 +7,10 @@
  * A view is a list of names: structures, landmarks, steps, poses. A name with a typo or left behind by a change of the
  * model gives no error in the app, only a label that never shows or points to something else. Here each of them has to
  * exist, what a view emphasises, tints or labels has to be among the structures it shows, and no list says a thing twice.
- * The pill of every label says a whole name, on the computer and on the phone (src/lib/pillText.ts).
+ * The pill of every label says a whole name, on the computer and on the phone (src/lib/pillText.ts), and the titles of the
+ * packs and of the views fit in the viewer on a phone (src/lib/textWidth.ts). The labels are laid out on phones of three
+ * sizes with their points here and there (src/lib/pinLayout.ts): no name over another, under a button or over what is
+ * written on the picture, and on a usual phone hardly any reduced to its number.
  * With the meshes of the model decoded (assets/build/model-meshes), labels are also placed: one that lands far from
  * where it was meant to is reported, and so is the name of a face of a cut that the plane does not open there. The cards are checked too: every structure of the anatomy has its name in English
  * (and in Latin, where the Terminologia Anatomica has one), its source and licence; every landmark a whole card.
@@ -22,7 +25,7 @@ register("./ts-hook.mjs", import.meta.url);
 const THREE = await import("three");
 const { axisComponent, computeSection, sectionPlane } = await import("@/lib/sectioning");
 const { cutFaceOf } = await import("@/lib/sectionPlaces");
-const { allPacks, packGroups, packFolders } = await import("@/data/packs");
+const { allPacks, packFolders, packGroups, shortName } = await import("@/data/packs");
 const { hybridTorsoModel, modelMeshes, modelStructures, modelLandmarks } = await import("@/lib/modelConfig");
 const { cutPoint, resolvePoint } = await import("@/components/viewer/shared");
 const { surgicalSpaces, manipulations } = await import("@/data/surgicalSpaces");
@@ -34,12 +37,16 @@ const { hiddenInSteps } = await import("@/lib/surgeryVisibility");
 const { StepTrack } = await import("@/lib/stepPlayer");
 const { captionOf, comparisonsOf } = await import("@/lib/comparisons");
 const { planPoints } = await import("@/data/mammaplasty");
+const { planFiles } = await import("@/data/planCases");
 const { structureNames } = await import("@/data/nomenclature");
 const { layerLandmarks } = await import("@/lib/anatomyLayers");
 const { landmarkDetail, landmarkFacts, landmarkMeasure, landmarkReference } = await import("@/lib/landmarkCards");
 const { modelSources, sourceOf } = await import("@/lib/modelSources");
 const { coverFiles, coverView } = await import("@/lib/catalog");
 const { MAX_COMPACT_TEXT, MAX_TEXT, pillText, pillTextWidth } = await import("@/lib/pillText");
+const { placePins } = await import("@/lib/pinLayout");
+const { viewAnnotations } = await import("@/lib/annotations");
+const { linesOf, PACK_ROOM, PACK_ROOM_390, PACK_SIZES, textWidth, VIEW_ROOM, VIEW_SIZES } = await import("@/lib/textWidth");
 
 /** a label may land this far from the point it names, between its place in the text and the nearest vertex of its structure */
 const FAR_MM = 90;
@@ -52,6 +59,11 @@ const OFF_PLANE_MOVED_MM = 15;
 
 /** a label on a piece of an operation is given at one of its vertices (mm), where the first frame has it: the app follows it from there */
 const OFF_PIECE_MM = 4;
+/** the lines of a marking are drawn this thick (mm, radius) */
+const MARK_RADIUS_MM = 0.75;
+
+/** width of regular text against that of semibold, which is measured */
+const REGULAR = 0.95;
 
 /** what a view may draw (triangles) and the model file weigh (bytes), by its two levels of detail */
 const BUDGET = {
@@ -135,7 +147,14 @@ for (const technique of new Set(stepMeshTechnique.values())) {
   for (const { name, structure } of modelMeshes.filter((mesh) => stepMeshTechnique.get(mesh.name) === technique)) pieces.set(structure, [...(pieces.get(structure) ?? []), { rest: steps.get(name).positions[0] }]);
 }
 let stepLabels = 0;
+let lineLabels = 0;
 let faces = 0;
+/** The lines and marks of a marking (their middle, at rest) by their distance to a place: the app gives the label to the nearest. */
+const nearestMarks = (structure, place) =>
+  planFiles
+    .filter((plan) => plan.structures[structure])
+    .flatMap(({ structures: own, geometry }) => own[structure].meshNames.map((mesh) => ({ mesh, mm: nearestVertex({ rest: geometry[mesh].points }, { x: place[0], y: place[1], z: place[2] })[0] ** 0.5 / mm })))
+    .sort((a, b) => a.mm - b.mm);
 /**
  * The names of a view with a cut, in the shape of the breast it shows: those of the faces, each on its structure, near the
  * place it was written for; and of the others none that the cut took away with all of its mesh.
@@ -194,6 +213,10 @@ for (const { pack } of allPacks) {
   where = pack.id;
   once("vista", pack.views.map((view) => view.id));
   if (!pack.title || !pack.summary) say("sem título ou resumo");
+  // on a phone: its name and how far the reader is at the top, one line each; the title of each view below, in two lines at most
+  const { title: name, detail } = shortName(pack);
+  if (textWidth(name, PACK_SIZES[1]) > PACK_ROOM || textWidth(name, PACK_SIZES[0]) > PACK_ROOM_390) say(`"${name}" não cabe no alto da tela do celular`);
+  if (textWidth(`${detail ? `${detail} ·` : "Vista"} ${pack.views.length} de ${pack.views.length}`, 12) * REGULAR > PACK_ROOM) say(`"${detail}" não cabe no alto da tela do celular`);
   for (const view of pack.views) {
     views += 1;
     where = `${pack.id}/${view.id}`;
@@ -204,6 +227,7 @@ for (const { pack } of allPacks) {
       for (const id of ids) if (known(what, id) && !shown.has(id)) say(`${what}: ${id} não está entre as estruturas da vista`);
     };
     if (!view.title || !view.description) say("sem título ou descrição");
+    if (linesOf(view.title, VIEW_SIZES[1], VIEW_ROOM) > 2) say(`o título "${view.title}" não cabe em duas linhas no celular`);
     if (!orientations.has(view.orientation)) say(`orientação ${view.orientation}`);
     view.structures.forEach((id) => known("estruturas", id));
     once("estrutura", view.structures);
@@ -265,6 +289,13 @@ for (const { pack } of allPacks) {
         stepLabels += 1;
         const off = Math.sqrt(Math.min(...pieces.get(point.structure).map((piece) => nearestVertex(piece, { x: near[0], y: near[1], z: near[2] })[0]))) / mm;
         if (off > OFF_PIECE_MM) say(`${what}: ${point.near} está a ${Math.round(off)} mm da peça no primeiro quadro`);
+      }
+      // the name of a line of a marking (a point has a note, a line has none) stands on that line, and no other mark is nearer
+      if (planPoints[point.near]?.note === "") {
+        lineLabels += 1;
+        const [own, other] = nearestMarks(point.structure, near);
+        if (own.mm > 0.1) say(`${what}: ${point.near} está a ${own.mm.toFixed(1)} mm de ${own.mesh}`);
+        if (other && other.mm < 2 * MARK_RADIUS_MM) say(`${what}: ${other.mesh} passa a ${other.mm.toFixed(1)} mm do ponto do rótulo`);
       }
       // where it lands, at rest (points of a plan or of a step belong to that state of the breast)
       if (!near || point.near in stepPoints || point.near in planPoints || !existsSync(meshes)) continue;
@@ -415,6 +446,45 @@ for (const { pack } of allPacks) if (!covers.includes(`${pack.id}--${coverView(p
 for (const file of covers) if (!kept.delete(file)) say(`falta public/covers/${file}: npm run covers`);
 for (const file of kept) say(`public/covers/${file} não é de nenhuma vista`);
 
+// ---- the labels of every view on a phone, with their points anywhere between the bars: names whole and apart ----
+const PHONES = [[320, 496], [360, 568], [390, 772]];
+/** share of the labels that have to show their name on the last of these phones, and tries for each view */
+const NAMED = 0.97;
+const TRIES = 8;
+const BARS = { top: 71, bottom: 205, right: 64, rightUntil: 270 };
+const caption = { x: 12, y: 81, w: 220, h: 30 };
+let seed = 1;
+const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+const over = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+let named = 0;
+for (const [width, height] of PHONES) {
+  const tally = { names: 0, all: 0 };
+  const buttons = { x: width - BARS.right, y: BARS.top, w: BARS.right, h: BARS.rightUntil - BARS.top };
+  for (const { pack } of allPacks) {
+    for (const view of pack.views) {
+      where = `${pack.id}/${view.id} num celular de ${width} px`;
+      const entries = new Map(viewAnnotations(view, spaces.get(view.space) ?? null).map((entry) => [entry.key, entry]));
+      const wrong = new Set();
+      for (let i = 0; i < TRIES; i++) {
+        const pins = [...entries.keys()].map((key) => ({ key, x: 40 + random() * (width - 80), y: BARS.top + 40 + random() * (height - BARS.top - BARS.bottom - 80), visible: true, state: "front" }));
+        const placed = placePins(pins, entries, { width, height, insets: BARS, written: [caption] }, true, true, null, new Map());
+        const names = placed.filter((pin) => pin.dot);
+        tally.all += placed.length;
+        tally.names += names.length;
+        names.forEach((pin, j) => {
+          if (pin.x < 0 || pin.x + pin.w > width || pin.y < BARS.top || pin.y + pin.h > height - BARS.bottom) wrong.add("um nome sai da área livre");
+          if (over(pin, caption) || over(pin, buttons)) wrong.add("um nome fica sobre a legenda ou sob os botões");
+          if (names.slice(j + 1).some((other) => over(pin, other))) wrong.add("um nome fica sobre outro");
+        });
+      }
+      wrong.forEach(say);
+    }
+  }
+  named = tally.names / tally.all;
+}
+where = "rótulos no celular";
+if (named < NAMED) say(`só ${Math.round(named * 100)}% mostram o nome (os outros, um número)`);
+
 problems.forEach((line) => console.log(line));
-console.log(`${views} vistas, ${covers.length} capas, ${labels} rótulos e pontos de zona${existsSync(meshes) ? `, ${placed.size} postos sobre as malhas, ${stepLabels} nas peças das operações, ${faces} em faces de corte` : " (sem as malhas decodificadas: posições não conferidas)"}; ${anatomy.length} nomes de estruturas, ${layerLandmarks.length} fichas de marcos, ${tracks} linhas do tempo, ${pairs} comparações; a vista mais pesada: ${heaviest.join(", ")}: ${problems.length ? `${problems.length} problemas` : "ok"}`);
+console.log(`${views} vistas, ${covers.length} capas, ${labels} rótulos e pontos de zona${existsSync(meshes) ? `, ${placed.size} postos sobre as malhas, ${stepLabels} nas peças das operações, ${lineLabels} nas linhas das marcações, ${faces} em faces de corte` : " (sem as malhas decodificadas: posições não conferidas)"}; ${Math.round(named * 100)}% com o nome no celular; ${anatomy.length} nomes de estruturas, ${layerLandmarks.length} fichas de marcos, ${tracks} linhas do tempo, ${pairs} comparações; a vista mais pesada: ${heaviest.join(", ")}: ${problems.length ? `${problems.length} problemas` : "ok"}`);
 process.exit(problems.length ? 1 : 0);

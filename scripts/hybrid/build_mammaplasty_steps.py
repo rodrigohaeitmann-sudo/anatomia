@@ -1886,12 +1886,6 @@ def build(kind: str, case: str, item: dict, st, front, inverse, rest, mound_ml: 
         extra_points["measure-bc"] = [round(float(x) * MM, 5) for x in across_k0[len(across_k0) // 2]]
     v_, f_ = merge(measures)
     w.add(f"mamo_{key}_step_measures", sid("measures"), "Medidas", COLORS["measure"], 1.0, "marking", f_, static(v_))
-    for name, xs in item["lines"].items():
-        xs = np.asarray(xs, float)
-        s_ = np.r_[0, np.cumsum(np.linalg.norm(np.diff(xs, axis=0), axis=1))]
-        mid = np.array([np.interp(s_[-1] / 2, s_, xs[:, 0]), np.interp(s_[-1] / 2, s_, xs[:, 1])])
-        # the marking of the plans is a rest-pose structure: its anchors are rest points
-        extra_points[f"line:{name}"] = [round(float(x) * MM, 5) for x in ch.to_model(st.skin(mid[None]))[0]]
 
     # ---- scars of the result ---------------------------------------------------------------------------------------
     scars = scar_lines(tech)

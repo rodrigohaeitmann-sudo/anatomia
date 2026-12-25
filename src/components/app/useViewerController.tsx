@@ -25,6 +25,7 @@ import { isRight, questionIds, questionOf, type Question } from "@/lib/quizQuest
 import { addFinding, deleteFinding, reviewLandmark, updateFinding, useReview, type Finding, type FindingAspect } from "@/lib/review";
 import { axisComponent } from "@/lib/sectioning";
 import { addNote, FREE_PACK, FREE_VIEW, readQuiz, recordAnswer, recordState, recordVisit, updateNote, useNotes, useSettings, type Note } from "@/lib/store";
+import type { PinRoom } from "@/lib/pinLayout";
 import { ARM_SKIN, showsArms, TRUNK_SKIN } from "@/lib/skinParts";
 import { StepPlayer, StepTrack } from "@/lib/stepPlayer";
 import { listedInSteps } from "@/lib/surgeryVisibility";
@@ -1050,7 +1051,7 @@ export function useViewerController({ compact, active }: { compact: boolean; act
     scene: JSON.stringify([viewKey, breastSettled, poseSettled, cut, dissection, shownStudy.proximity, selected, userTranslucent, stepPrefs?.skin, player.now().level, Object.keys(visibility).filter((id) => visibility[id])]),
   });
 
-  const renderViewer = (layout: "mobile" | "desktop", insets?: { top: number; bottom: number; right: number }, options?: { notes?: boolean; labels?: boolean }) =>
+  const renderViewer = (layout: "mobile" | "desktop", insets?: PinRoom["insets"], options?: { notes?: boolean; labels?: boolean }) =>
     lowPower === null ? null : (
       <AnatomyViewer
         view={view}

@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { anatomyDetails } from "@/data/anatomyDetails";
 import { structureNames } from "@/data/nomenclature";
+import { shortName } from "@/data/packs";
 import { arSizes } from "@/lib/ar";
 import { modelStructures } from "@/lib/modelConfig";
 import { Btn, Circ, cx, Pick, Seg } from "@/components/ui/kit";
@@ -92,7 +93,7 @@ function OverCamera({ ctl }: { ctl: ViewerController }) {
       <div data-bar className="pointer-events-none absolute inset-x-3.5 top-[calc(env(safe-area-inset-top)+10px)] z-20 flex items-center gap-2.5">
         <Circ icon="x" onClick={ar.stop} label="Fechar a realidade aumentada" className="pointer-events-auto" />
         <div className="min-w-0 flex-1 rounded-full border border-line bg-surface/95 px-4 py-1.5 shadow-glass">
-          <div className="truncate text-[14.5px] font-semibold">{ctl.free ? "Modelo completo" : ctl.pack.title}</div>
+          <div className="truncate text-[14.5px] font-semibold">{ctl.free ? "Modelo completo" : shortName(ctl.pack).title}</div>
           <div className="truncate text-xs text-muted">{placed ? spoken(ar.scale) : "Realidade aumentada"}</div>
         </div>
         {placed && <Circ icon={ctl.labelsHidden ? "eyeOff" : "label"} onClick={ctl.toggleLabels} label={ctl.labelsHidden ? "Mostrar rótulos" : "Ocultar rótulos"} className="pointer-events-auto" />}

@@ -11,6 +11,7 @@ import type { AnatomyDetail } from "@/data/anatomyDetails";
 import { planCaseIds, planCaseSuffix, planFiles, type PlanCaseId } from "@/data/planCases";
 import type { Pack, PackFolder, PackGroup, PackLabel, PackView } from "@/data/packs";
 import { measurementsOf } from "@/lib/breastStates";
+import { modelLandmarks } from "@/lib/modelConfig";
 import { onlyShown } from "@/lib/onlyShown";
 import { apartDistance, stepBranches, stepFramesOf, stepLowerPole, stepMeasurements, stepMeasures, stepPillarVolumes, stepPoints, stepStructuresOf, type StepMeasurements } from "@/lib/mammaplastySteps";
 
@@ -62,7 +63,9 @@ type Dimensions = {
   /** how far point A was put above the nipple where the nipple is already at the height of the fold (ptosis I); else 0 */
   aRisenMm?: number;
 };
-type PlanFile = { case?: PlanCaseId; state: string; dimensions: Dimensions; techniques: Record<string, Technique>; points: Record<string, { rest: [number, number, number]; label: string; note: string }> };
+type PlanPoint = { rest: [number, number, number]; label: string; note: string };
+/** `geometry`: of the lines and marks drawn on the skin, the spots of their middle (three numbers each), evenly spaced on the standing breast */
+type PlanFile = { case?: PlanCaseId; state: string; dimensions: Dimensions; techniques: Record<string, Technique>; points: Record<string, PlanPoint>; structures: Record<string, { meshNames: string[] }>; geometry: Record<string, { points?: number[] }> };
 /** A technique in a case: `key` names its structures and views (pitanguy, pitanguy-g3, ...), `technique` its texts. */
 type CaseTechnique = Technique & { key: string; technique: TechniqueId; skin: SkinPattern; short: string; case: PlanCaseId; state: string; dims: Dimensions };
 
@@ -81,8 +84,30 @@ export const techniqueOf = (key: string): TechniqueId | undefined => techniques[
 /** Ptosis II is the reference case: its dimensions were the ones accepted in review. */
 const reference = plans.find((plan) => (plan.case ?? "ptose-2") === "ptose-2") ?? plans[0];
 const dims = reference.dimensions;
-/** Rest-pose anchors of the named points of every marking ("mamo:<technique key>:<point>"), in model units. */
-export const planPoints = Object.assign({}, ...plans.map((plan) => plan.points)) as Record<string, { rest: [number, number, number]; label: string; note: string }>;
+/** a name stands this far (mm) from the marks next to its line: at rest the limb to D runs along the fold */
+const CLEAR_MM = 4;
+/** Where the name of each line of a marking stands at rest: in the middle of the line or, when another mark is there, beside it. */
+function linePoints({ techniques: items, structures, geometry }: PlanFile): Record<string, PlanPoint> {
+  const spots = (mesh: string) => {
+    const { points = [] } = geometry[mesh];
+    return Array.from({ length: points.length / 3 }, (_, i) => points.slice(3 * i, 3 * i + 3) as PlanPoint["rest"]);
+  };
+  const meshOf = (key: string, line: string) => `mamo_${key}_${line.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ /g, "_")}`;
+  return Object.fromEntries(
+    Object.entries(items).flatMap(([key, { measurements }]) =>
+      Object.keys(measurements.linesMm).map((line) => {
+        const own = spots(meshOf(key, line));
+        const others = structures[`mamo-marking-${key}`].meshNames.filter((mesh) => mesh !== meshOf(key, line)).flatMap(spots);
+        const middle = (own.length - 1) / 2;
+        const outwards = own.map((_, i) => i).sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle));
+        const clear = outwards.find((i) => others.every((other) => Math.hypot(...other.map((value, k) => value - own[i][k])) > CLEAR_MM * modelLandmarks.unitsPerMm));
+        return [`mamo:${key}:${line}`, { rest: own[clear ?? outwards[0]], label: line, note: "" }];
+      }),
+    ),
+  );
+}
+/** Rest-pose anchors of the named points and lines of every marking ("mamo:<technique key>:<point or line>"), in model units. */
+export const planPoints = Object.assign({}, ...plans.map((plan) => ({ ...plan.points, ...linePoints(plan) }))) as Record<string, PlanPoint>;
 export const planState = reference.state;
 
 const cm = (mm: number) => (mm / 10).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -172,7 +197,8 @@ const caseWords: Record<PlanCaseId, CaseWords> = {
 };
 const planNoteOf = (t: CaseTechnique) => `Marcação e peças são desenhadas na mama em pé (${caseWords[t.case].breast}) e acompanham a forma da mama; os vasos e nervos são os da camada esquemática`;
 /** The large breasts are seen from a little farther away (cube root of the volume against ptosis II). */
-const zoomOf = (t: CaseTechnique) => Math.max(1, Math.cbrt(t.dims.moundMl / dims.moundMl));
+const farther = (volumeMl: number) => Math.max(1, Math.cbrt(volumeMl / dims.moundMl));
+const zoomOf = (t: CaseTechnique) => farther(t.dims.moundMl);
 /** hidden by the breast of a person who stands: its label is pale and its question is not asked */
 const FOLD_SCAR = "Cicatriz no sulco";
 const sides = ["medial", "lateral"] as const;
@@ -619,6 +645,8 @@ function stepViews(key: string): PackView[] {
   const common = { orientation: "frontal" as const, anchor: `step:${key}:centre`, distance: (ringSkin ? 0.48 : 0.55) * zoom, breast: t.state, follow: false };
   // the lower pole is seen from below; the periareolar ring, on the front of the breast, from the front
   const below = (distance: number) => (ringSkin ? {} : { orientation: "inferior" as const, distance: distance * zoom });
+  // the closure, by the size of the breast that is left
+  const closing = ringSkin ? {} : { orientation: "inferior" as const, anchor: `step:${key}:closing`, distance: 0.42 * farther(result.after.volumeMl), narrow: 1.2 };
   // the pattern on the skin: in a breast that hangs far down it climbs over its front, and is seen level and from a little
   // nearer the midline; in the others its limbs go under the breast
   const pattern = (distance: number) => (["ptose-3", "g3", "g4"].includes(t.state) ? { distance: distance * zoom, turn: [10, 0] as [number, number] } : below(distance));
@@ -632,9 +660,11 @@ function stepViews(key: string): PackView[] {
   const areolaText = `Aréola: ${cm(sizes.areolaNowMm)} cm, alargada pela hipertrofia → ${cm(sizes.areolaNewMm)} cm com o areolótomo`;
   const ascension = `Ascensão do complexo areolopapilar (mamilo → A, sobre a pele): ${cm(sizes.ascensionMm)} cm`;
   // (the fold is behind the breast that hangs over it: of its line only the ends are seen)
-  const lineLabels: PackLabel[] = Object.entries(s.lines).map(([line, text]) => ({ structure: marking, near: `step:${key}:line:${line}`, text: text.replace("{mm}", `${cm(m.linesMm[line] ?? 0)} cm`), ...(line === "sulco" && { behind: true }) }));
+  const lineLabels: PackLabel[] = Object.entries(s.lines).map(([line, text]) => ({ structure: marking, near: `mamo:${key}:${line}`, text: text.replace("{mm}", `${cm(m.linesMm[line] ?? 0)} cm`), ...(line === "sulco" && { behind: true }) }));
   const measureLabels: PackLabel[] = [label(measures, "measure-ascension", `Ascensão ${cm(sizes.ascensionMm)} cm`), ...(sizes.bcMm ? [label(measures, "measure-bc", `B–C ${cm(sizes.bcMm)} cm`)] : [])];
-  const seamLabels = (seams: string[]) => seams.map((seam) => ({ ...label(seam === "areola" ? areolaSuture : sutures, `seam-${seam}`, s.seams[seam]), ...(seam === "T" && COVERED_T.has(key) ? { behind: true as const } : {}) }));
+  // (the deep stitches are buried once they close: their name stands on the piece they start from, where it meets the other)
+  const seamPiece: Record<string, string> = { areola: areolaSuture, deep: own.has(medial) ? medial : pedicle };
+  const seamLabels = (seams: string[]) => seams.map((seam) => ({ ...label(seamPiece[seam] ?? sutures, `seam-${seam}`, s.seams[seam]), ...(seam === "T" && COVERED_T.has(key) ? { behind: true as const } : {}) }));
   const removed = ringSkin
     ? `Sai: ${m.resectionMl} mL de glândula (cerca de ${m.resectionG} g, ${m.resectionPct}% do monte); nenhuma pele é ressecada`
     : `Sai: ${m.resectionMl} mL de tecido (cerca de ${m.resectionG} g, ${m.resectionPct}% do monte) e a pele do padrão`;
@@ -746,10 +776,13 @@ function stepViews(key: string): PackView[] {
     .forEach((frame, index, stages) => {
       const stage = s.closure[frame.id];
       const covered = technique === "pitanguy" && ["sulco", "marca-areola"].includes(frame.id);
+      // a free graft is kept in moist gauze while the flaps are closed: it comes back, beside the breast, for its bed
+      const grafting = frame.id === "leito" || frame.id === "enxerto";
       // with the skin opaque only the surface counts: pieces and vessels stay inside
       const structures = stage.solid
         ? ["skin", "contralateral-breast", skin, nac, sutures, ...(graft ? [dermis] : [])]
         : ["skin", "contralateral-breast", skin, dermis, nac, ...(graft ? [] : [ring]), pedicle, medial, lateral, arteries, sutures];
+      if (graft && !grafting) structures.splice(structures.indexOf(nac), 1);
       if (!lateAreola || index === stages.length - 1) structures.push(areolaSuture);
       if (technique === "pitanguy" && ["sulco", "marca-areola", "abertura"].includes(frame.id)) structures.push(cover);
       if (frame.id === "marca-areola" || frame.id === "leito") structures.push(coverRing);
@@ -763,7 +796,7 @@ function stepViews(key: string): PackView[] {
       if (frame.id === "enxerto") labels.push(label(nac, "nac", "Enxerto (complexo areolopapilar)"));
       views.push({
         ...common,
-        ...below(0.42),
+        ...(grafting ? below(0.42) : closing),
         // the breast hangs over the suture of the fold: it is seen from further below, and so is, a little, the T of the
         // smaller breasts, tied while the limbs are open
         ...(frame.id === "sulco" ? { turn: [10, -35] as [number, number] } : stage.seams.includes("T") && !COVERED_T.has(key) && !["g3", "g4"].includes(t.state) ? { turn: [0, -12] as [number, number] } : {}),
@@ -773,7 +806,7 @@ function stepViews(key: string): PackView[] {
         structures,
         ...(stage.solid ? { solid: ["skin", skin, dermis, cover] } : { translucent: [skin, ...(graft ? [dermis] : [])] }),
         // the bed of the graft turns to dermis when it is de-epithelialised
-        tint: graft && ["leito", "enxerto"].includes(frame.id) ? { ...tint, [dermis]: tints.dermis } : tint,
+        tint: grafting ? { ...tint, [dermis]: tints.dermis } : tint,
         focus: stage.seams.includes("deep") ? [medial, lateral] : [],
         labels,
         surgery: surgery(frameOf(frame.id)),
@@ -802,7 +835,7 @@ function stepViews(key: string): PackView[] {
     ],
   });
   // only what this technique has: structures and label anchors differ (no resected skin, no pedicle)
-  return views.map((view) => onlyShown({ ...view, structures: view.structures.filter(mine), labels: view.labels?.filter((item) => mine(item.structure) && item.near in stepPoints) }));
+  return views.map((view) => onlyShown({ ...view, structures: view.structures.filter(mine), labels: view.labels?.filter((item) => mine(item.structure) && (item.near in stepPoints || item.near in planPoints)) }));
 }
 
 // cards of the step pieces (tap on the model)
@@ -938,6 +971,7 @@ export const mammaplastyStepPacksOf = (planCase: PlanCaseId): Pack[] =>
     return {
       id: `mamoplastia-${key}-passo-a-passo`,
       title: `${t.label}${caseWords[planCase].title}: passo a passo`,
+      short: { title: t.short, detail: caseWords[planCase].short.replace("grau ", "") },
       summary: `Na ${caseWords[planCase].breast} (${t.dims.moundMl} mL). Da marcação ao resultado esperado, com a paciente em pé: medidas da marcação, redução da aréola com o areolótomo, o que é ressecado, ${moves}, e o fechamento em etapas, com o que é suturado com o quê. Cada passo é animado a partir do anterior; "Rever" repete a animação.`,
       views: stepViews(key),
     };
@@ -956,6 +990,7 @@ const techniqueLine = (key: string) => {
 export const mammaplastyOverviewPack: Pack = {
   id: "mamoplastia-tecnica-por-grau",
   title: "Mamoplastia redutora: técnica por grau de ptose",
+  short: { title: "Técnica por grau", detail: "Mamoplastia" },
   summary:
     "Que técnica para que mama: da ptose grau I à gigantomastia, as técnicas modeladas em cada grau, com a subida do complexo areolopapilar, o peso da peça, o que fica da mama e as artérias que chegam ao mamilo. Cada grau tem o passo a passo de cada técnica, da marcação ao resultado.",
   views: planCaseIds.map((planCase) => {

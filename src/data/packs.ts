@@ -51,6 +51,8 @@ export type PackView = {
   anchorOffsetMm?: [number, number, number];
   /** < 1 = closer */
   distance?: number;
+  /** how much farther an upright phone stands in a step of an operation: 1.45 (the breast and what was taken from it, side by side) if not given */
+  narrow?: number;
   /** degrees the camera goes to its right and up from where the orientation puts it */
   turn?: [right: number, up: number];
   labels?: PackLabel[];
@@ -83,7 +85,16 @@ export type PackView = {
   translucent?: string[];
 };
 
-export type Pack = { id: string; title: string; summary: string; views: PackView[] };
+export type Pack = {
+  id: string;
+  title: string;
+  /** where the whole title has no room (the top of the viewer on a phone, the list of the last packs): a name, and what it leaves out */
+  short?: { title: string; detail?: string };
+  summary: string;
+  views: PackView[];
+};
+/** What names a pack where there is little room. */
+export const shortName = (pack: Pack): { title: string; detail?: string } => pack.short ?? { title: pack.title };
 export type PackGroup = { id: string; title: string; description: string; packs: Pack[] };
 /**
  * A folder of groups: on phones the library shows it as one entry whose groups are its subfolders (the reduction
@@ -441,6 +452,7 @@ export const packGroups: PackGroup[] = [
       {
         id: "vascular-mama",
         title: "Irrigação e inervação da mama",
+        short: { title: "Vasos e nervos", detail: "Mama" },
         summary: "Fontes arteriais (torácica interna, torácica lateral, toracoacromial, intercostais), os ramos que entram na mama, o septo de Würinger com seus ligamentos e a inervação do complexo areolopapilar.",
         views: [
           {
@@ -660,6 +672,7 @@ export const packGroups: PackGroup[] = [
       {
         id: "planos-reconstrucao",
         title: "Planos de reconstrução",
+        short: { title: "Reconstrução", detail: "Planos" },
         summary: "Plano pré-peitoral e loja subpeitoral: limites e estruturas em risco.",
         views: [
           {
@@ -801,6 +814,7 @@ export const packGroups: PackGroup[] = [
       {
         id: "marcos-axila",
         title: "Marcos anatômicos da axila",
+        short: { title: "Marcos da axila" },
         summary: "Nervos a preservar, eixo vascular e espaço interpeitoral.",
         views: [
           {
@@ -1004,6 +1018,7 @@ export const packGroups: PackGroup[] = [
       {
         id: "toracolateral",
         title: "Retalho toracolateral",
+        short: { title: "Toracolateral", detail: "Retalho" },
         summary: "Parede torácica lateral: pedículos (torácica lateral, perfurantes intercostais e toracodorsais) e zona doadora.",
         views: [
           {
@@ -1127,6 +1142,7 @@ export const packGroups: PackGroup[] = [
       {
         id: "espacos-ombro",
         title: "Espaços posteriores do ombro",
+        short: { title: "Espaços do ombro" },
         summary: "Espaços quadrangular e triangular e suas estruturas.",
         views: [
           {

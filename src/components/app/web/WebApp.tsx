@@ -87,10 +87,10 @@ function SearchPalette({ nav, onClose }: { nav: AppNav; onClose: () => void }) {
                   {hit.kind === "structure" ? <span className="h-3 w-3 rounded-full shadow-[inset_0_0_0_1px_rgba(34,28,32,.18)]" style={{ background: hit.color }} /> : <Icon name={hitIcon[hit.kind]} size={18} />}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[15px] font-semibold">
+                  <span className="line-clamp-2 text-[15px] font-semibold leading-snug">
                     <Highlight text={hit.title} query={query} />
                   </span>
-                  <span className="block truncate text-[13px] text-muted">{hit.sub}</span>
+                  <span className="line-clamp-2 text-[13px] leading-snug text-muted">{hit.sub}</span>
                 </span>
                 <span className="shrink-0 text-xs text-muted">{kindLabel[hit.kind]}</span>
               </button>

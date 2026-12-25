@@ -121,7 +121,7 @@ function TopBar({ ctl, nav, menu, onMenu }: { ctl: ViewerController; nav: AppNav
         {ctl.free ? "Modo livre" : ctl.group.title}
       </button>
       <Icon name="chevR" size={14} color="#B6ADB1" />
-      <h1 className="min-w-0 truncate text-base font-semibold">{ctl.free ? "Modelo completo" : ctl.pack.title}</h1>
+      <h1 className="min-w-0 truncate text-base font-semibold" title={ctl.free ? undefined : ctl.pack.title}>{ctl.free ? "Modelo completo" : ctl.pack.title}</h1>
       <div className="flex-1" />
       <ModeToggle options={modeOptions} value={ctl.mode} onChange={ctl.setMode} className="shrink-0 [&>button]:px-4 [&>button]:py-[7px] [&>button]:text-[13.5px]" />
       <Btn variant="ghost" full={false} leading="present" className="h-10 shrink-0 gap-2 whitespace-nowrap px-3.5 text-sm" onClick={() => nav.present(true)}>

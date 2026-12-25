@@ -11,6 +11,7 @@ import { FREE_PACK, useNotes, useProgress, useQuizStore, useSettings, type Note,
 import { poseShort } from "@/lib/armPoses";
 import { breastShort } from "@/lib/breastStates";
 import { relativeDay } from "@/lib/text";
+import { isLong, VIEW_ROOM, VIEW_SIZES } from "@/lib/textWidth";
 import { Cover } from "@/components/ui/Cover";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Circ, cx, Dots, Lbl, Stat, Switch } from "@/components/ui/kit";
@@ -76,7 +77,7 @@ export function ViewNav({ ctl, className }: { ctl: ViewerController; className?:
       <div className="flex items-center gap-2.5">
         <Circ icon="chevL" tone="warm" onClick={ctl.prevView} disabled={ctl.viewIndex === 0} label="Vista anterior" />
         <div className="min-w-0 flex-1 text-center">
-          <div className="truncate text-base font-semibold">{ctl.view.title}</div>
+          <div className={cx("font-semibold", isLong(ctl.view.title, VIEW_SIZES, VIEW_ROOM) ? "line-clamp-2 text-balance text-sm leading-[1.2] [@media(min-width:460px)]:text-base [@media(min-width:460px)]:leading-[1.2]" : "truncate text-base")}>{ctl.view.title}</div>
           {/* (in an operation the timeline tells how far it is) */}
           {!ctl.steps && (
             <div className="mt-1.5 flex justify-center">

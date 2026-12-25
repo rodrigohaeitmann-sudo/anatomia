@@ -1,6 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { shortName } from "@/data/packs";
+import { isLong, PACK_ROOM, PACK_SIZES } from "@/lib/textWidth";
 import { usePanelFocus } from "@/components/ui/focus";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Circ, cx, ModeToggle, ToolButton } from "@/components/ui/kit";
@@ -48,6 +50,7 @@ export function MobileViewer({ ctl, nav }: { ctl: ViewerController; nav: AppNav 
   const bottomRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const dockRef = useRef<HTMLDivElement>(null);
+  const columnRef = useRef<HTMLDivElement>(null);
   const card = Boolean(ctl.selected || ctl.selectedLandmark) && ctl.tool !== "note";
   // a tool that waits for taps takes the place of the text at the bottom, over the open panel if there is one; a question
   // with options has no room there, and waits until the panel is closed
@@ -62,7 +65,9 @@ export function MobileViewer({ ctl, nav }: { ctl: ViewerController; nav: AppNav 
   const promptRef = useRef<HTMLDivElement>(null);
   const promptSize = useElementSize(promptRef, prompting);
   const dock = useElementSize(dockRef);
+  const column = useElementSize(columnRef);
   const topInset = (topRef.current?.offsetTop ?? 8) + top.height + 6;
+  const columnTop = topInset + 4;
   // (the same with a short prompt and with a long answer, or the body would move from under the finger)
   const bottomInset = card ? Math.max(0, cardSize.height - dock.height) : prompting ? (tall ? promptSize.height + 18 : PROMPT_ROOM) : overlay ? bottom.height + 18 : 26;
   const meta = toolMeta(ctl);
@@ -70,28 +75,30 @@ export function MobileViewer({ ctl, nav }: { ctl: ViewerController; nav: AppNav 
   const toolBox = usePanelFocus<HTMLElement>(ctl.tool);
   usePanelFocus(card ? `${ctl.selectedLandmark ?? ctl.selected}` : null, cardRef);
   const leave = () => nav.back(ctl.free ? { name: "home" } : { name: "pack", packId: ctl.pack.id });
-  const subtitle = ctl.free ? (ctl.tool === "layers" || ctl.tool === "structures" ? `Modo livre · ${ctl.visibleCount} de ${ctl.listedCount} visíveis` : ctl.draft?.awaitingPoint ? "Toque no modelo para marcar" : "Toque em uma estrutura") : `Vista ${ctl.viewIndex + 1} de ${ctl.pack.views.length}${ctl.draft ? " · anotando" : ""}`;
+  const { title, detail } = ctl.free ? { title: "Modo livre", detail: undefined } : { detail: undefined, ...shortName(ctl.pack) };
+  const place = `${ctl.viewIndex + 1} de ${ctl.pack.views.length}`;
+  const subtitle = ctl.free ? (ctl.tool === "layers" || ctl.tool === "structures" ? `Modo livre · ${ctl.visibleCount} de ${ctl.listedCount} visíveis` : ctl.draft?.awaitingPoint ? "Toque no modelo para marcar" : "Toque em uma estrutura") : ctl.draft ? `Vista ${place} · anotando` : detail ? `${detail} · ${place}` : `Vista ${place}`;
 
   return (
     <div className="fixed inset-0 flex flex-col overflow-hidden bg-paper">
       <main className="relative min-h-0 flex-1">
         <h1 className="sr-only">{ctl.free ? "Modelo completo" : `${ctl.pack.title}: ${ctl.view.title}`}</h1>
-        {ctl.renderViewer("mobile", { top: topInset, bottom: bottomInset, right: 64 })}
+        {ctl.renderViewer("mobile", { top: topInset, bottom: bottomInset, right: 64, rightUntil: columnTop + column.height })}
         <div ref={topRef} className="absolute inset-x-3.5 top-[calc(env(safe-area-inset-top)+8px)] z-20 flex items-center gap-2.5">
           <Circ icon="chevL" tone="glass" onClick={leave} label="Voltar" />
           <button
             type="button"
             onClick={() => (ctl.free ? setSheet("info") : setSheet("views"))}
-            className="glass min-w-0 flex-1 rounded-full border border-line px-3.5 py-1.5 text-left shadow-glass"
+            className="glass min-w-0 flex-1 rounded-full border border-line px-2.5 py-1.5 text-left shadow-glass [@media(min-width:390px)]:px-3.5"
             aria-haspopup="dialog"
             aria-expanded={sheet === (ctl.free ? "info" : "views")}
           >
-            <div className="truncate text-[14.5px] font-semibold">{ctl.free ? "Modo livre" : ctl.pack.title}</div>
+            <div className={cx("truncate font-semibold", isLong(title, PACK_SIZES, PACK_ROOM) ? "text-[12.5px] [@media(min-width:390px)]:text-[14.5px]" : "text-[14.5px]")}>{title}</div>
             <div className="truncate text-xs text-muted">{subtitle}</div>
           </button>
           <ModeToggle glass options={modeOptions} value={ctl.mode} onChange={ctl.setMode} />
         </div>
-        <div className="absolute right-3.5 z-20 flex flex-col gap-2.5 short:gap-1.5" style={{ top: topInset + 4 }}>
+        <div ref={columnRef} className="absolute right-3.5 z-20 flex flex-col gap-2.5 short:gap-1.5" style={{ top: columnTop }}>
           <Circ icon="rotate" tone="glass" onClick={ctl.resetCamera} label="Centralizar o modelo" />
           <Circ icon={ctl.labelsHidden ? "eyeOff" : "label"} tone="glass" onClick={ctl.toggleLabels} label={ctl.labelsHidden ? "Mostrar rótulos" : "Ocultar rótulos"} active={false} />
           <Circ icon="present" tone="glass" onClick={() => nav.present(true)} label="Modo aula" />

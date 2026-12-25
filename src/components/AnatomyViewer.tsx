@@ -26,6 +26,7 @@ import { heldInBody, isReconstruction, stepArrows, stepFramesOf, stepReplacesOf,
 import { hiddenInSteps } from "@/lib/surgeryVisibility";
 import { frameWeight, type StepPlayer } from "@/lib/stepPlayer";
 import { endSwing, type Orbit } from "@/lib/orbit";
+import type { Area, PinRoom } from "@/lib/pinLayout";
 import { PinStore } from "@/lib/pinStore";
 import type { ArRun } from "@/lib/ar";
 import { calm } from "@/lib/calm";
@@ -99,7 +100,7 @@ type AnatomyViewerProps = {
   activePin?: string | null;
   onPin?: (key: string | null) => void;
   /** screen area covered by floating UI (px), used to keep the model centred in what is visible */
-  insets?: { top: number; bottom: number; right?: number };
+  insets?: PinRoom["insets"];
   study?: StudyState;
   selectedPart?: string | null;
   selectedLandmark?: string | null;
@@ -471,7 +472,7 @@ function CameraHold({ signature, held }: { signature: string; held: MutableRefOb
 /** What a side of a comparison shows; on the still one, with the ways to swap them and to leave. */
 function SideCaption({ title, detail, top, mobile, onSwap, onEnd }: { title: string; detail: string; top: number; mobile: boolean; onSwap?: () => void; onEnd?: () => void }) {
   return (
-    <div className={`glass absolute z-10 flex items-center gap-1 rounded-[18px] border border-line py-1 text-xs leading-tight text-ink-2 shadow-glass ${mobile ? "left-3" : "left-4"} max-w-[calc(100%-5.5rem)] ${onEnd ? "pl-3 pr-1" : "pointer-events-none px-3"}`} style={{ top }}>
+    <div data-written className={`glass absolute z-10 flex items-center gap-1 rounded-[18px] border border-line py-1 text-xs leading-tight text-ink-2 shadow-glass ${mobile ? "left-3" : "left-4"} max-w-[calc(100%-5.5rem)] ${onEnd ? "pl-3 pr-1" : "pointer-events-none px-3"}`} style={{ top }}>
       <span className="min-w-0 py-0.5">
         <span className="block text-[11px] text-muted">{detail}</span>
         <span className="font-semibold text-ink">{title}</span>
@@ -749,7 +750,7 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
   // ... and two views that turn round different points need both in the picture
   const facing = split && !focusAnchor ? beside?.model?.anchor : undefined;
   const between = facing ? Math.hypot(facing[0] - anchor[0], facing[1] - anchor[1], facing[2] - anchor[2]) : 0;
-  const distance = Math.max((view.distance ?? (space ? 0.8 : 1)) * (split === "columns" && view.cut ? 1.65 : split === "columns" || (mobile && view.surgery && !split) ? 1.45 : mobile && orientation === "profile" && !split ? 1.3 : mobile && view.cut && !split ? 1.2 : 1), between * (split === "columns" ? 0.9 : 0.45));
+  const distance = Math.max((view.distance ?? (space ? 0.8 : 1)) * (split === "columns" && view.cut ? 1.65 : split === "columns" ? 1.45 : mobile && view.surgery && !split ? view.narrow ?? 1.45 : mobile && orientation === "profile" && !split ? 1.3 : mobile && view.cut && !split ? 1.2 : 1), between * (split === "columns" ? 0.9 : 0.45));
   const frame = useMemo(() => framing(orientation, anchor, focusAnchor ? focus?.distance ?? 0.55 : distance, focus?.from, focusAnchor ? undefined : view.turn), [orientation, anchor, focusAnchor, distance, focus?.from, focus?.distance, view.turn]);
   /** the side of the body that the view shows */
   const seenFrom = useMemo(() => frame.position.clone().sub(frame.target), [frame]);
@@ -1368,6 +1369,21 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
   }, [covered]);
 
   const captionTop = (insets?.top ?? 0) + (mobile ? 10 : 16);
+  /** what is written over the picture (the caption of a step, the names of zones): the labels keep off it */
+  const [written, setWritten] = useState<Area[]>([]);
+  useLayoutEffect(() => {
+    const shell = shellRef.current;
+    if (!shell) return;
+    const items = [...shell.querySelectorAll("[data-written]")];
+    const read = () => {
+      const { left, top } = shell.getBoundingClientRect();
+      setWritten(items.map((item) => item.getBoundingClientRect()).map((box) => ({ x: box.left - left, y: box.top - top, w: box.width, h: box.height })));
+    };
+    // (called at once, and again when the letters or the picture change size)
+    const observer = new ResizeObserver(read);
+    [shell, ...items].forEach((item) => observer.observe(item));
+    return () => observer.disconnect();
+  }, [view, space, split, asked, labelMode, closed, skinOpaque, detail, captionTop]);
   /** the two halves of a comparison, between the bars of the phone */
   const [above, below] = [props.insets?.top ?? 0, props.insets?.bottom ?? 0];
   const half = `calc((100% - ${above + below}px) / 2)`;
@@ -1390,6 +1406,7 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
       width={shellSize.width}
       height={shellSize.height}
       insets={ar ? AR_BARS : insets ?? { top: 0, bottom: 0 }}
+      written={ar ? undefined : written}
     />
   );
 
@@ -1411,7 +1428,7 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
         {!split && Boolean(space || (view.zones && !asked && labelMode !== "hidden")) && (
           <div className="pointer-events-none absolute left-3 z-10 flex max-w-[calc(100%-5.5rem)] flex-col items-start gap-1.5" style={{ top: (insets?.top ?? 0) + 12 }}>
             {[...(asked || labelMode === "hidden" ? [] : view.zones ?? []), ...(space ? [space] : [])].map((named) => (
-              <span key={named.label} className="glass flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-xs font-semibold leading-tight text-ink shadow-glass">
+              <span key={named.label} data-written className="glass flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-xs font-semibold leading-tight text-ink shadow-glass">
                 {"color" in named && <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: named.color }} aria-hidden />}
                 {named.label}
               </span>
@@ -1550,6 +1567,7 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
         {split && !surgery && !asked?.pin && <SideCaption title={view.title} detail={detail ?? ""} top={captionTop} mobile={mobile} />}
         {surgery && !asked?.pin && (
           <div
+            data-written
             className={`glass absolute z-10 flex flex-wrap items-center gap-1.5 rounded-[18px] border border-line py-1 pl-3 pr-1 text-xs text-ink-2 shadow-glass ${mobile ? "left-3 max-w-[calc(100%-5.5rem)]" : split ? "left-4 max-w-[calc(100%-5.5rem)]" : "left-4 max-w-[60%]"}`}
             style={{ top: captionTop }}
           >

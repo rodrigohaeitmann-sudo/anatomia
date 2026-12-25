@@ -1,5 +1,6 @@
 "use client";
 
+import { shortName } from "@/data/packs";
 import { packEntry } from "@/lib/catalog";
 import { useProgress } from "@/lib/store";
 import { Icon, type IconName } from "@/components/ui/Icon";
@@ -78,9 +79,9 @@ export function WebSide({ nav, collapsed = false, onSearch }: { nav: AppNav; col
             if (!entry) return null;
             const seen = progress.visited[packId]?.length ?? 0;
             return (
-              <button key={packId} type="button" onClick={() => nav.openPack(packId)} className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm text-ink-2 hover:bg-surface-alt">
+              <button key={packId} type="button" title={entry.pack.title} onClick={() => nav.openPack(packId)} className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm text-ink-2 hover:bg-surface-alt">
                 <span className="h-[7px] w-[7px] shrink-0 rounded-full bg-rose" />
-                <span className="min-w-0 flex-1 truncate">{entry.pack.title}</span>
+                <span className="min-w-0 flex-1 truncate">{[entry.pack.short?.detail, shortName(entry.pack).title].filter(Boolean).join(" · ")}</span>
                 <span className="text-xs text-muted">
                   {seen}/{entry.pack.views.length}
                 </span>
