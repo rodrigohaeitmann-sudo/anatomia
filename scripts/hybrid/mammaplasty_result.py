@@ -219,8 +219,8 @@ class Rest:
     kappa is the skin radius at the nipple over RREF (so that 1 unit is about 1 mm of skin there). The outline of the
     breast skin (fold, sides, top of every column) is star-shaped about the nipple."""
 
-    def __init__(self, st) -> None:
-        self.st = st
+    def __init__(self, st, pen) -> None:
+        self.st, self.pen = st, pen  # the standing breast, the pen that draws on it (build_mammaplasty.Pen)
         self.kappa = float(st.skin_r(np.array([st.um]), np.array([0.0]))[0]) / RREF
         outline = np.vstack([np.c_[st.us, st.V[:, -1]], np.c_[st.us[::-1], st.V[::-1, 0]]])
         self.domain = Polygon(self.iso(outline)).buffer(0).simplify(0.05)
@@ -234,12 +234,10 @@ class Rest:
         iso = np.atleast_2d(np.asarray(iso, float))
         return np.c_[self.st.um + iso[:, 0] / self.kappa, iso[:, 1]]
 
-    def carry(self, chart_xs, step: float = 1.0) -> np.ndarray:
-        """A polyline of the standing chart (X, s) in isotropic rest coordinates: densified to follow the map, then
-        simplified (0.05 mm) so that the mesh made on it is not a fan of slivers."""
-        line = LineString(np.asarray(chart_xs, float))
-        dense = np.array([line.interpolate(d).coords[0] for d in np.arange(0, line.length, step)] + [line.coords[-1]])
-        return np.array(LineString(self.iso(self.st.skin(dense)[:, :2])).simplify(0.05).coords)
+    def carry(self, chart_xs) -> np.ndarray:
+        """Where the skin is cut along a line of the standing chart (X, s), in isotropic rest coordinates: where the pen
+        draws it (Pen.led), even both on the standing breast and at rest."""
+        return self.iso(self.pen.led(chart_xs)[:, :2])
 
     def standing(self, iso, lift: float = 0.0) -> np.ndarray:
         """Model-space points (mm) of the standing breast for isotropic rest points on the skin."""

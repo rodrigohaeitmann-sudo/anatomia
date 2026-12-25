@@ -271,9 +271,11 @@ Marcação (sobre a pele, em pé): ascensão do complexo areolopapilar 3,6 cm; B
 | Mamilo–sulco sobre a pele | 15,1 cm | 8,3 cm | 9,3 cm | 8,9 cm |
 | Pilar vertical (aréola–sulco, na cicatriz) | — | 5,8 cm | 6,8 cm | 5,6 cm (até o fim da cicatriz) |
 | Aréola | 5,6 cm | 4,2 cm | 4,2 cm | 4,2 cm |
-| Projeção | 10,6 cm | 6,7 cm | 7,5 cm | 6,9 cm |
-| Volume | 641 mL | 479 mL | 586 mL | 515 mL |
-| Pilares ou retalhos (medial / lateral) | — | 23 / 55 mL | 22 / 62 mL | 37 / 47 mL |
+| Projeção | 10,6 cm | 6,7 cm | 7,5 cm | 6,8 cm |
+| Volume | 641 mL | 479 mL | 586 mL | 507 mL |
+| Pilares ou retalhos (medial / lateral) | — | 23 / 55 mL | 22 / 62 mL | — / 47 mL |
+
+Na vertical não há pilar medial à parte: do lado do esterno sobram menos de 4 mL abaixo do pedículo, e a borda inferior dele faz esse papel, como descreve Hall-Findlay.
 
 O mamilo 1,5 cm acima do sulco e um polo inferior redondo visto de frente são as escolhas do resultado; o pilar vertical é o que essa forma dá, 5,6 a 6,8 cm, para a faixa de 4,5 a 6 cm que se costuma desenhar. No começo o polo inferior era encurtado para 40–44% do comprimento até o pilar medir 5 cm, o que o achatava numa base reta na altura do sulco; depois a sua altura foi 0,72 da projeção, e a mama, de perfil, ficava redonda, mas de frente parecia quadrada (`docs/plano-mamoplastia-tecnicas.md`, "Forma do resultado" e "Quarta revisão"). Fúrcula–mamilo e mamilo–sulco são medidos sobre a pele, como com a fita.
 

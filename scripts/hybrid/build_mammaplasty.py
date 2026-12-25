@@ -201,6 +201,8 @@ MARK_LIFT = 0.8  # the pen line lies on the skin of the standing breast (Pen)
 PEN_EVEN = 4.0  # over this length a line of the pen is as even as a hand draws it
 TAPE = 5.0  # and it is measured from point to point this far apart, as a tape lies on the skin
 UNDER_SKIN = 0.6  # mm: the pieces of tissue stay this far under it
+HIDDEN = (10.0, 25.0)  # mm behind the front of the breast: a line passes behind it, and is out of sight for good (seen_limb)
+SHEETS = 0.5  # mm: sheets of the skin this much further from a point than the nearest one are as near to it (under_skin)
 MARK_RADIUS = 0.75
 COLORS = {"marking": "#2536a8", "reference": "#111827", "pedicle": "#3fae6b", "resection": "#e08a2e"}
 
@@ -437,14 +439,21 @@ class Inverse:
 
     def under_skin(self, points: np.ndarray, depth: float = UNDER_SKIN, reach: float = 5.0) -> np.ndarray:
         """Points of the model that are less than `depth` under the skin of the standing breast, or up to `reach` out of it,
-        taken `depth` under it."""
+        taken `depth` under it. Where the skin is folded (beside the sternum) the sheet nearest to a point may be one that
+        looks towards it from the other side of the fold: a point stays as deep as the deepest of the sheets that are about
+        as near (within SHEETS mm) has it."""
         _, place, normal, tree = self.known_skin()
-        away, near = tree.query(points, distance_upper_bound=reach + depth)
-        out = points.copy()
-        close = np.nonzero(np.isfinite(away))[0]
-        n = normal[near[close]]
-        short = depth - ((place[near[close]] - points[close]) * n).sum(1)
-        out[close] -= np.maximum(short, 0.0)[:, None] * n
+        away, near = tree.query(points, k=32, distance_upper_bound=reach + depth)
+        out, close = points.copy(), np.nonzero(np.isfinite(away[:, 0]))[0]
+        away, near = away[close], near[close]
+        as_near = away <= away[:, :1] + SHEETS
+        near = np.where(as_near, near, near[:, :1])
+        short = depth - np.einsum("nkj,nkj->nk", place[near] - points[close, None], normal[near])
+        least = short.argmin(1)
+        row = np.arange(len(close))
+        # (on one sheet the nearest point decides)
+        least = np.where(np.einsum("nj,nj->n", normal[near[row, least]], normal[near[:, 0]]) > 0.5, 0, least)
+        out[close] -= np.maximum(short[row, least], 0.0)[:, None] * normal[near[row, least]]
         return out
 
     def newton(self, target: np.ndarray, q: np.ndarray, iterations: int) -> tuple[np.ndarray, np.ndarray]:
@@ -740,16 +749,23 @@ class EmptyPiece:
 # --------------------------------------------------------------------------------------------------
 # techniques
 # --------------------------------------------------------------------------------------------------
+def seen_limb(front: Front, limb: np.ndarray) -> np.ndarray:
+    """A vertical limb seen from the front, down to its lowest point. Under a short lower pole it goes on along the underside
+    to the meridian, across what the front shows of the breast and up to 8 cm behind it: there it ends at the lowest point
+    it reaches before it passes behind the breast."""
+    st = front.st
+    seen = st.seen(st.to_state(st.skin(limb)))
+    behind = front.top(seen[:, :2]) - seen[:, 2]
+    lowest = int(np.argmin(seen[:, 1]))
+    if behind[lowest] > HIDDEN[1]:
+        lowest = int(np.argmin(seen[: max(int(np.argmax(behind > HIDDEN[0])), 1), 1]))
+    return seen[: lowest + 1, :2]
+
+
 def frontal_pattern(front: Front, top: np.ndarray, lateral: np.ndarray, medial: np.ndarray) -> Polygon:
     """Skin pattern seen from the front: top line (medial to lateral) and the two limbs down to their lowest
     visible point, closed below the breast (what lies further along the limbs is on the hidden underside)."""
-    top_uv = front.project(np.atleast_2d(top))
-    sides = []
-    for limb in (lateral, medial):
-        uv = front.project(limb)
-        uv = uv[: int(np.argmin(uv[:, 1])) + 1]
-        sides.append(uv)
-    lat, med = sides
+    top_uv, lat, med = front.project(np.atleast_2d(top)), seen_limb(front, lateral), seen_limb(front, medial)
     closing = np.array([[lat[-1, 0], front.v0], [med[-1, 0], front.v0]])
     return Polygon(np.vstack([top_uv, lat, closing, med[::-1]])).buffer(0)
 
@@ -758,15 +774,20 @@ class Planner:
     """The techniques on one standing breast (one method per technique of TECHNIQUES). `design` (default_design / design_for): where the fold incision
     stops, how thin each pedicle is cut (pedicleDepthMm: mm of tissue under its skin; absent = full thickness) and how
     thick the skin flaps are left round the pattern (flapMm: the tissue under them is taken, down to the layer left on
-    the fascia; absent = only the wedges of the technique)."""
+    the fascia; absent = only the wedges of the technique). Of the pedicle each method gives its outline from the front
+    (`footprint`), where the tissue behind it is measured, and the lines of the skin that its de-epithelialised part spans
+    (`pedicleSkin`, chart; the common tangents close it: Technique.pedicle_skin of the steps)."""
 
     def __init__(self, st: Standing, front: Front, inverse: Inverse, design: dict | None = None) -> None:
         self.st, self.front, self.inverse = st, front, inverse
         self.design = design or default_design("ptose-2")
         self.nipple = st.chart_of_rest(st.um, 0.0)  # the nipple today, on the unrolled skin
-        self.rim = Polygon(front.project(st.ring(self.nipple, AREOLA_D / 2 + RIM)))
+        # the areola with its rim, which a pedicle carries, and the site of the new areola, round point A: on the skin, and seen
+        # from the front (of an areola that looks down the front shows only the upper part)
+        self.rim_ring, self.site_ring = st.ring(self.nipple, AREOLA_D / 2 + RIM), st.ring(np.array([0.0, 0.0]), AREOLA_D / 2)
+        self.rim = Polygon(front.project(self.rim_ring))
         self.areola_now = front.project(st.ring(self.nipple, AREOLA_D / 2))
-        self.new_areola = Polygon(front.project(st.ring(np.array([0.0, 0.0]), AREOLA_D / 2)))
+        self.new_areola = Polygon(front.project(self.site_ring))
         self.nipple_uv = front.project(self.nipple[None])[0]
         self.a_uv = front.project(np.array([[0.0, 0.0]]))[0]
         self.coarse = 2  # samples between the vertices of a piece
@@ -934,7 +955,7 @@ class Planner:
         wedges = self.wedges(points, pattern.union(superior))
         extra = self.thinned("pitanguy", pattern, superior, wedges)
         return {
-            "points": points, "lines": lines, "pattern": pattern, "footprint": superior, "baseOnOutline": True,
+            "points": points, "lines": lines, "pattern": pattern, "footprint": superior, "baseOnOutline": True, "pedicleSkin": [self.rim_ring, self.site_ring],
             "pedicle": self.pedicle([(superior, front.top, front.flap(SUPERIOR_THICKNESS))]), "stalk": (superior, [pattern, wedges]),
             "resection": self.piece([
                 (pattern.difference(superior), front.top, front.bottom_spare),
@@ -997,7 +1018,11 @@ class Planner:
                 ends += [us[i] + f * (us[i + 1] - us[i]), rows[i] + f * (rows[i + 1] - rows[i])]
             borders.append(ends)
         borders = np.array(borders)
-        return np.vstack([borders[:, :2], borders[::-1, 2:]])
+        # its foot lies on the fold (the pattern ends there), which hangs in a curve at rest: straight across from side to
+        # side the middle of the base of the pedicle would come out with the skin round it
+        under = us[(us > borders[0, 0]) & (us < borders[0, 2])]
+        foot = np.c_[under, np.interp(under, st.b.ch.us, st.b.fold) - 5.0]
+        return np.vstack([borders[:, :2], borders[::-1, 2:], foot[::-1]])
 
     def wise(self) -> dict:
         # The pedicle is the middle of the lower pole under the plane of the horizontal septum, which carries its vessels
@@ -1043,7 +1068,7 @@ class Planner:
         wedges = self.wedges(points, pattern)
         extra = self.thinned("wise", pattern, Polygon(), wedges)
         return {
-            "points": points, "lines": lines, "pattern": pattern, "footprint": hanging_part, "baseOnOutline": False,
+            "points": points, "lines": lines, "pattern": pattern, "footprint": hanging_part, "baseOnOutline": False, "pedicleSkin": [self.rim_ring],
             "skinBand": self.skin_band(half),
             # the root on the wall is held there in the steps, with the stalk
             "pedicle": pedicle, "stalk": (unary_union([hanging_part, root]), [pattern, wedges]),
@@ -1065,15 +1090,15 @@ class Planner:
         medial_border = np.vstack([lines["cúpula"][: len(lines["cúpula"]) // 2 + 1][::-1], lines["ramo medial"]])
         model_border = st.model(st.skin(medial_border))
         travelled = np.r_[0, np.cumsum(np.linalg.norm(np.diff(model_border, axis=0), axis=1))]
-        base = front.project(medial_border[travelled <= SUPEROMEDIAL_BASE])
-        superomedial = hull(base, np.array(self.rim.exterior.coords)).intersection(pattern).buffer(0)
+        border = medial_border[travelled <= SUPEROMEDIAL_BASE]
+        superomedial = hull(front.project(border), np.array(self.rim.exterior.coords)).intersection(pattern).buffer(0)
         lo, hi = st.b.fold_range
         lateral_side = front.hanging.difference(pattern).intersection(box(self.nipple_uv[0], front.v0, hi - FOLD_MARGIN, 200.0)).buffer(0)
         floor, thinned = self.pedicle_floor("vertical")
         extra = self.thinned("vertical", pattern, superomedial, lateral_side)
         behind = [(superomedial, floor, front.bottom_spare)] if thinned else []
         return {
-            "points": points, "lines": lines, "pattern": pattern, "footprint": superomedial, "baseOnOutline": True,
+            "points": points, "lines": lines, "pattern": pattern, "footprint": superomedial, "baseOnOutline": True, "pedicleSkin": [border, self.rim_ring],
             "pedicle": self.pedicle([(superomedial, front.top, floor)]), "stalk": (superomedial, [pattern, lateral_side]),
             "resection": self.piece([
                 (pattern.difference(superomedial), front.top, front.bottom_spare),
@@ -1099,7 +1124,7 @@ class Planner:
         wide = front.project(np.array([[-VERTICAL_HALF, DOME_BASE + 20.0], [VERTICAL_HALF, DOME_BASE + 20.0]]))
         keel = Polygon([apex, [wide[1, 0], KEEL_BASE], [wide[0, 0], KEEL_BASE]]).buffer(0)
         return {
-            "points": points, "lines": lines, "pattern": pattern, "footprint": superior, "baseOnOutline": True,
+            "points": points, "lines": lines, "pattern": pattern, "footprint": superior, "baseOnOutline": True, "pedicleSkin": [self.rim_ring, self.site_ring],
             # the skin of the dome is only de-epithelialised: the whole dome is the base of the pedicle
             "base": pattern.difference(below_dome).buffer(0),
             "pedicle": self.pedicle([(superior, front.top, front.flap(SUPERIOR_THICKNESS))]), "stalk": (superior, [pattern]),
@@ -1119,16 +1144,15 @@ class Planner:
         points, lines, _ = inverted_t(st, keyhole=True, fold_margin=self.design["foldMarginMm"])
         pattern = frontal_pattern(front, lines["fechadura"], lines["ramo lateral"], lines["ramo medial"])
         arc = lines["fechadura"]  # from the medial limb, over the top, to the lateral limb
-        medial_border = np.vstack([arc[: len(arc) // 2 + 1][::-1], lines["ramo medial"]])
-        base = front.project(medial_border)
-        superomedial = hull(base, np.array(self.rim.exterior.coords)).intersection(pattern).buffer(0)
+        border = np.vstack([arc[: len(arc) // 2 + 1][::-1], lines["ramo medial"]])
+        superomedial = hull(front.project(border), np.array(self.rim.exterior.coords)).intersection(pattern).buffer(0)
         floor, thinned = self.pedicle_floor("orlando")
         # the medial wedge does not undermine the base of the pedicle, where its vessels come in
         wedges = self.wedges(points, pattern.union(superomedial)).difference(self.supply("orlando").difference(pattern)).buffer(-4.0).buffer(4.0)
         extra = self.thinned("orlando", pattern, superomedial, wedges)
         behind = [(superomedial, floor, front.bottom_spare)] if thinned else []
         return {
-            "points": points, "lines": lines, "pattern": pattern, "footprint": superomedial, "baseOnOutline": True,
+            "points": points, "lines": lines, "pattern": pattern, "footprint": superomedial, "baseOnOutline": True, "pedicleSkin": [border, self.rim_ring],
             "pedicle": self.pedicle([(superomedial, front.top, floor)]), "stalk": (superomedial, [pattern, wedges]),
             "resection": self.piece([
                 (pattern.difference(superomedial), front.top, front.bottom_spare),
@@ -1155,7 +1179,7 @@ class Planner:
         ]).intersection(front.domain).buffer(0)
         under_ring, below_ring = wedge.intersection(region).buffer(0), wedge.difference(region).buffer(0)
         return {
-            "points": points, "lines": lines, "pattern": region, "footprint": region, "baseOnOutline": True,
+            "points": points, "lines": lines, "pattern": region, "footprint": region, "baseOnOutline": True, "pedicleSkin": [lines["anel"]],
             # the dermis is cut along the lower half of the ring (the way in); above the nipple it is left whole
             "base": region.intersection(box(-1e4, nv, 1e4, 1e4)).buffer(0),
             "pedicle": self.pedicle([(region.difference(wedge), front.top, front.bottom_full), (under_ring, front.top, front.flap(CENTRAL_THICKNESS))]), "stalk": (region, [wedge]),
@@ -1177,7 +1201,7 @@ class Planner:
         wedges = self.wedges(points, pattern)
         extra = self.thinned("thorek", pattern.union(site), Polygon(), wedges)
         return {
-            "points": points, "lines": lines, "pattern": pattern, "footprint": site, "baseOnOutline": False, "graft": True,
+            "points": points, "lines": lines, "pattern": pattern, "footprint": site, "baseOnOutline": False, "graft": True, "pedicleSkin": [self.site_ring],
             "pedicle": EmptyPiece(),
             "resection": self.piece([
                 (pattern.difference(site), front.top, front.bottom_spare),
@@ -1394,9 +1418,11 @@ class Pen:
     """The lines of the marking as they are drawn on the standing breast: on its skin as the app shows it (its mesh, every
     vertex where the breast map and the habitus take it), even along their way and told with a tape. The skin the patterns
     are designed on is rougher and lies a little over it. Along the fold, where the whole underside of the breast comes from
-    a few mm of skin, a line on that one goes to and fro and would be told up to half as long again."""
+    a few mm of skin, a line on that one goes to and fro and would be told up to half as long again. The skin is cut along
+    the same line (mammaplasty_result.Rest.carry)."""
 
     SPACING = 2.0
+    STIFF = 30.0  # how much a line would rather run evenly than through the design (Pen.led): waves under 3 cm give way
 
     def __init__(self, st: Standing) -> None:
         self.st, self.inverse = st.on_the_mesh(), Dressed(st)
@@ -1418,20 +1444,78 @@ class Pen:
 
     @staticmethod
     def spaced(p: np.ndarray, spacing: float) -> np.ndarray:
-        """A polyline with its points `spacing` apart."""
-        s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]
+        """A polyline with its points `spacing` apart on its way through space (its first three columns)."""
+        s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p[:, :3], axis=0), axis=1))]
         t = np.linspace(0, s[-1], max(int(round(s[-1] / spacing)), 1) + 1)
-        return np.stack([np.interp(t, s, p[:, k]) for k in range(3)], 1)
+        return np.stack([np.interp(t, s, p[:, k]) for k in range(p.shape[1])], 1)
 
-    def even(self, p: np.ndarray, closed: bool) -> np.ndarray:
-        """Points `SPACING` apart, evened along their line; the ends of an open one stay, and a bend keeps its radius."""
-        sigma, n = PEN_EVEN / self.SPACING, len(p)
+    @staticmethod
+    def even(p: np.ndarray, spacing: float, closed: bool) -> np.ndarray:
+        """Points `spacing` apart, evened along their line; the ends of an open one stay, and a bend keeps its radius."""
+        sigma, n = PEN_EVEN / spacing, len(p)
         pad = 0 if closed else min(n - 1, int(4 * sigma))
         whole = p[:-1] if closed else np.vstack([2 * p[0] - p[pad:0:-1], p, 2 * p[-1] - p[-2:-pad - 2:-1]])
         smooth = lambda x: gaussian_filter1d(x, sigma, axis=0, mode="wrap" if closed else "nearest")  # noqa: E731
         q = smooth(whole)
         q += smooth(whole - q)
-        return np.vstack([q, q[:1]]) if closed else q[pad:pad + n]
+        if closed:
+            return np.vstack([q, q[:1]])
+        q = q[pad:pad + n]
+        q[[0, -1]] = p[[0, -1]]
+        return q
+
+    def led(self, xs: np.ndarray, rounds: int = 40) -> np.ndarray:
+        """The spots of the skin at rest (chart) that a line of the chart passes over, SPACING apart on the standing breast.
+        The line is led over the skin: as near the design as it can run evenly both there and at rest, its ends held. Along
+        the fold a line that is even in only one of them is a comb in the other."""
+        radius = self.st.skin_r
+        flat = np.array([float(radius(np.array([self.st.um]), np.zeros(1))[0]) / RREF, 1.0])  # mm of skin at rest per mm of the chart
+        on = lambda uv: np.c_[uv, radius(uv[:, 0], uv[:, 1])]  # noqa: E731
+        line = np.atleast_2d(np.asarray(xs, float))
+        along = np.r_[0, np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))]
+        t = np.linspace(0, along[-1], int(along[-1] / 0.5) + 2)
+        spots = self.st.skin(np.stack([np.interp(t, along, line[:, k]) for k in range(2)], 1))[:, :2]
+        design = np.c_[self.stand(on(spots)), spots]
+        closed = bool(np.linalg.norm(design[0, :3] - design[-1, :3]) < 0.5)
+        design = self.spaced(self.even(self.spaced(design, 0.5), 0.5, closed), self.SPACING)
+        if closed:
+            design = design[:-1]
+        goal, uv, n = design[:, :3], design[:, 3:].copy(), len(design)
+        bend = np.roll(np.eye(n), 1, axis=1) - 2 * np.eye(n) + np.roll(np.eye(n), -1, axis=1)
+        moves = np.ones(n, bool)
+        if not closed:
+            bend, moves[[0, -1]] = bend[1:-1], False
+        stiff, moves = np.sqrt(self.STIFF), np.repeat(moves, 2)
+        standing, resting = stiff * np.kron(bend, np.eye(3)), stiff * np.kron(bend, np.eye(2))[:, moves]
+        off = lambda uv, at: np.r_[(at - goal).ravel(), stiff * (bend @ at).ravel(), stiff * (bend @ (uv * flat)).ravel()]  # noqa: E731
+        # least squares (Levenberg and Marquardt): what each spot moves on the breast per mm it moves at rest
+        at, h, damp, row = self.stand(on(uv)), 0.05, 1e-2, np.arange(n)
+        now = off(uv, at)
+        for _ in range(rounds):
+            slope = np.zeros((3 * n, 2 * n))
+            for k in range(2):
+                moved = (self.stand(on(uv + h * np.eye(2)[k] / flat)) - at) / h
+                for axis in range(3):
+                    slope[3 * row + axis, 2 * row + k] = moved[:, axis]
+            slope = slope[:, moves]
+            full = np.vstack([slope, standing @ slope, resting])
+            gram, pull, least = full.T @ full, full.T @ now, now @ now
+            for _ in range(8):
+                step = np.zeros(2 * n)
+                step[moves] = -np.linalg.solve(gram + damp * np.diag(np.diag(gram)), pull)
+                step = step.reshape(n, 2)
+                step *= min(1.0, 3.0 / max(np.abs(step).max(), 1e-9))
+                there = self.stand(on(uv + step / flat))
+                then = off(uv + step / flat, there)
+                if then @ then < least:
+                    uv, at, now, damp = uv + step / flat, there, then, damp / 4
+                    break
+                damp *= 4
+            else:
+                break
+            if least - now @ now < 1e-5 * least:
+                break
+        return on(np.vstack([uv, uv[:1]]) if closed else uv)
 
     def sheet(self, line: np.ndarray) -> Surface:
         """The skin along a line (rest chart), without that of the trunk where the breast lies on it."""
@@ -1441,17 +1525,14 @@ class Pen:
         away, near = cKDTree(line[:, :2]).query(self.middle)
         return Surface(self.skin.v, self.skin.f[(away < 12.0) & ((self.facing * n[near]).sum(1) > 0)])
 
-    def path(self, xs: np.ndarray) -> tuple[np.ndarray, Surface]:
-        """A line of the chart, on the standing skin (model), and the skin along it."""
-        line = self.st.skin(np.atleast_2d(xs))
-        skin, p = self.sheet(line), self.stand(line)
-        closed = bool(np.linalg.norm(p[0] - p[-1]) < 0.5)
-        for _ in range(4):
-            p = skin.query(self.even(self.spaced(p, self.SPACING), closed))[0]
-        return p, skin
+    def path(self, xs: np.ndarray) -> tuple[np.ndarray, Surface, np.ndarray]:
+        """A line of the chart, on the standing skin (model); the skin along it; and its spots of the skin at rest (led)."""
+        line = self.led(xs)
+        skin = self.sheet(line)
+        return skin.query(self.stand(line))[0], skin, line
 
-    def rest(self, p: np.ndarray, skin: Surface, lift: float) -> np.ndarray:
-        """Rest place (model) of what stands `lift` over the standing skin at its points `p`."""
+    def rest(self, p: np.ndarray, skin: Surface, line: np.ndarray, lift: float) -> np.ndarray:
+        """Rest place (model) of what stands `lift` over the standing skin at its points `p` (path)."""
         _, _, face, weight = skin.locate(p)
         own = p + lift * skin.query(p)[2]
         over = own.copy()
@@ -1475,14 +1556,18 @@ class Pen:
             q, best = self.inverse.newton(goal[far], first, 24)
             nearer = best < off[far]
             chart[far[nearer]], off[far[nearer]] = q[nearer], best[nearer]
-        assert off.max() < 0.2, f"a line of the pen has no place at rest: {off.max():.2f} mm off"
+        # where the breast lies on the trunk, what is over the skin may have no place at rest at all: there the line lies on it
+        none = np.nonzero(off > 0.2)[0]
+        if len(none):
+            chart[none], off[none] = line[none], np.linalg.norm(self.stand(line[none]) - p[none], axis=1)
+        assert off.max() < 1.0 and len(none) <= 3, f"a line of the pen has no place at rest: {len(none)} points, {off.max():.2f} mm off"
         return self.st.b.ch.to_model(chart)
 
     def at(self, xs: np.ndarray, lift: float) -> np.ndarray:
         """Rest place (model) of single points of the chart, `lift` over the skin."""
         line = self.st.skin(np.atleast_2d(xs))
         skin = self.sheet(line)
-        return self.rest(skin.query(self.stand(line))[0], skin, lift)
+        return self.rest(skin.query(self.stand(line))[0], skin, line, lift)
 
     def tape(self, p: np.ndarray) -> float:
         return bb.polyline_length(self.spaced(p, TAPE))
@@ -1564,8 +1649,8 @@ def write_case(case: str) -> None:
         marking = f"mamo-marking-{key}"
         structure(marking, info["marking"], pen.at(pts["A"], 0.0)[0])
         lines = {name: pen.path(xs[::-1] if name == "sulco" else xs) for name, xs in item["lines"].items()}
-        for line_name, (path, skin) in lines.items():
-            add_tube(marking, f"mamo_{key}_{line_name.replace(' ', '_').replace('ú', 'u')}", f"{info['label']}: {line_name}", pen.rest(path, skin, MARK_LIFT), COLORS["marking"])
+        for line_name, path in lines.items():
+            add_tube(marking, f"mamo_{key}_{line_name.replace(' ', '_').replace('ú', 'u')}", f"{info['label']}: {line_name}", pen.rest(*path, MARK_LIFT), COLORS["marking"])
         # a small cross on every named point
         for point_name, xs in pts.items():
             for n, (dx, ds) in enumerate(((1, 1), (1, -1))):
@@ -1586,7 +1671,7 @@ def write_case(case: str) -> None:
         m = {
             "notchToAMm": round(pen.tape(ch.to_model(st.to_state(notch_line))), 0),
             "nippleRiseMm": round(pen.tape(pen.path(np.c_[np.zeros(60), np.linspace(0, item["nipple"][1], 60)])[0]), 0),
-            "linesMm": {name: round(pen.tape(path), 0) for name, (path, _) in lines.items()},
+            "linesMm": {name: round(pen.tape(path), 0) for name, (path, *_) in lines.items()},
             "pedicleMl": round(pedicle.volume), "pedicleG": round(pedicle.volume * DENSITY), "pedicleStalkMl": round(pedicle.volume - pedicle.core_volume),
             "resectionMl": round(resection.volume), "resectionG": round(resection.volume * DENSITY),
             # (of the mound: what lies behind the surface the chest would have without the breast is in neither volume)

@@ -51,7 +51,7 @@ from pathlib import Path
 
 import numpy as np
 import shapely
-from shapely.geometry import LineString, Polygon, box
+from shapely.geometry import LineString, MultiPoint, Polygon, box
 from shapely.ops import unary_union
 from scipy.linalg import solve_banded
 from scipy.spatial import cKDTree
@@ -175,6 +175,7 @@ KNOWN_RESULTS: dict[str, dict] = {}
 COLLAR = 12.0
 COLLAR_SHARE = 0.22
 BEHIND = 0.6  # mm: pedicle, dermis and vessels under the areola stay at least this far behind it
+UNDER_AREOLA = 1.0  # mm that the dermis goes on under the border of the old areola, which covers the pedicle inside it
 ANCHOR_FADE = 25.0  # mm over which the hold of the chest wall on a pedicle fades (anchor_of)
 PEDICLE_OPACITY = 0.62  # the pedicle is drawn see-through (its vessels inside), the other pieces opaque
 GRAFT_HOVER = 40.0  # mm in front of its bed that a free graft passes on its way back
@@ -218,20 +219,24 @@ SEAM_COLORS = {"T": "#f97316", "vertical": "#facc15", "fold-medial": "#22d3ee", 
 # --------------------------------------------------------------------------------------------------
 # geometry helpers
 # --------------------------------------------------------------------------------------------------
-def front_to_iso(front: bm.Front, inverse: bm.Inverse, rest: mr.Rest, region: Polygon, step: float = 1.5) -> Polygon:
-    """A region of the standing breast seen from the front, on its skin, in the isotropic rest chart."""
-    ring = shapely.segmentize(region.exterior, step)
-    uv = np.array(ring.coords)
-    standing = np.c_[uv, front.top(uv) + 0.6]
-    rest_chart, _ = inverse(standing)
-    return Polygon(rest.iso(rest_chart[:, :2])).buffer(0).simplify(0.05)
+def opened(shape, width: float):
+    """A shape without what of it is thinner than `width` mm, its corners as they were (and a hair wider, so that where it
+    is clipped by another no thread is left between the two)."""
+    return shape.buffer(-width / 2, join_style="mitre").buffer(width / 2 + 0.02, join_style="mitre")
 
 
-def inside(region, pattern, tolerance: float = 1.5):
-    """A region carried by another route than the pattern, clipped to it: where its border runs along the pattern
-    (within `tolerance`) it is snapped onto it first, or the two nearly coincident borders would fill the mesh with
-    slivers."""
-    return shapely.snap(region, pattern, tolerance).buffer(0).intersection(pattern).buffer(0)
+def inside(region, pattern, tolerance: float = 1.5, ease: float = 8.0):
+    """A region carried by another route than the pattern, clipped to it. Where its border runs along the pattern (within
+    `tolerance`) it goes over to the border of the pattern, or the two nearly coincident lines would fill the mesh with
+    slivers; and it has no part thinner than that. Where it leaves the pattern again it does so in a slope, not in a step:
+    its notches are filled to a radius of `ease` mm."""
+    def clip(region, tolerance: float):
+        region = pattern.difference(opened(pattern.difference(region), tolerance))
+        return pattern.intersection(opened(region, tolerance)).buffer(0)
+
+    region = clip(region, tolerance)
+    eased = unary_union([region, region.buffer(ease, quad_segs=6).buffer(-ease, quad_segs=6)])
+    return clip(eased.simplify(0.05), 0.2 * tolerance)
 
 
 def part_outside(line: LineString, region) -> np.ndarray:
@@ -485,11 +490,7 @@ class Technique:
             bd[-1], ce[-1] = rest.snap(bd[-1]), rest.snap(ce[-1])
             fold = rest.outline_between(ce[-1], bd[-1], below=True)
             self.pattern = Polygon(np.vstack([arc, lat, ce, fold[1:-1], bd[::-1], med[::-1]])).buffer(0)
-            self.dermis = front_to_iso(self.front, self.inverse, rest, biggest(item["footprint"]))
-            if "skinBand" in item:
-                # an inferior pedicle keeps its skin all the way down to the fold, also where the front does not show it
-                self.dermis = unary_union([self.dermis, Polygon(rest.iso(item["skinBand"])).buffer(0)]).buffer(2.0).buffer(-2.0)
-            self.dermis = biggest(inside(self.dermis, self.pattern))
+            self.dermis = biggest(inside(self.pedicle_skin(item), self.pattern))
             self.named = {"arc": arc, "med": med, "lat": lat, "bd": bd, "ce": ce}
             self.targets = {
                 "arc": lambda f: (-np.pi + 2 * np.pi * f, 0.0),
@@ -506,7 +507,7 @@ class Technique:
             self.pattern = Polygon(np.vstack([lat, ce, fold[1:-1], bd[::-1], med[::-1]])).buffer(0)
             # the superior pedicle: from the areola up to the new areola site round A, de-epithelialised (free graft: only
             # the site round A, outside the pattern: the bed of the graft)
-            self.dermis = front_to_iso(self.front, self.inverse, rest, biggest(item["footprint"]))
+            self.dermis = self.pedicle_skin(item)
             if self.graft:
                 self.dermis = biggest(self.dermis.difference(self.pattern).buffer(0))
             edge = biggest(self.dermis.exterior.difference(self.pattern.buffer(1e-3)))
@@ -527,7 +528,7 @@ class Technique:
         else:  # vertical
             dome, med, lat = (lines[k] for k in ("cúpula", "ramo medial", "ramo lateral"))
             self.pattern = Polygon(np.vstack([dome, lat, med[::-1]])).buffer(0)
-            self.dermis = inside(front_to_iso(self.front, self.inverse, rest, biggest(item["footprint"])), self.pattern)
+            self.dermis = biggest(inside(self.pedicle_skin(item), self.pattern))
             f_point = (med[-1] + lat[-1]) / 2
             bottom = np.array([0.0, float(np.interp(self.st.um, self.st.us, self.st.V[:, -1]))])
             seam = np.array([[0.0, f_point[1]], bottom + [0, 0.5]])
@@ -542,6 +543,21 @@ class Technique:
             self.fold_ends = None
         self.pattern = self.pattern.intersection(rest.domain).buffer(0)
         self.dermis = self.dermis.intersection(rest.domain).buffer(0)
+
+    def pedicle_skin(self, item: dict) -> Polygon:
+        """The skin a pedicle keeps, only de-epithelialised, in isotropic rest coordinates: the areola with its rim and the
+        base (its line on the pattern, or the site of the new areola), with their common tangents, all on the skin itself: of
+        an areola that looks down the front does not show the lower part. That of an inferior pedicle is, from the lower
+        border of the rim down to the fold, the band of the design (Planner.skin_band); above it the band, as wide as the
+        tissue, would stick out beside the areola."""
+        rest = self.rest
+        lines = rest.iso(self.st.skin(np.vstack(item["pedicleSkin"]))[:, :2])
+        if "skinBand" not in item:
+            return MultiPoint(lines).convex_hull
+        band, low = Polygon(rest.iso(item["skinBand"])).buffer(0), float(lines[:, 1].min())
+        x0, y0, x1, _ = band.bounds
+        neck = unary_union([MultiPoint(lines), band.intersection(box(x0, low - 0.5, x1, low))]).convex_hull
+        return biggest(unary_union([neck, band.intersection(box(x0, y0, x1, low))]).buffer(0))
 
     # ---- displacement of the rest chart under the closure, everywhere on the breast ---------------------------
     def displacement_field(self):
@@ -997,7 +1013,10 @@ def clipped(points: np.ndarray, faces: np.ndarray, region) -> tuple:
     area = cross(at[out[:, 1]] - at[out[:, 0]], at[out[:, 2]] - at[out[:, 0]])
     turned = np.sign(area) != np.sign(np.median(size))
     out[turned] = out[turned][:, ::-1]
-    return out[np.abs(area) > 1e-6], lambda values: (np.asarray(values, float)[faces[source]] * weight[..., None]).sum(1)
+    # (a point left without triangles would hang from nothing in what is solved on the mesh)
+    used, out = np.unique(out[np.abs(area) > 1e-6], return_inverse=True)
+    source, weight = source[used], weight[used]
+    return out.reshape(-1, 3), lambda values: (np.asarray(values, float)[faces[source]] * weight[..., None]).sum(1)
 
 
 def merge(parts: list[tuple[np.ndarray, np.ndarray]]) -> tuple[np.ndarray, np.ndarray]:
@@ -1653,9 +1672,11 @@ def build(kind: str, case: str, item: dict, st, front, inverse, rest, mound_ml: 
     ring_k0 = st.model(q_ring)
     tech.ring_at = ring_k0[48 * 2 + 12], ring_k0[48 * 3 + 36]  # where its labels go
     ring_faces = polar_faces(5, n, centre=False)
+    old_areola = Polygon(rest.iso(st.skin(grid[-1])[:, :2])).buffer(0)
     if not graft:
         # the rest of the old areola, beyond the pedicle, leaves with the skin round it
-        ring_faces, on_pedicle = clipped(rest.iso(q_ring[:, :2]), ring_faces, tech.dermis.buffer(-0.2))
+        old_areola = old_areola.intersection(tech.dermis.buffer(-0.2))
+        ring_faces, on_pedicle = clipped(rest.iso(q_ring[:, :2]), ring_faces, old_areola)
         ring_k0 = on_pedicle(ring_k0)
 
     # ---- the pedicle, a soft body that the areola takes along (mammaplasty_pedicle.py); its dermis on it --------------------
@@ -1684,8 +1705,11 @@ def build(kind: str, case: str, item: dict, st, front, inverse, rest, mound_ml: 
         with_skin = mp.attached_edge(tech, bm.TECHNIQUES[kind]["pedicle"])
         motion.join(disc_k0[rim], [f[rim] for f in disc])
         motion.join(k0[with_skin], [f[with_skin] for f in skin], mp.EDGE_GIVES)
-        dermis_frames = covered(motion.sheet(dermis_k0), 0.3)
-        w.add(f"mamo_{key}_step_dermis", sid("dermis"), "Derme desepitelizada do pedículo", COLORS["skin"], 1.0, "skin", dermis_faces, dermis_frames)
+        # what is seen of it: it ends a little under the border of the old areola, which lies on the pedicle like it (one over
+        # the other they would come through each other)
+        drawn_faces, on_patch = clipped(patch.iso, patch.faces("dermis", "nac"), everywhere.difference(unary_union([within_tome, old_areola.buffer(-UNDER_AREOLA)])))
+        dermis_frames = covered(motion.sheet(on_patch(k0)), 0.3)
+        w.add(f"mamo_{key}_step_dermis", sid("dermis"), "Derme desepitelizada do pedículo", COLORS["skin"], 1.0, "skin", drawn_faces, dermis_frames)
         ring_frames = raised(motion.sheet(ring_k0), ring_faces, 0.3, OUTWARDS)
     else:
         ring_frames = raised(removed(ring_k0, out_dir), ring_faces, 0.8, OUTWARDS)  # (its dermis, the bed of the graft, is drawn further on)
@@ -1943,7 +1967,7 @@ def write_case(case: str) -> None:
     chosen = sys.argv[sys.argv.index("--technique") + 1] if "--technique" in sys.argv else None
     breast, st, front, inverse, state = bm.case_setup(case)
     drawn = st.on_the_mesh()  # what the steps draw goes on into the skin of the trunk
-    rest = mr.Rest(drawn)
+    rest = mr.Rest(drawn, bm.Pen(st))
     # the very pieces of build_mammaplasty.py: same design (pedicle thinning, undermining) for this case
     plan = bm.techniques(st, front, inverse, bm.load_design(case), bm.CASES[case]["techniques"])
     mound_ml = bb.mound_volumes(breast)[state + 1]

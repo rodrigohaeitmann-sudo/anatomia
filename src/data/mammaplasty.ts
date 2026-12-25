@@ -173,11 +173,12 @@ const caseWords: Record<PlanCaseId, CaseWords> = {
 const planNoteOf = (t: CaseTechnique) => `Marcação e peças são desenhadas na mama em pé (${caseWords[t.case].breast}) e acompanham a forma da mama; os vasos e nervos são os da camada esquemática`;
 /** The large breasts are seen from a little farther away (cube root of the volume against ptosis II). */
 const zoomOf = (t: CaseTechnique) => Math.max(1, Math.cbrt(t.dims.moundMl / dims.moundMl));
-/** What stays beside the pattern, by side (mL). A superomedial pedicle in a breast that is not large leaves no medial pillar
- * of its own: the lower border of the pedicle is that pillar (Hall-Findlay). */
 /** hidden by the breast of a person who stands: its label is pale and its question is not asked */
 const FOLD_SCAR = "Cicatriz no sulco";
 const sides = ["medial", "lateral"] as const;
+/** What stays beside the pattern, by side (mL). A breast that is not large may have no medial piece (less than 4 mL): with a
+ * superomedial pedicle the lower border of the pedicle is that pillar (Hall-Findlay); with a superior one what is left is
+ * the edge of the breast, and the deep stitches are drawn to the pedicle all the same (sutures, build_mammaplasty_steps.py). */
 const pillarsOf = (key: string, word: string) => {
   const ml = stepPillarVolumes(key);
   const own = sides.filter((side) => ml[side] > 0);
@@ -185,7 +186,13 @@ const pillarsOf = (key: string, word: string) => {
     own,
     ml,
     list: own.length === 2 ? `os ${word === "Pilar" ? "pilares" : "retalhos"} medial (${ml.medial} mL) e lateral (${ml.lateral} mL)` : `o ${word.toLowerCase()} lateral (${ml.lateral} mL)`,
-    notes: own.includes("medial") ? [] : [`Nesta mama não sobra ${word === "Pilar" ? "um pilar" : "um retalho"} medial separado: a borda inferior do pedículo faz esse papel, e é a ela que o lado lateral é suturado`],
+    notes: own.includes("medial")
+      ? []
+      : [
+          techniques[key].pedicle === "superomedial"
+            ? `Nesta mama não sobra ${word === "Pilar" ? "um pilar" : "um retalho"} medial separado: a borda inferior do pedículo faz esse papel, e é a ela que o lado lateral é suturado`
+            : `Nesta mama o ramo medial passa perto da borda da mama: do lado do esterno sobram menos de 4 mL, que não são desenhados. Por isso os pontos profundos aparecem entre o ${word.toLowerCase()} lateral e a borda do pedículo`,
+        ],
   };
 };
 /** How a large case was designed and what it removes (nothing for ptosis II, whose dimensions were accepted as they are). */
@@ -473,7 +480,7 @@ const stepText: Record<TechniqueId, StepText> = {
     pillar: "Pilar",
     notes: {
       incision: ["O perímetro da cúpula corresponde ao da nova aréola", "Os ramos terminam acima do sulco: não há incisão horizontal"],
-      resection: ["A quilha tira a base glandular atrás do complexo areolopapilar: os ramos profundos não chegam mais ao mamilo", "O que fica: o pedículo superior e os pilares medial e lateral"],
+      resection: ["A quilha tira a base glandular atrás do complexo areolopapilar: os ramos profundos não chegam mais ao mamilo", "O que fica: o pedículo superior e os pilares"],
       transposition: ["A subida é curta: o pedículo superior dobra sem tensão", "Lejour associava lipoaspiração e descolamento da pele do polo inferior: não são mostrados"],
       result: ["Cicatriz periareolar e vertical, sem cicatriz no sulco", "O polo inferior esvaziado encurta a distância mamilo–sulco"],
     },
@@ -661,9 +668,10 @@ function stepViews(key: string): PackView[] {
       id: `${key}-passo-areolotomo`,
       title: "2. Areolótomo",
       description: `A aréola deste caso tem ${cm(sizes.areolaNowMm)} cm: a hipertrofia e a ptose a alargam. O areolótomo de ${cm(sizes.areolaNewMm)} cm, centrado no mamilo com a pele sob tensão, marca a nova aréola; ${outerRing}.`,
-      structures: ["skin", "contralateral-breast", ...skinParts, ...areola, tome, measures],
+      // (the lines of the marking stay on the skin until they are cut: the dashed measures go from one of its points to another)
+      structures: ["skin", "contralateral-breast", ...skinParts, ...areola, tome, marking, measures],
       solid: ["skin", ...skinParts],
-      labels: [label(tome, "areolotome", `Areolótomo: ${cm(sizes.areolaNewMm)} cm`), label(ring, "areola-now", `Aréola atual: ${cm(sizes.areolaNowMm)} cm`), label(measures, "measure-ascension", `Ascensão: ${cm(sizes.ascensionMm)} cm`)],
+      labels: [label(tome, "areolotome", `Areolótomo: ${cm(sizes.areolaNewMm)} cm`), label(ring, "areola-now", `Aréola atual: ${cm(sizes.areolaNowMm)} cm`), ...measureLabels],
       surgery: surgery(0, { replayFrom: null, caption: "Marcação da aréola com o areolótomo" }),
       relations: [
         areolaText,

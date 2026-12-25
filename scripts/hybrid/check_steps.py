@@ -14,7 +14,11 @@ binaries of public/models/hybrid (build_mammaplasty_steps.py).
     60 degrees apart, against that of all of them) or squeezed (its volume against the one it had on the standing breast),
     and no point of them, or of the dermis on the pedicle, is drawn out of the tissue round it like a thorn;
   * areola: in the result no skin that stays lies inside the circle of the new areola (it came out as slivers round it),
-    and the disc of skin that leaves for it, where there is one, is round;
+    and the disc of skin that leaves for it, where there is one, is round; on the standing breast the pedicle has dermis all
+    round it, as wide as designed, and that dermis is not drawn where the rest of the old areola is (at the same place, one
+    came through the other in dashes);
+  * cuts: on the standing breast the borders of the skin that stays, of the skin that leaves and of the dermis are lines as
+    a knife leaves them, not saws;
   * rest: every piece of skin is spread out at the first frame, whether a view shows it there or not: the app reads the
     relief and the tone of the skin from that position (a disc gathered in a line was painted black);
   * vessels and nerves: every ring of their tubes is round in every frame, and halfway between two of them, where the app
@@ -61,6 +65,11 @@ LIMITS = {
     "coverEdgeMm": 12.0,  # of the disc of skin that leaves for the areola, 42 mm across: a point of its border out of place
     "slitMm2": 1.0,  # between the border of that disc, or of the bed of the graft, and the skin round it (it was 4 to 7)
     "withinMm2": 5.0,  # skin inside the circle of the areola, of about 1385 mm2
+    "rimMm": 7.0,  # dermis round the new areola, 10 mm wide by design (five of the techniques had none below it)
+    "doubledPct": 75.0,  # of the areola beyond the areolotome, with the dermis less than 1 mm from it (it was 94 to 100)
+    # turning to and fro in 20 mm of a cut: the tip of a wedge, or two corners close to each other, give up to about 200; the
+    # saws gave 300 to 1400
+    "sawDeg": 230.0,
     "gatheredPct": 10.0,  # points of a piece of skin whose triangles have no area at the first frame, and have it later
     "nippleMm": 1.0,
     "areolaMm": 2.5,
@@ -169,6 +178,14 @@ def spike(frames: list, faces: np.ndarray) -> tuple[float, int]:
     return float(more.max()), int(more.argmax())
 
 
+def doubled(p: np.ndarray, faces: np.ndarray, other: np.ndarray, other_faces: np.ndarray) -> float:
+    """Share (%) of the area of a sheet that has another one less than 1 mm from it."""
+    a, b, c = p[faces[:, 0]], p[faces[:, 1]], p[faces[:, 2]]
+    area, middle = np.linalg.norm(np.cross(b - a, c - a), axis=1), (a + b + c) / 3
+    at = Surface(other, other_faces).locate(middle)[0]
+    return 100 * float(area[np.linalg.norm(at - middle, axis=1) < 1.0].sum() / max(area.sum(), 1e-9))
+
+
 def outside(points: np.ndarray, p: np.ndarray, faces: np.ndarray, border: np.ndarray) -> np.ndarray:
     """How far out of the skin every point is (mm; 0 inside, or where the nearest skin is an open edge). Two tests have to
     agree: the point is on the outer side of the nearest skin, and a line from it straight forwards crosses the skin an
@@ -239,6 +256,65 @@ def over_skin(points: np.ndarray, p: np.ndarray, faces: np.ndarray) -> np.ndarra
     height = np.einsum("ij,ij->i", points - at, normal)
     beside = np.linalg.norm(points - at - height[:, None] * normal, axis=1)
     return np.where(beside < 1.0, height, 0.0)
+
+
+def borders(faces: np.ndarray) -> list[np.ndarray]:
+    """The borders of a piece of skin: its loops of open edges, each a list of points in order (where two of them touch in a
+    point, the way goes on straight to the next one of the same loop)."""
+    edges, pair = edges_of(faces)
+    beside: dict[int, list[int]] = {}
+    for a, b in edges[pair[:, 1] < 0]:
+        beside.setdefault(int(a), []).append(int(b))
+        beside.setdefault(int(b), []).append(int(a))
+    out: list[np.ndarray] = []
+    seen: set[int] = set()
+    for first in beside:
+        if first in seen:
+            continue
+        loop, here = [first], first
+        seen.add(first)
+        while following := [b for b in beside[here] if b not in seen]:
+            here = following[0]
+            loop.append(here)
+            seen.add(here)
+        out.append(np.array(loop))
+    return out
+
+
+def every(loop: np.ndarray, step: float) -> np.ndarray:
+    """A closed line, a point every `step` mm of its way or so."""
+    closed = np.vstack([loop, loop[:1]])
+    along = np.r_[0, np.cumsum(np.linalg.norm(np.diff(closed, axis=0), axis=1))]
+    n = max(int(along[-1] / step), 1)
+    return np.stack([np.interp(np.arange(n) * along[-1] / n, along, closed[:, k]) for k in range(3)], 1)
+
+
+def to_and_fro(loop: np.ndarray, window: float = 20.0, step: float = 1.5) -> tuple[float, np.ndarray]:
+    """The most turning to and fro (degrees that cancel out) of a closed line in `window` mm of its way, measured in steps of
+    `step` mm, and the point where it is. A cut turns once at each corner of the pattern; a saw turns at every tooth."""
+    p = every(loop, step)
+    n, span = len(p), int(window / step)
+    if n < 2 * span:
+        return 0.0, loop[0]
+    way = np.roll(p, -1, 0) - p
+    way /= np.maximum(np.linalg.norm(way, axis=1, keepdims=True), 1e-9)
+    between = lambda k: np.degrees(np.arccos(np.clip(np.einsum("ij,ij->i", way, np.roll(way, -k, 0)), -1, 1)))
+    turned = np.convolve(np.r_[between(1), between(1)[: span - 1]], np.ones(span), "valid")
+    back = turned - between(span)
+    return float(back.max()), p[(int(back.argmax()) + span // 2) % n]
+
+
+def rim_round(disc: np.ndarray, disc_faces: np.ndarray, kept: list, others: list, most: int = 10) -> float:
+    """Least width (mm, up to `most`) of the skin of the pedicle round the areola: how far out from the border of the disc, in
+    each of 48 directions, the nearest skin is still one of the pieces `kept`, and not one of the `others`."""
+    border = disc[max(borders(disc_faces), key=len)]
+    border = every(border, np.linalg.norm(np.roll(border, -1, 0) - border, axis=1).sum() / 48.5)
+    out = border - disc.mean(0)
+    out /= np.linalg.norm(out, axis=1, keepdims=True)
+    at = np.concatenate([border + k * out for k in range(1, most + 1)])
+    own, foreign = (np.min([np.linalg.norm(Surface(p, faces).locate(at)[0] - at, axis=1) for p, faces in pieces], axis=0) for pieces in (kept, others))
+    on = (own <= foreign).reshape(most, -1)
+    return float(np.where(on.all(0), most, on.argmin(0)).min())
 
 
 @lru_cache(maxsize=1)
@@ -348,6 +424,19 @@ def check(key: str, technique: dict, opening: np.ndarray, units: float, vessels:
         if share > LIMITS["specimenPct"]:
             failed.append(f"{key}: a peça ressecada sai da pele que vai com ela ({share:.1f}% dos pontos, até {height.max():.1f} mm)")
     within = skin_within(disc, disc_faces, frames[-1], faces)
+    saws = {name: max((to_and_fro(meshes[name][0][0][loop]) for loop in borders(meshes[name][1])), key=lambda w: w[0]) for name in ("skin", "excised", "dermis") if name in meshes and len(meshes[name][1])}
+    for name, (turned, at) in saws.items():
+        if turned > LIMITS["sawDeg"]:
+            failed.append(f"{key}: borda de {name} em serra ({turned:.0f}° de vai e vem em 20 mm, em {at.round(0).tolist()})")
+    rim_mm = twice = None
+    if "dermis" in meshes:
+        standing = {name: (meshes[name][0][0], meshes[name][1]) for name in ("dermis", "areola_ring", "skin", "excised") if name in meshes and len(meshes[name][1])}
+        rim_mm = rim_round(meshes["areola"][0][0], disc_faces, *([standing[name] for name in names if name in standing] for names in (("dermis", "areola_ring"), ("skin", "excised"))))
+        twice = doubled(*standing["areola_ring"], *standing["dermis"])
+        if rim_mm < LIMITS["rimMm"]:
+            failed.append(f"{key}: a derme em volta da aréola tem só {rim_mm:.0f} mm de largura num ponto")
+        if twice > LIMITS["doubledPct"]:
+            failed.append(f"{key}: a derme e o anel da aréola antiga ocupam o mesmo lugar em {twice:.0f}% dele")
     if "cover" in meshes:
         # the frames of the marking and of the opening
         astray = max(skin_shape(f, meshes["cover"][1], *edges_of(meshes["cover"][1]))[0] for f in meshes["cover"][0][-2:])
@@ -409,7 +498,8 @@ def check(key: str, technique: dict, opening: np.ndarray, units: float, vessels:
     pieces = "; ".join(f"{name} até {far:.1f} mm ({share:.1f}%)" for name, (far, share) in out.items())
     pieces += "; peças moles: " + "; ".join(f"{name} dobras até {crumpled:.1f}%, volume no mínimo {kept:.0f}%" for name, (crumpled, kept) in soft.items())
     pieces += f"; ponta mais solta {max(far for far, _ in thorns.values()):.0f} mm"
-    lines = [f"{key}: {len(frames[0])} vértices de pele, maior aresta {longest:.0f} mm, dobrada {folded:.0f} mm, áspera {rough:.2f}%; {within:.0f} mm² dentro da aréola; borda {moved:.2f} mm, abertura {room:.1f} mm para dentro dela; fora da pele: {pieces}; {len(tubes)} trechos de vasos e nervos, anel até {max(u for u, _ in tubes.values()):.1f}% fora do redondo, entre quadros no mínimo {min(k for _, k in tubes.values()):.0f}% do raio, saem com a peça até {beyond:.1f} mm fora dela; polo inferior: razão {pole:.2f}"]
+    cuts = f"cortes com até {max(turned for turned, _ in saws.values()):.0f}° de vai e vem" + ("" if rim_mm is None else f", derme de {rim_mm:.0f} mm ou mais em volta da aréola, sob {twice:.0f}% do anel dela")
+    lines = [f"{key}: {len(frames[0])} vértices de pele, maior aresta {longest:.0f} mm, dobrada {folded:.0f} mm, áspera {rough:.2f}%; {cuts}; {within:.0f} mm² dentro da aréola; borda {moved:.2f} mm, abertura {room:.1f} mm para dentro dela; fora da pele: {pieces}; {len(tubes)} trechos de vasos e nervos, anel até {max(u for u, _ in tubes.values()):.1f}% fora do redondo, entre quadros no mínimo {min(k for _, k in tubes.values()):.0f}% do raio, saem com a peça até {beyond:.1f} mm fora dela; polo inferior: razão {pole:.2f}"]
     return lines, failed
 
 

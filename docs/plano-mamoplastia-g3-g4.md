@@ -156,13 +156,13 @@ As mesmas etapas da ptose II (11, 10 e 9 vistas), com a aréola do caso, a peça
 | Mamilo × sulco | 1,5 cm acima | 1,5 cm acima | 1,5 cm acima |
 | Fúrcula–mamilo | 25,7 · 26,3 · 25,8 cm | 27,3 · 28,8 · 26,8 cm | 28,0 · 29,6 · 27,9 cm |
 | Mamilo–sulco (pele) | 8,3 · 9,3 · 8,9 cm | 10,8 · 13,0 · 10,6 cm | 11,8 · 14,0 · 12,4 cm |
-| Pilar vertical (cicatriz) | 5,8 · 6,8 · 5,6 cm | 8,3 · 10,4 · 7,5 cm | 9,2 · 11,4 · 9,3 cm |
-| Projeção | 6,7 · 7,5 · 6,9 cm | 8,7 · 10,5 · 8,1 cm | 9,5 · 11,3 · 9,5 cm |
-| Volume | 479 · 586 · 515 mL | 766 · 1.069 · 701 mL | 895 · 1.237 · 932 mL |
-| Pilares ou retalhos (medial / lateral) | 23/55 · 22/62 · 37/47 mL | 45/148 · 47/143 · 16/116 mL | 59/190 · 61/185 · 21/193 mL |
+| Pilar vertical (cicatriz) | 5,8 · 6,8 · 5,6 cm | 8,3 · 10,4 · 7,6 cm | 9,3 · 11,4 · 9,3 cm |
+| Projeção | 6,7 · 7,5 · 6,8 cm | 8,7 · 10,5 · 8,1 cm | 9,5 · 11,3 · 9,5 cm |
+| Volume | 479 · 586 · 507 mL | 766 · 1.069 · 701 mL | 895 · 1.237 · 932 mL |
+| Pilares ou retalhos (medial / lateral) | 23/55 · 22/62 · —/47 mL | 45/148 · 47/143 · 16/116 mL | 59/190 · 61/185 · 21/193 mL |
 | Aréola no resultado | 4,2 · 4,2 · 4,2 cm | 4,2 · 4,2 · 4,2 cm | 4,2 · 4,2 · 4,2 cm |
 
-Números da versão atual (quarta revisão das técnicas por grau); as outras técnicas estão nas tabelas de `docs/plano-mamoplastia-tecnicas.md`. O pilar vertical fica acima dos 5 cm pretendidos: com mamas de 0,7 a 1,2 L, o caminho do mamilo ao sulco contornando um polo inferior redondo é longo (7,5 a 10,4 cm em G3, 8,7 a 11,4 cm em G4). No começo o polo inferior era comprimido na tentativa de chegar aos 5 cm, o que o achatava numa base reta na altura do sulco e só encurtava o pilar para 6,6 a 10,0 cm; agora ele é escolhido pela forma, redonda vista de frente ("Quarta revisão" naquele documento).
+Números da versão atual (quarta revisão das técnicas por grau); as outras técnicas estão nas tabelas de `docs/plano-mamoplastia-tecnicas.md`. O pilar vertical fica acima dos 5 cm pretendidos: com mamas de 0,7 a 1,2 L, o caminho do mamilo ao sulco contornando um polo inferior redondo é longo (7,6 a 10,4 cm em G3, 8,7 a 11,4 cm em G4). No começo o polo inferior era comprimido na tentativa de chegar aos 5 cm, o que o achatava numa base reta na altura do sulco e só encurtava o pilar para 6,6 a 10,0 cm; agora ele é escolhido pela forma, redonda vista de frente ("Quarta revisão" naquele documento).
 
 ## No app
 
