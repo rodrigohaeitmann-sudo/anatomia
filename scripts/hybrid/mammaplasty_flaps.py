@@ -28,8 +28,8 @@ from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation
 
 import solid
-from soft_piece import Field, SoftPiece
-from surface import Inside, Surface
+from soft_piece import Field, SoftPiece, given_way
+from surface import Inside, Skin, Surface
 
 CELL, SMALL_CELL, SMALL_ML = 8.0, 6.0, 120.0  # mm, the cells of the soft body (the small ones for a piece of less than that)
 FLAP_CELL = 5.0  # mm, those of a flap: three through its thickness
@@ -91,26 +91,22 @@ def aside(x: np.ndarray, centre: np.ndarray, axis: np.ndarray, radius: float, sl
     return np.where(inside[:, None], way, 0.0)
 
 
-def make_room(points: np.ndarray, disc: np.ndarray, faces: np.ndarray, away: np.ndarray, slack: float = 1.4, radius: float = 14.0) -> np.ndarray:
-    """What is still over an areola goes out of its way (`aside`) with the tissue round it (`radius` mm), so that the piece gives
-    way there and is not crumpled. `away`: from the chest, as the areola looks."""
+def make_room(points: np.ndarray, disc: np.ndarray, faces: np.ndarray, slack: float = 1.4, radius: float = 14.0) -> np.ndarray:
+    """What is still over an areola (its triangles face out of the breast) goes out of its way (`aside`) with the tissue
+    round it (`radius` mm), so that the piece gives way there and is not crumpled."""
     p, centre = np.array(points, float), disc.mean(0)
     axis = np.linalg.svd(disc - centre, full_matrices=False)[2][2]
-    axis = axis if axis @ away >= 0 else -axis
+    looks = np.cross(disc[faces[:, 1]] - disc[faces[:, 0]], disc[faces[:, 2]] - disc[faces[:, 0]]).sum(0)
+    axis = axis if axis @ looks >= 0 else -axis
     rim = float(np.linalg.norm(disc - centre, axis=1).max())
     # (a domed areola stands out of the plane of its rim)
     centre = centre + max(float(((disc - centre) @ axis).min()), -BESIDE) * axis
     for _ in range(24):
         push = aside(p, centre, axis, rim, slack)
-        out = np.nonzero(np.linalg.norm(push, axis=1) > 0.05)[0]
-        if not len(out):
+        push[np.linalg.norm(push, axis=1) <= 0.05] = 0.0
+        if not push.any():
             break
-        near = cKDTree(p).sparse_distance_matrix(cKDTree(p[out]), radius, output_type="coo_matrix")
-        weight = (1 - (near.data / radius) ** 2) ** 2
-        total, most = np.bincount(near.row, weight, len(p)), np.zeros(len(p))
-        np.maximum.at(most, near.row, weight)
-        for c in range(3):
-            p[:, c] += most * np.bincount(near.row, weight * push[out][near.col, c], len(p)) / np.maximum(total, 1e-9)
+        p = given_way(p, push, radius)
     return p
 
 
@@ -222,17 +218,7 @@ def inputs(tech, item: dict, side: str, pieces: dict, flap: bool, skin: list, sk
     seen = st.model_to_seen(grid)
     wall = (seen[:, 2] - front.sample(front.wall, seen[:, :2])).reshape(shape)
     room = room_of(tech, lo, shape, grid, wall)
-    used, cover = np.unique(patch.faces("stay", "nac"), return_inverse=True)
-    closed = Surface(skin_end[used], cover.reshape(-1, 3))
-    on, depth, normal = closed.query(grid)
-    facing = 1.0 if np.median(closed.normals[:, 2]) > 0 else -1.0
-    depth = facing * depth
-    # past the border of the patch nothing covers it
-    sides = np.sort(np.vstack([closed.f[:, [0, 1]], closed.f[:, [1, 2]], closed.f[:, [2, 0]]]), axis=1)
-    sides, uses = np.unique(sides, axis=0, return_counts=True)
-    past = cKDTree(closed.v[np.unique(sides[uses == 1])]).query(on)[0] < 4.0
-    across = np.linalg.norm(np.cross(grid - on, normal), axis=1)
-    depth = np.where(past & (across > 2.0), 60.0, depth)
+    depth = Skin(skin_end, patch.faces("stay", "nac")).over(grid)[0]
     out = {
         "side": side, "flap": flap, "tissue": tissue, "sample": samples.step, "ml": piece.volume, "surface": piece.model, "faces": piece.faces,
         "spots": spots, "covered": covered, "under": np.where(hangs & ~covered, 0.0, np.linalg.norm(arm, axis=1)), "led": np.stack(led), "hangs": 0.05 + (1 - smooth01(beyond / 20.0)) if hangs else None, "mapped": mapped, "hold": hold[pick] * covered,

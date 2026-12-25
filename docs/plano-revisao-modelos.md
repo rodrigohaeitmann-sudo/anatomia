@@ -339,6 +339,7 @@ As fixações passaram de 55 para 53 porque duas áreas da origem do peitoral ma
   - Nos passos do fechamento de G3 e G4, o pedículo passava pela frente dos retalhos; agora entra sob eles um pouco antes de fecharem.
   - A pele retirada e a peça ressecada ocupavam a mesma superfície e apareciam em manchas; a peça agora fica 0,9 mm sob a pele que sai com ela, e o pedículo, sob a derme.
   - O polo inferior da mama operada parecia uma caixa: a sua largura era de 2,35 a 2,98 vezes o seu comprimento, visto de frente, contra 1,9 a 2,05 nas médias publicadas. Agora são essas médias que dão a forma.
+  - Em alguns passos, pontos do pedículo e da sua derme saltavam do tecido como espinhos, por até 50 mm (Orlando e Pitanguy em G4, periareolar, Lejour). Agora o tecido em volta vai junto com o ponto empurrado, e nenhum fica mais de 13 mm fora do que o cerca.
   - Os vasos e nervos dos passos amassavam nas pregas, sumiam entre dois quadros ou saíam com a peça a até 27 mm dela; agora são tubos redondos e inteiros em todos os quadros.
   - A borda de cima da pele operada era pontilhada, e havia uma ruga ao lado da cicatriz vertical. A pele agora é lida da própria malha e os triângulos virados são abertos.
   - A bolsa redonda se inclina para a linha média com a profundidade, e a marcação era desenhada pelos raios do tronco: o retalho medial do T invertido saía com 4 mL em G4. O desenho agora segue o eixo da própria mama (61 mL medial e 185 mL lateral no Wise em G4).

@@ -23,8 +23,8 @@ from scipy.spatial import cKDTree
 import build_mammaplasty as bm
 import mammaplasty_result as mr
 import solid
-from soft_piece import Field, SoftPiece
-from surface import Surface
+from soft_piece import Field, SoftPiece, given_way
+from surface import Skin, Surface
 
 CELL = 8.0  # mm, the cells of the soft body (SMALL_CELL for a pedicle of less than SMALL_ML)
 SMALL_CELL, SMALL_ML = 6.0, 200.0
@@ -48,7 +48,9 @@ ON_TOP = 0.7  # mm between the surface of the pedicle and the dermis on it
 SUNK, SUNK_FROM = 2.5, (1.0, 7.0)  # mm that what the dermis covers lies lower once it folds, and from its border on: nothing comes through
 BEHIND_DISC = 1.8  # mm that the pedicle keeps behind the areola
 UNDER_SKIN = 2.0  # mm that it keeps under the closed skin (less where its dermis goes on into the edge of that skin)
+TUCKS, GIVES_WAY = 10, 10.0  # rounds in which it goes back under that skin, and mm of tissue round every point that go with it
 JOIN = 25.0  # mm over which the pedicle takes up what it lacks to lie on what it goes on into
+EDGE_GIVES = 8.0  # mm that it goes along with the edge of the skin that stays (Motion.join)
 BEHIND_REACH = 14.0  # mm round the areola where the pedicle stays behind its plane
 HOW_FAR_OUT = 45.0  # mm: how far out of the closed skin the pedicle may stand before the closure starts
 SOLVE = {"turn": (9, 26), "close": (6, 26), "last": 120}  # (steps between two frames, rounds in each); rounds in the last one
@@ -184,21 +186,6 @@ def attached_tissue(tech, item: dict, kind: str) -> np.ndarray:
     return outside
 
 
-def depth_under(points: np.ndarray, faces: np.ndarray, grid: np.ndarray) -> tuple:
-    """How deep the points of a grid lie under a sheet of skin that faces forwards (60 past its border: nothing covers them):
-    (sheet, which way its triangles face, its border, nearest points, depth)."""
-    used, faces = np.unique(faces, return_inverse=True)
-    sheet = Surface(points[used], faces.reshape(-1, 3))
-    on, depth, normal = sheet.query(grid)
-    facing = 1.0 if np.median(sheet.normals[:, 2]) > 0 else -1.0
-    sides = np.sort(np.vstack([sheet.f[:, [0, 1]], sheet.f[:, [1, 2]], sheet.f[:, [2, 0]]]), axis=1)
-    sides, uses = np.unique(sides, axis=0, return_counts=True)
-    border = sheet.v[np.unique(sides[uses == 1])]
-    past = cKDTree(border).query(on)[0] < 4.0
-    across = np.linalg.norm(np.cross(grid - on, normal), axis=1)
-    return sheet, facing, border, on, np.where(past & (across > 2.0), 60.0, facing * depth)
-
-
 def inputs(tech, item: dict, k0: np.ndarray, skin: list, skin_end: np.ndarray, disc_at, disc_faces: np.ndarray, disc_rim: np.ndarray, frames: list, t2: int, t3: int, dermis: tuple, more: list) -> dict:
     """Everything the motion needs, as arrays. `skin`: the patch at every frame, `skin_end` the closed skin with the areola;
     `disc_at(t)`: the areola at the time t (frames), `disc_rim` its border; `frames`: per frame the shares (global, buried) of
@@ -239,12 +226,13 @@ def inputs(tech, item: dict, k0: np.ndarray, skin: list, skin_end: np.ndarray, d
     grid = solid.points_of(lo, shape, GRID)
     seen = st.model_to_seen(grid)
     wall = (seen[:, 2] - front.sample(front.wall, seen[:, :2])).reshape(shape)
-    closed, facing, border, on, depth = depth_under(skin_end, patch.faces("stay", "skirt", "nac", *(["dermis"] if kind == "central" else [])), grid)
+    closed = Skin(skin_end, patch.faces("stay", "skirt", "nac", *(["dermis"] if kind == "central" else [])))
+    depth, on = closed.over(grid)
     # while it closes, it is the skin of each stage that covers it
     over = {}
     if kind != "central":
         for i in range(t3 + 1, len(frames) - 1):
-            over[i] = depth_under(skin[i], patch.faces("stay", "skirt"), grid)[4].reshape(shape)
+            over[i] = Skin(skin[i], patch.faces("stay", "skirt")).over(grid)[0].reshape(shape)
     nipple = disc_at(len(frames) - 1)[0]
     radius = float(np.linalg.norm(disc_at(len(frames) - 1) - nipple, axis=1).max())
     beyond = np.linalg.norm(on - nipple, axis=1) - radius
@@ -257,7 +245,7 @@ def inputs(tech, item: dict, k0: np.ndarray, skin: list, skin_end: np.ndarray, d
         "cover": np.vstack([ped.model, dermis[0], *more]), "edge": k0[edge], "edgeFrames": np.stack([frame[edge] for frame in skin]),
         "disc": [disc_at(0.0)], "discAt": disc_at, "discFaces": disc_faces, "frames": frames, "t2": t2, "t3": t3,
         "lo": lo, "wall": wall, "depth": depth.reshape(shape), "over": over, "beyond": beyond.reshape(shape),
-        "closed": (closed, facing, cKDTree(border), nipple, radius),
+        "closed": (closed, closed.border(), nipple, radius),
     }
 
 
@@ -477,15 +465,19 @@ class Motion:
                 body.settle(SOLVE["last"], self.limits(buried, disc, t))
             self.states.append(body.x.copy())
 
-    def join(self, points: np.ndarray, frames: list) -> None:
+    def join(self, points: np.ndarray, frames: list, most: float = np.inf) -> None:
         """Where the pedicle goes on into something else (the areola, the skin of its base): those points of it (standing
         breast) lie there at every key frame. What was missing fades into the tissue round them (JOIN mm), the same for
-        all that `frames` carries."""
+        all that `frames` carries. Where more than `most` mm are missing the two come apart, and at twice that the other
+        goes on alone (the corner of a flap, brought to the T while the pedicle stays, would draw a thread of it along)."""
         if len(points):
-            missing = np.stack([there - here for there, here in zip(frames, self._carried(points))], 1)
-            print(f"      junção: {len(points)} pontos, faltavam até {np.linalg.norm(missing, axis=2).max():.1f} mm (mediana {np.median(np.linalg.norm(missing[:, -1], axis=1)):.1f} no fim)")
+            carried = self._carried(points)
+            missing = np.stack([there - here for there, here in zip(frames, carried)], 1)
+            size = np.linalg.norm(missing, axis=2)
+            print(f"      junção: {len(points)} pontos, faltavam até {size.max():.1f} mm (mediana {np.median(size[:, -1]):.1f} no fim){f'; a pele segue sozinha em {(size > 2 * most).any(1).sum()}' if size.max() > most else ''}")
+            missing *= (1 - smooth01(size / most - 1))[..., None]
             self.joints.append((points, missing))
-            self._goals.append(frames)
+            self._goals.append([here + missing[:, i] for i, here in enumerate(carried)])
 
     def _carried(self, points: np.ndarray) -> list[np.ndarray]:
         ties = self.body.ties(points)
@@ -561,14 +553,17 @@ class Motion:
     def tucked(self, p: np.ndarray, from_joint: np.ndarray) -> np.ndarray:
         """The closed skin covers all of it: what the joints and the smoothing left at the skin, or out of it, goes back
         under it (behind the areola there is another limit: drawn)."""
-        skin, facing, border, nipple, radius = self.data["closed"]
-        for _ in range(3):
-            on, depth, normal = skin.query(p)
+        skin, border, nipple, radius = self.data["closed"]
+        for turn in range(TUCKS):
+            on, depth, out = skin.under(p)
             beyond = np.linalg.norm(on - nipple, axis=1) - radius
             need = (0.5 + (UNDER_SKIN - 0.5) * smooth01(beyond / 8.0)) * smooth01(from_joint / 8.0)
             # (past the border of the patch the skin of the trunk covers it)
-            short = (facing * depth < need) & (beyond > 0) & (border.query(on)[0] > 4.0)
-            p = np.where(short[:, None], on - facing * need[:, None] * normal, p)
+            short = (depth < need - 0.05) & (beyond > 0) & (border.query(on)[0] > 4.0)
+            if not short.any():
+                break
+            push = np.where(short[:, None], on - need[:, None] * out - p, 0.0)
+            p = given_way(p, push, GIVES_WAY) if turn < TUCKS - 1 else p + push
         return p
 
     def drawn(self) -> list[np.ndarray]:

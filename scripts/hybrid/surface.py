@@ -106,6 +106,44 @@ class Surface:
         return self.query(p)[1]
 
 
+class Skin(Surface):
+    """A sheet of skin seen from the front, open at its border: how deep points lie under it. The side of it they are on is
+    told by the way the skin looks round the nearest point (`out`: the mean of its triangles within `reach` mm, by their
+    area): where it is gathered in a crease some of its triangles are turned, and by the normals of those what lies deep
+    under them would read as far out of it, or the other way round."""
+
+    def __init__(self, v: np.ndarray, f: np.ndarray, reach: float = 8.0):
+        used, own = np.unique(f, return_inverse=True)
+        super().__init__(np.asarray(v, float)[used], own.reshape(-1, 3))
+        a, b, c = (self.v[self.f[:, k]] for k in range(3))
+        n = np.cross(b - a, c - a)
+        near = cKDTree(self.v).sparse_distance_matrix(cKDTree((a + b + c) / 3), reach, output_type="coo_matrix")
+        weight = (1 - (near.data / reach) ** 2) ** 2
+        out = np.stack([np.bincount(near.row, weight * n[near.col, k], len(self.v)) for k in range(3)], 1)
+        size = np.linalg.norm(out, axis=1, keepdims=True)
+        out = np.where(size > 1e-9, out / np.maximum(size, 1e-12), self.normals)
+        self.out = out * (1.0 if np.median(out[:, 2]) > 0 else -1.0)
+
+    def under(self, p: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Nearest points of the skin, how deep the points lie under it (less than 0: out of it), and the way out of it there."""
+        on, away, face, w = self.locate(p)
+        out = (self.out[self.f[face]] * w[..., None]).sum(1)
+        out /= np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-12)
+        return on, np.where(np.einsum("ij,ij->i", on - p, out) >= 0, away, -away), out
+
+    def border(self) -> cKDTree:
+        """The vertices of its open border, to look for the nearest."""
+        sides, uses = np.unique(np.sort(self.f[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1), axis=0, return_counts=True)
+        return cKDTree(self.v[np.unique(sides[uses == 1])])
+
+    def over(self, p: np.ndarray, nothing: float = 60.0) -> tuple[np.ndarray, np.ndarray]:
+        """How deep the points lie under the skin, `nothing` past its border, where it does not cover them; its nearest points."""
+        on, depth, out = self.under(p)
+        past = self.border().query(on)[0] < 4.0
+        across = np.linalg.norm(np.cross(p - on, out), axis=1)
+        return np.where(past & (across > 2.0), nothing, depth), on
+
+
 def curved(v: np.ndarray, f: np.ndarray, rounds: int = 1) -> tuple[np.ndarray, np.ndarray]:
     """The mesh with every triangle in four, `rounds` times: the new corners lie on the curved surface that its normals
     describe, as the app halves the edges of its skin (src/lib/subdivide.ts)."""

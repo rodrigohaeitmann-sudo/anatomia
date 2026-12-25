@@ -24,6 +24,20 @@ LIMIT = 5.0  # firmness of the limits
 CORNERS = np.array([[x, y, z] for x in (0, 1) for y in (0, 1) for z in (0, 1)])
 
 
+def given_way(p: np.ndarray, push: np.ndarray, radius: float) -> np.ndarray:
+    """The points of a soft piece after some of them are pushed (`push`, 0 for the others), each together with the tissue
+    round it (`radius` mm), so that the piece gives way there and is not crumpled."""
+    pushed = np.nonzero(np.linalg.norm(push, axis=1) > 0)[0]
+    if not len(pushed):
+        return p
+    near = cKDTree(p).sparse_distance_matrix(cKDTree(p[pushed]), radius, output_type="coo_matrix")
+    weight = (1 - (near.data / radius) ** 2) ** 2
+    total, most = np.bincount(near.row, weight, len(p)), np.zeros(len(p))
+    np.maximum.at(most, near.row, weight)
+    share = most / np.maximum(total, 1e-9)
+    return p + share[:, None] * np.stack([np.bincount(near.row, weight * push[pushed][near.col, c], len(p)) for c in range(3)], 1)
+
+
 class Field:
     """Values on a grid of the model, and their slopes."""
 

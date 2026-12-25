@@ -66,6 +66,7 @@ import mammaplasty_flaps as mf  # noqa: E402
 import mammaplasty_pedicle as mp  # noqa: E402
 import mammaplasty_result as mr  # noqa: E402
 import nipple_areola as na  # noqa: E402
+from soft_piece import given_way  # noqa: E402
 from surface import Surface  # noqa: E402
 
 OUT_JSON = bb.ROOT / "src/data/mammaplastySteps{suffix}.json"
@@ -730,11 +731,11 @@ class Writer:
             m["faces"] = tube_mesh(courses[0], radii, TUBE_SIDES, capped=True)[1]
             m["full"], m["frames"] = full, self.moving(full)
 
-    def settle(self, disc_name: str, structures: set[str], hint, apart: bool = False) -> None:
+    def settle(self, disc_name: str, structures: set[str], apart: bool = False) -> None:
         """Every mesh of `structures` kept behind the disc of the areola in every frame (keep_behind; or, when it is not
         what carries the areola, `apart`, out of its way: mammaplasty_flaps.make_room), then clear_front for the triangles
-        that still cross in front of it (a tube: its course, by its radius further back); `hint(centre)`: the direction
-        away from the chest there. The frames where each mesh moves are then stored again."""
+        that still cross in front of it (a tube: its course, by its radius further back). The frames where each mesh
+        moves are then stored again."""
         disc = next((m for m in self.meshes if m["name"] == disc_name), None)
         if disc is None:
             return
@@ -743,12 +744,12 @@ class Writer:
                 continue
             full = []
             for k, frame in enumerate(m["full"]):
-                ring, away = disc["full"][k], hint(disc["full"][k].mean(0))
+                ring = disc["full"][k]
                 if "tube" in m:
-                    full.append(frame + carried(frame, keep_behind(frame, ring, disc["faces"], away, depth=BEHIND + m["tube"]["radii"]) - frame))
+                    full.append(frame + carried(frame, keep_behind(frame, ring, disc["faces"], depth=BEHIND + m["tube"]["radii"]) - frame))
                     continue
                 put = mf.make_room if apart else keep_behind
-                full.append(clear_front(put(frame, ring, disc["faces"], away), m["faces"], ring, disc["faces"], away, spread=not apart))
+                full.append(clear_front(put(frame, ring, disc["faces"]), m["faces"], ring, disc["faces"], spread=not apart))
             m["full"], m["frames"] = full, self.moving(full)
 
     def write(self, path: Path) -> tuple[list[dict], dict]:
@@ -963,15 +964,10 @@ def eased(points: np.ndarray, covers: list, gap: float, reach: float = 12.0, rad
             need = np.where((distance < reach) & (beside < 1.0), np.clip(over + gap, 0, None), 0.0)
             more = need > size
             push[more], size[more] = -need[more, None] * n[more], need[more]
-        out = np.nonzero(size > 0.05)[0]
-        if not len(out):
+        push[size <= 0.05] = 0.0
+        if not push.any():
             break
-        near = cKDTree(p).sparse_distance_matrix(cKDTree(p[out]), radius, output_type="coo_matrix")
-        weight = (1 - (near.data / radius) ** 2) ** 2
-        total, most = np.bincount(near.row, weight, len(p)), np.zeros(len(p))
-        np.maximum.at(most, near.row, weight)
-        for c in range(3):
-            p[:, c] += most * np.bincount(near.row, weight * push[out][near.col, c], len(p)) / np.maximum(total, 1e-9)
+        p = given_way(p, push, radius)
     return p
 
 
@@ -1202,10 +1198,11 @@ def transposed(ids: list[str], i: int) -> float:
     return 1.0 if "transposicao" in ids and i >= ids.index("transposicao") else 0.0
 
 
-def keep_behind(points: np.ndarray, disc: np.ndarray, disc_faces: np.ndarray, hint: np.ndarray, depth: float | np.ndarray = BEHIND, reach: float = 10.0) -> np.ndarray:
+def keep_behind(points: np.ndarray, disc: np.ndarray, disc_faces: np.ndarray, depth: float | np.ndarray = BEHIND, reach: float = 10.0) -> np.ndarray:
     """Tissue under the areola kept behind it: a point in front of the disc of the areola, or less than `depth` behind it,
-    goes back along the disc's normal (oriented along `hint`, away from the chest); fully over the disc, fading to
-    nothing `reach` mm beyond its rim."""
+    goes back along the disc's normal (its triangles face out of the breast: OUTWARDS. Not "away from the chest": when the
+    areola of a pendulous breast looks up on its way, part of its rim faces back); fully over the disc, fading to nothing
+    `reach` mm beyond its rim."""
     import trimesh
 
     centre = disc.mean(0)
@@ -1215,8 +1212,7 @@ def keep_behind(points: np.ndarray, disc: np.ndarray, disc_faces: np.ndarray, hi
         return points
     mesh = trimesh.Trimesh(disc, disc_faces, process=False)
     closest, _, face = trimesh.proximity.closest_point(mesh, points[near])
-    normal = mesh.face_normals[face]
-    normal = normal * np.where(normal @ hint < 0, -1.0, 1.0)[:, None]
+    normal = OUTWARDS * mesh.face_normals[face]
     offset = points[near] - closest
     height = np.einsum("ij,ij->i", offset, normal)
     lateral = np.linalg.norm(offset - height[:, None] * normal, axis=1)
@@ -1226,25 +1222,26 @@ def keep_behind(points: np.ndarray, disc: np.ndarray, disc_faces: np.ndarray, hi
     return out
 
 
-def clear_front(points: np.ndarray, faces: np.ndarray, disc: np.ndarray, disc_faces: np.ndarray, hint: np.ndarray, depth: float = BEHIND, reach: float = 25.0, rounds: int = 4, spread: bool = True) -> np.ndarray:
+def clear_front(points: np.ndarray, faces: np.ndarray, disc: np.ndarray, disc_faces: np.ndarray, depth: float = BEHIND, reach: float = 25.0, rounds: int = 4, spread: bool = True) -> np.ndarray:
     """What keep_behind leaves in front of the areola. It moves vertices, and fades beside the disc: a long triangle
     (the pillars of the large breasts have edges of several centimetres) with corners beside the disc can still cross
     the column in front of it. Rays from the disc (its vertices and face centres, along the normal of its plane and, with
     `spread`, of each face, which on a domed disc leave the column) find such triangles up to `reach` mm in front, and
-    their corners go back along the ray until the triangle is `depth` behind the disc; repeated while a ray hits something."""
+    their corners go back along the ray until the triangle is `depth` behind the disc, with the tissue round them (in the
+    last round alone); repeated while a ray hits something."""
     import trimesh
 
     disc_mesh = trimesh.Trimesh(disc, disc_faces, process=False)
     centre = disc.mean(0)
+    face_normal = OUTWARDS * disc_mesh.face_normals
     axis = np.linalg.svd(disc - centre, full_matrices=False)[2][2]
-    axis = axis if axis @ hint >= 0 else -axis
-    face_normal = disc_mesh.face_normals * np.where(disc_mesh.face_normals @ hint < 0, -1.0, 1.0)[:, None]
+    axis = axis if axis @ face_normal.sum(0) >= 0 else -axis
     centres = disc_mesh.triangles_center
     dirs = np.vstack([np.repeat(axis[None], len(disc) + len(centres), 0), *([face_normal] if spread else [])])
     starts = np.vstack([disc, centres, *([centres] if spread else [])]) - dirs * depth
     radius = float(np.linalg.norm(disc - centre, axis=1).max())
     out = points.copy()
-    for _ in range(rounds):
+    for turn in range(rounds):
         corners = out[faces]
         middle = corners.mean(1)
         size = np.linalg.norm(corners - middle[:, None], axis=2).max(1)
@@ -1263,7 +1260,8 @@ def clear_front(points: np.ndarray, faces: np.ndarray, disc: np.ndarray, disc_fa
             for v in faces[near[t]]:
                 if d > push[v]:
                     push[v], way[v] = d, dirs[r]
-        out -= way * (push + 0.05 * (push > 0))[:, None]
+        back = -way * (push + 0.05 * (push > 0))[:, None]
+        out = given_way(out, back, 10.0) if turn < rounds - 1 else out + back
     return out
 
 
@@ -1685,7 +1683,7 @@ def build(kind: str, case: str, item: dict, st, front, inverse, rest, mound_ml: 
         # it goes on into the areola and, along the base, into the skin that stays
         with_skin = mp.attached_edge(tech, bm.TECHNIQUES[kind]["pedicle"])
         motion.join(disc_k0[rim], [f[rim] for f in disc])
-        motion.join(k0[with_skin], [f[with_skin] for f in skin])
+        motion.join(k0[with_skin], [f[with_skin] for f in skin], mp.EDGE_GIVES)
         dermis_frames = covered(motion.sheet(dermis_k0), 0.3)
         w.add(f"mamo_{key}_step_dermis", sid("dermis"), "Derme desepitelizada do pedículo", COLORS["skin"], 1.0, "skin", dermis_faces, dermis_frames)
         ring_frames = raised(motion.sheet(ring_k0), ring_faces, 0.3, OUTWARDS)
@@ -1883,10 +1881,9 @@ def build(kind: str, case: str, item: dict, st, front, inverse, rest, mound_ml: 
     values["areolaResultMm"] = round(mean_width(disc_final[rim]), 1)
     # the pedicle, its dermis, the areola beyond the areolotome, the vessels and nerves (and a graft's bed) lie behind the
     # areola in every frame: the transposition and the closure may not bring any of them over it
-    away_from_chest = lambda centre: radial_of(ch, centre)  # noqa: E731
-    w.settle(f"mamo_{key}_step_areola", {sid("pedicle"), sid("dermis"), sid("areola-ring"), sid("arteries"), sid("nerves"), sid("arteries-cut"), sid("nerves-cut")}, away_from_chest)
+    w.settle(f"mamo_{key}_step_areola", {sid("pedicle"), sid("dermis"), sid("areola-ring"), sid("arteries"), sid("nerves"), sid("arteries-cut"), sid("nerves-cut")})
     # (the pillars and flaps make room for it by themselves, mammaplasty_flaps.py: only what is left right over it goes)
-    w.settle(f"mamo_{key}_step_areola", {sid("pillar-medial"), sid("pillar-lateral")}, away_from_chest, apart=True)
+    w.settle(f"mamo_{key}_step_areola", {sid("pillar-medial"), sid("pillar-lateral")}, apart=True)
     # points of labels and measures go with the habitus too
     for name, point in extra_points.items():
         at = np.array(point) / MM

@@ -11,7 +11,8 @@ binaries of public/models/hybrid (build_mammaplasty_steps.py).
     the areola in place (points past the outer edge of the patch do not count: the skin of the trunk covers them), and
     standing nothing of the specimen out of the skin that leaves with it;
   * soft pieces: at no frame the pedicle or a pillar is crumpled (length of the edges whose two triangles look more than
-    60 degrees apart, against that of all of them) or squeezed (its volume against the one it had on the standing breast);
+    60 degrees apart, against that of all of them) or squeezed (its volume against the one it had on the standing breast),
+    and no point of them, or of the dermis on the pedicle, is drawn out of the tissue round it like a thorn;
   * areola: in the result no skin that stays lies inside the circle of the new areola (it came out as slivers round it),
     and the disc of skin that leaves for it, where there is one, is round;
   * rest: every piece of skin is spread out at the first frame, whether a view shows it there or not: the app reads the
@@ -33,6 +34,7 @@ from pathlib import Path
 
 import numpy as np
 import shapely
+from scipy import sparse
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).parent))
@@ -53,6 +55,9 @@ LIMITS = {
     # the chest wall and the pedicle (63 to 100% stay); a superior or superomedial pedicle folds into the pocket behind the
     # areola, where there is not room for all of it (34 to 60%; an inferior one keeps 78% or more)
     "keptPct": {"pedicle": 33.0, "pillar_medial": 60.0, "pillar_lateral": 60.0},
+    # how much further than on the standing breast a point stands from the middle of those round it: the pedicle had thorns
+    # of up to 50 mm on its way up, where points were pushed one by one, some to the wrong side
+    "spikeMm": 14.0,
     "coverEdgeMm": 12.0,  # of the disc of skin that leaves for the areola, 42 mm across: a point of its border out of place
     "slitMm2": 1.0,  # between the border of that disc, or of the bed of the graft, and the skin round it (it was 4 to 7)
     "withinMm2": 5.0,  # skin inside the circle of the areola, of about 1385 mm2
@@ -145,6 +150,23 @@ def soft_shape(frames: list, faces: np.ndarray) -> tuple[float, float]:
         folded.append(100 * length[apart].sum() / max(length.sum(), 1e-9))
         volumes.append(abs(float(np.einsum("ij,ij->", a, np.cross(b, c)))) / 6)
     return max(folded), 100 * min(volumes) / volumes[0]
+
+
+def spike(frames: list, faces: np.ndarray) -> tuple[float, int]:
+    """How much further (mm) than at the first frame a point of a piece stands from the middle of those round it, two edges
+    away, at the most, and the frame. Where a point is pushed or drawn alone the piece shows a thorn there."""
+    n = len(frames[0])
+    i, j = faces[:, [0, 1, 2, 1, 2, 0]].ravel(), faces[:, [1, 2, 0, 0, 1, 2]].ravel()
+    one = sparse.csr_matrix((np.ones(len(i)), (i, j)), (n, n))
+    near = ((one @ one + one) > 0).astype(float)
+    near.setdiag(0)
+    near.eliminate_zeros()
+    middle = sparse.diags(1 / np.maximum(np.asarray(near.sum(1)).ravel(), 1)) @ near
+    used = np.zeros(n, bool)
+    used[faces] = True
+    off = np.array([np.linalg.norm(p - middle @ p, axis=1) * used for p in frames])
+    more = (off - off[0]).max(1)
+    return float(more.max()), int(more.argmax())
 
 
 def outside(points: np.ndarray, p: np.ndarray, faces: np.ndarray, border: np.ndarray) -> np.ndarray:
@@ -315,6 +337,11 @@ def check(key: str, technique: dict, opening: np.ndarray, units: float, vessels:
             failed.append(f"{key}: {name} amassado ({crumpled:.0f}% das arestas dobradas em mais de 60°)")
         if kept < LIMITS["keptPct"][name]:
             failed.append(f"{key}: {name} fica com {kept:.0f}% do volume que tinha")
+    ids = [frame["id"] for frame in technique["frames"]]
+    thorns = {name: spike(*meshes[name]) for name in (*LIMITS["keptPct"], "dermis") if name in meshes}
+    for name, (far, k) in thorns.items():
+        if far > LIMITS["spikeMm"]:
+            failed.append(f"{key}: {name} com uma ponta solta de {far:.0f} mm ({ids[k]})")
     if "excised" in meshes:
         height = over_skin(meshes["resection"][0][0], meshes["excised"][0][0], meshes["excised"][1])
         share = (height > LIMITS["specimenMm"]).mean() * 100
@@ -326,7 +353,6 @@ def check(key: str, technique: dict, opening: np.ndarray, units: float, vessels:
         astray = max(skin_shape(f, meshes["cover"][1], *edges_of(meshes["cover"][1]))[0] for f in meshes["cover"][0][-2:])
         if astray > LIMITS["coverEdgeMm"]:
             failed.append(f"{key}: o disco de pele da nova aréola tem uma aresta de {astray:.0f} mm")
-    ids = [frame["id"] for frame in technique["frames"]]
     for name, stages in (("cover", ("sulco", "marca-areola")), ("bed", ("leito",))):
         for stage in stages if name in meshes else ():
             k = ids.index(stage)
@@ -382,6 +408,7 @@ def check(key: str, technique: dict, opening: np.ndarray, units: float, vessels:
         failed.append(f"{key}: volume de {after['volumeMl']} mL depois da operação")
     pieces = "; ".join(f"{name} até {far:.1f} mm ({share:.1f}%)" for name, (far, share) in out.items())
     pieces += "; peças moles: " + "; ".join(f"{name} dobras até {crumpled:.1f}%, volume no mínimo {kept:.0f}%" for name, (crumpled, kept) in soft.items())
+    pieces += f"; ponta mais solta {max(far for far, _ in thorns.values()):.0f} mm"
     lines = [f"{key}: {len(frames[0])} vértices de pele, maior aresta {longest:.0f} mm, dobrada {folded:.0f} mm, áspera {rough:.2f}%; {within:.0f} mm² dentro da aréola; borda {moved:.2f} mm, abertura {room:.1f} mm para dentro dela; fora da pele: {pieces}; {len(tubes)} trechos de vasos e nervos, anel até {max(u for u, _ in tubes.values()):.1f}% fora do redondo, entre quadros no mínimo {min(k for _, k in tubes.values()):.0f}% do raio, saem com a peça até {beyond:.1f} mm fora dela; polo inferior: razão {pole:.2f}"]
     return lines, failed
 
