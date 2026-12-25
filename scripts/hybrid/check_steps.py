@@ -10,6 +10,8 @@ binaries of public/models/hybrid (build_mammaplasty_steps.py).
   * tissue: in the result, nothing of the pillars and of the pedicle more than `outsideMm` out of the closed skin with
     the areola in place (points past the outer edge of the patch do not count: the skin of the trunk covers them), and
     standing nothing of the specimen out of the skin that leaves with it;
+  * whole pieces: the specimen, the pedicle and the pillars are closed meshes and no hole goes through them (in ptosis II the
+    specimen had one where the tip of a superior pedicle came close to the skin of the underside);
   * soft pieces: at no frame the pedicle or a pillar is crumpled (length of the edges whose two triangles look more than
     60 degrees apart, against that of all of them) or squeezed (its volume against the one it had on the standing breast),
     and no point of them, or of the dermis on the pedicle, is drawn out of the tissue round it like a thorn;
@@ -17,6 +19,8 @@ binaries of public/models/hybrid (build_mammaplasty_steps.py).
     and the disc of skin that leaves for it, where there is one, is round; on the standing breast the pedicle has dermis all
     round it, as wide as designed, and that dermis is not drawn where the rest of the old areola is (at the same place, one
     came through the other in dashes);
+  * cover: when the resection uncovers the pedicle, its dermis lies over all of it, seen from the front (the two shared one
+    surface, and the pedicle showed through in patches);
   * cuts: on the standing breast the borders of the skin that stays, of the skin that leaves and of the dermis are lines as
     a knife leaves them, not saws;
   * rest: every piece of skin is spread out at the first frame, whether a view shows it there or not: the app reads the
@@ -39,6 +43,7 @@ from pathlib import Path
 import numpy as np
 import shapely
 from scipy import sparse
+from scipy.sparse.csgraph import connected_components
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).parent))
@@ -57,8 +62,8 @@ LIMITS = {
     "crumpledPct": 8.0,  # taken point by point to its place in the result, a pillar had 23 to 42% of its edges folded
     # volume that a soft piece has in every frame (some lost nine tenths of it). A pillar is pressed between the closed skin,
     # the chest wall and the pedicle (63 to 100% stay); a superior or superomedial pedicle folds into the pocket behind the
-    # areola, where there is not room for all of it (34 to 60%; an inferior one keeps 78% or more)
-    "keptPct": {"pedicle": 33.0, "pillar_medial": 60.0, "pillar_lateral": 60.0},
+    # areola, where there is not room for all of it (43 to 62%; an inferior one keeps 82% or more)
+    "keptPct": {"pedicle": 40.0, "pillar_medial": 60.0, "pillar_lateral": 60.0},
     # how much further than on the standing breast a point stands from the middle of those round it: the pedicle had thorns
     # of up to 50 mm on its way up, where points were pushed one by one, some to the wrong side
     "spikeMm": 14.0,
@@ -67,6 +72,7 @@ LIMITS = {
     "withinMm2": 5.0,  # skin inside the circle of the areola, of about 1385 mm2
     "rimMm": 7.0,  # dermis round the new areola, 10 mm wide by design (five of the techniques had none below it)
     "doubledPct": 75.0,  # of the areola beyond the areolotome, with the dermis less than 1 mm from it (it was 94 to 100)
+    "throughMm2": 30.0,  # of the pedicle in front of its dermis, seen from the front (it was up to 1460 in G4)
     # turning to and fro in 20 mm of a cut: the tip of a wedge, or two corners close to each other, give up to about 200; the
     # saws gave 300 to 1400
     "sawDeg": 230.0,
@@ -83,6 +89,7 @@ LIMITS = {
 }
 
 
+PIECES = ("resection", "pedicle", "pillar_medial", "pillar_lateral")
 LIP = 3.0  # mm that a disc of skin goes on under the skin round it (build_mammaplasty_steps.py)
 
 
@@ -140,6 +147,18 @@ def roughness(p: np.ndarray, faces: np.ndarray, edges: np.ndarray, pair: np.ndar
     return 100 * float(length[np.einsum("ij,ij->i", n[a], n[b]) < np.cos(np.radians(20.0))].sum() / length.sum())
 
 
+def holes_through(faces: np.ndarray) -> float:
+    """How many holes go through a closed mesh, all its bodies taken together (half a one more for every edge along which it
+    touches itself); infinity where it is open."""
+    edges, count = np.unique(np.sort(faces[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2), axis=1), axis=0, return_counts=True)
+    if (count == 1).any():
+        return float("inf")
+    points, ends = np.unique(edges, return_inverse=True)
+    ends = ends.reshape(edges.shape)
+    bodies = connected_components(sparse.coo_matrix((np.ones(len(ends)), (ends[:, 0], ends[:, 1])), shape=(len(points),) * 2), directed=False)[0]
+    return (2 * bodies - (len(points) - len(edges) + len(faces))) / 2
+
+
 def soft_shape(frames: list, faces: np.ndarray) -> tuple[float, float]:
     """Of a closed piece: the largest share (%) of its edges that is folded in a frame, and the smallest share (%) of its
     first volume that is left in one."""
@@ -184,6 +203,37 @@ def doubled(p: np.ndarray, faces: np.ndarray, other: np.ndarray, other_faces: np
     area, middle = np.linalg.norm(np.cross(b - a, c - a), axis=1), (a + b + c) / 3
     at = Surface(other, other_faces).locate(middle)[0]
     return 100 * float(area[np.linalg.norm(at - middle, axis=1) < 1.0].sum() / max(area.sum(), 1e-9))
+
+
+def heights(p: np.ndarray, faces: np.ndarray, lo: np.ndarray, size: np.ndarray) -> np.ndarray:
+    """z of the frontmost point of a mesh over every node of a grid of 1 mm seen from the front (-inf where there is none)."""
+    corner = p[faces]
+    flat = corner[:, :, :2] - lo
+    first, last = np.maximum(np.ceil(flat.min(1)).astype(int), 0), np.minimum(np.floor(flat.max(1)).astype(int), size - 1)
+    wide = np.maximum(last - first + 1, 0)
+    count = wide[:, 0] * wide[:, 1]
+    face = np.repeat(np.arange(len(faces)), count)
+    k = np.arange(len(face)) - np.repeat(np.cumsum(count) - count, count)
+    node = first[face] + np.stack([k % wide[face, 0], k // wide[face, 0]], 1)
+    a, u, v = flat[face, 0], (flat[:, 1] - flat[:, 0])[face], (flat[:, 2] - flat[:, 0])[face]
+    w, det = node - a, u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        s, t = (w[:, 0] * v[:, 1] - w[:, 1] * v[:, 0]) / det, (u[:, 0] * w[:, 1] - u[:, 1] * w[:, 0]) / det
+        hit = (s >= 0) & (t >= 0) & (s + t <= 1)
+    z = corner[face[hit], :, 2]
+    out = np.full(size[0] * size[1], -np.inf)
+    np.maximum.at(out, node[hit, 1] * size[0] + node[hit, 0], z[:, 0] + s[hit] * (z[:, 1] - z[:, 0]) + t[hit] * (z[:, 2] - z[:, 0]))
+    return out
+
+
+def comes_through(p: np.ndarray, faces: np.ndarray, cover: np.ndarray, cover_faces: np.ndarray) -> float:
+    """Area (mm2), seen from the front, where a piece shows less than 6 mm in front of the sheet that should cover it."""
+    lo = cover.min(0)[:2] - 1
+    size = np.ceil(cover.max(0)[:2] + 1 - lo).astype(int) + 1
+    piece, sheet = heights(p, faces, lo, size), heights(cover, cover_faces, lo, size)
+    both = np.isfinite(piece) & np.isfinite(sheet)
+    ahead = piece[both] - sheet[both]
+    return float(((ahead > 0) & (ahead < 6)).sum())
 
 
 def outside(points: np.ndarray, p: np.ndarray, faces: np.ndarray, border: np.ndarray) -> np.ndarray:
@@ -407,6 +457,10 @@ def check(key: str, technique: dict, opening: np.ndarray, units: float, vessels:
         if name in meshes:
             height = outside(meshes[name][0][-1], whole, skin_faces, edge)
             out[name] = (float(height.max()), float((height > LIMITS["outsideMm"]).mean() * 100))
+    pierced = {name: holes_through(meshes[name][1]) for name in PIECES if name in meshes}
+    for name, holes in pierced.items():
+        if holes:
+            failed.append(f"{key}: {name} aberta" if np.isinf(holes) else f"{key}: {name} com {holes:g} furo(s) de lado a lado")
     soft = {name: soft_shape(*meshes[name]) for name in LIMITS["keptPct"] if name in meshes}
     for name, (crumpled, kept) in soft.items():
         if crumpled > LIMITS["crumpledPct"]:
@@ -428,11 +482,15 @@ def check(key: str, technique: dict, opening: np.ndarray, units: float, vessels:
     for name, (turned, at) in saws.items():
         if turned > LIMITS["sawDeg"]:
             failed.append(f"{key}: borda de {name} em serra ({turned:.0f}° de vai e vem em 20 mm, em {at.round(0).tolist()})")
-    rim_mm = twice = None
+    rim_mm = twice = bare = None
     if "dermis" in meshes:
         standing = {name: (meshes[name][0][0], meshes[name][1]) for name in ("dermis", "areola_ring", "skin", "excised") if name in meshes and len(meshes[name][1])}
         rim_mm = rim_round(meshes["areola"][0][0], disc_faces, *([standing[name] for name in names if name in standing] for names in (("dermis", "areola_ring"), ("skin", "excised"))))
         twice = doubled(*standing["areola_ring"], *standing["dermis"])
+        uncovered = ids.index("resseccao")
+        bare = comes_through(meshes["pedicle"][0][uncovered], meshes["pedicle"][1], meshes["dermis"][0][uncovered], meshes["dermis"][1])
+        if bare > LIMITS["throughMm2"]:
+            failed.append(f"{key}: o pedículo atravessa a sua derme na ressecção ({bare:.0f} mm² vistos de frente)")
         if rim_mm < LIMITS["rimMm"]:
             failed.append(f"{key}: a derme em volta da aréola tem só {rim_mm:.0f} mm de largura num ponto")
         if twice > LIMITS["doubledPct"]:
@@ -497,8 +555,8 @@ def check(key: str, technique: dict, opening: np.ndarray, units: float, vessels:
         failed.append(f"{key}: volume de {after['volumeMl']} mL depois da operação")
     pieces = "; ".join(f"{name} até {far:.1f} mm ({share:.1f}%)" for name, (far, share) in out.items())
     pieces += "; peças moles: " + "; ".join(f"{name} dobras até {crumpled:.1f}%, volume no mínimo {kept:.0f}%" for name, (crumpled, kept) in soft.items())
-    pieces += f"; ponta mais solta {max(far for far, _ in thorns.values()):.0f} mm"
-    cuts = f"cortes com até {max(turned for turned, _ in saws.values()):.0f}° de vai e vem" + ("" if rim_mm is None else f", derme de {rim_mm:.0f} mm ou mais em volta da aréola, sob {twice:.0f}% do anel dela")
+    pieces += f"; ponta mais solta {max(far for far, _ in thorns.values()):.0f} mm; {sum(not holes for holes in pierced.values())} de {len(pierced)} peças fechadas e sem furo"
+    cuts = f"cortes com até {max(turned for turned, _ in saws.values()):.0f}° de vai e vem" + ("" if rim_mm is None else f", derme de {rim_mm:.0f} mm ou mais em volta da aréola, sob {twice:.0f}% do anel dela, atravessada em {bare:.0f} mm²")
     lines = [f"{key}: {len(frames[0])} vértices de pele, maior aresta {longest:.0f} mm, dobrada {folded:.0f} mm, áspera {rough:.2f}%; {cuts}; {within:.0f} mm² dentro da aréola; borda {moved:.2f} mm, abertura {room:.1f} mm para dentro dela; fora da pele: {pieces}; {len(tubes)} trechos de vasos e nervos, anel até {max(u for u, _ in tubes.values()):.1f}% fora do redondo, entre quadros no mínimo {min(k for _, k in tubes.values()):.0f}% do raio, saem com a peça até {beyond:.1f} mm fora dela; polo inferior: razão {pole:.2f}"]
     return lines, failed
 

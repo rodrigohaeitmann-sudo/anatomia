@@ -1834,8 +1834,9 @@ def build(kind: str, case: str, item: dict, st, front, inverse, rest, mound_ml: 
         frames, faces = suture_mesh(stitches, edges, nf)
         # the areola has its own structure: in Pitanguy's technique it is only sutured once the skin over it is opened
         w.add(f"mamo_{key}_step_suture_{group.replace('-', '_')}", sid("sutures-areola" if group == "areola" else "sutures"), {"T": "Ponto em T", "vertical": "Sutura vertical", "fold-medial": "Sutura no sulco, medial", "fold-lateral": "Sutura no sulco, lateral", "areola": "Sutura da aréola", "deep": "Pontos profundos"}[group], SEAM_COLORS[group], 1.0, "marking", faces, frames)
-        a, b = stitches[len(stitches) // 2]
-        extra_points[f"seam-{group}"] = [round(float(x) * MM, 5) for x in (a[0] + b[0]) / 2]
+        # its label is on the middle stitch: a vertex of it, where the first frame has it (anchors). Half way between the two
+        # edges, still apart in that frame, the nearest thing may be another suture (a stitch has 8 vertices, suture_mesh)
+        extra_points[f"seam-{group}"] = [round(float(x) * MM, 5) for x in frames[0][8 * (len(stitches) // 2)]]
 
     # ---- arrows: where things go in every step, drawn while it plays ---------------------------------------------------
     arrows = []
@@ -1922,7 +1923,8 @@ def radial_of(ch, point: np.ndarray) -> np.ndarray:
 
 def anchors(tech: Technique, writer: Writer) -> dict:
     """Label anchors of the step views: a vertex of every piece near its middle, where its first frame puts it
-    (model units). The viewer snaps a label to that vertex and then follows it through the key frames."""
+    (model units). The viewer snaps a label to that vertex and then follows it through the key frames
+    (scripts/app/check_views.mjs: every point is on its piece in that frame)."""
     key = tech.key
     by_name = {m["name"]: m for m in writer.meshes}
 
@@ -1931,8 +1933,15 @@ def anchors(tech: Technique, writer: Writer) -> dict:
         t = p.mean(0) if target is None else target
         return [round(float(x) * MM, 5) for x in p[np.argmin(np.linalg.norm(p - t, axis=1))]]
 
+    def inmost(name: str) -> list[float]:
+        """The vertex of a piece of skin farthest from its edges (the middle of all of them, inside the breast, is near any)."""
+        p, faces = by_name[name]["full"][0], by_name[name]["faces"]
+        edges, times = np.unique(np.sort(np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]]), 1), axis=0, return_counts=True)
+        away = cKDTree(p[np.unique(edges[times == 1])]).query(p)[0]
+        return [round(float(x) * MM, 5) for x in p[np.argmax(away)]]
+
     # a technique may lack a part (no pedicle with a free graft, no excised skin in a periareolar pattern)
-    out = {name: nearest(f"mamo_{key}_step_{name}") for name in ("pedicle", "resection", "excised", "dermis") if f"mamo_{key}_step_{name}" in by_name}
+    out = {part: at(f"mamo_{key}_step_{part}") for part, at in (("pedicle", nearest), ("resection", nearest), ("excised", inmost), ("dermis", inmost)) if f"mamo_{key}_step_{part}" in by_name}
     disc = by_name[f"mamo_{key}_step_areola"]["full"]
     out["nac"] = [round(float(x) * MM, 5) for x in disc[0][1 + 48 * 3]]
     out["areola-ring"] = nearest(f"mamo_{key}_step_areola_ring", tech.ring_at[0])

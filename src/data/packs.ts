@@ -374,7 +374,7 @@ export const packGroups: PackGroup[] = [
             breast: "ptose-2",
             labels: [
               { structure: "breast", near: "nipple", text: "Glândula deslizada" },
-              { structure: "breast-ligaments", near: "breastCenter", text: "Ligamentos de Cooper alongados" },
+              { structure: "breast-ligaments", near: "breastCenter", text: "Ligamentos de Cooper (alongados)" },
               { structure: "pectoralis-major", near: "breastCenter", nearOffsetMm: [0, 60, 0], text: "Peitoral maior (não se move)" },
               { structure: "skin", near: "inframammaryFold", text: "Sulco inframamário", behind: true },
             ],
@@ -409,7 +409,7 @@ export const packGroups: PackGroup[] = [
             distance: 1.05,
             breast: "g4",
             labels: [
-              atNipple("Mamilo no contorno mais baixo"),
+              atNipple("Mamilo no ponto mais baixo"),
               { structure: "skin", near: "nipple", nearOffsetMm: [0, 60, -25], text: "Polo superior esvaziado" },
               // (seen from the front the lower pole faces down: the front of the pouch is skin from above the areola)
               { structure: "skin", near: "nipple", nearOffsetMm: [-8, 22, -16], text: "Bolsa pendente" },
@@ -486,7 +486,7 @@ export const packGroups: PackGroup[] = [
             anchor: "nipple",
             distance: 0.5,
             labels: [
-              { structure: "internal-thoracic-perforators", near: "breastMedial", nearOffsetMm: [0, 40, 0], text: "Perfurantes da torácica interna (2º–4º EIC)" },
+              { structure: "internal-thoracic-perforators", near: "breastMedial", nearOffsetMm: [0, 40, 0], text: "Perfurantes mediais (torácica interna, 2º–4º EIC)" },
               { structure: "lateral-mammary-branches", near: "breastLateral", nearOffsetMm: [-20, -10, -30], text: "Ramos mamários laterais" },
               { structure: "intercostal-perforators", near: "inframammaryFold", nearOffsetMm: [35, 55, -9], text: "Perfurantes intercostais (4º–6º EIC)" },
               { structure: "thoracoacromial-mammary-branch", near: "breastLateral", nearOffsetMm: [-20, 60, -30], text: "Ramo da toracoacromial" },
@@ -512,7 +512,7 @@ export const packGroups: PackGroup[] = [
               { structure: "septum-ligaments", near: "breastMedial", nearOffsetMm: [0, 50, 0], text: "Ligamento medial" },
               { structure: "septum-ligaments", near: "breastLateral", nearOffsetMm: [0, 50, 0], text: "Ligamento lateral" },
               { structure: "inframammary-ligament", near: "inframammaryFold", text: "Ligamento do sulco" },
-              { structure: "fourth-intercostal-lateral-branch", near: "breastLateral", text: "Ramo lateral do 4º intercostal" },
+              { structure: "fourth-intercostal-lateral-branch", near: "breastLateral", text: "Ramo lateral do 4º (nervo intercostal)" },
             ],
             relations: [
               "O septo nasce da fáscia peitoral ao longo da 5ª costela e vai até o mamilo; suas bordas sobem como ligamentos verticais: o conjunto funciona como uma tipoia",
@@ -531,7 +531,7 @@ export const packGroups: PackGroup[] = [
             anchor: "nipple",
             distance: 0.55,
             labels: [
-              { structure: "fourth-intercostal-lateral-branch", near: "breastLateral", nearOffsetMm: [-30, 20, -50], text: "Ramo cutâneo lateral do 4º intercostal" },
+              { structure: "fourth-intercostal-lateral-branch", near: "breastLateral", nearOffsetMm: [-30, 20, -50], text: "Ramo lateral do 4º (nervo intercostal)" },
               { structure: "lateral-cutaneous-branches", near: "breastLateral", nearOffsetMm: [-30, -40, -50], text: "Ramo lateral do 5º (e do 3º, acima)" },
               { structure: "anterior-cutaneous-branches", near: "breastMedial", nearOffsetMm: [20, 0, 0], text: "Ramos cutâneos anteriores" },
             ],
@@ -580,7 +580,7 @@ export const packGroups: PackGroup[] = [
             breast: "ptose-2",
             labels: [
               { structure: "horizontal-septum", near: "nipple", nearOffsetMm: [10, 0, -30], text: "Septo, agora oblíquo" },
-              { structure: "internal-thoracic-perforators", near: "breastMedial", nearOffsetMm: [0, 40, 0], text: "Perfurantes mediais alongados" },
+              { structure: "internal-thoracic-perforators", near: "breastMedial", nearOffsetMm: [0, 40, 0], text: "Perfurantes mediais (alongadas)" },
               { structure: "lateral-mammary-branches", near: "breastLateral", nearOffsetMm: [-20, -10, -30], text: "Ramos laterais" },
             ],
             relations: [
@@ -605,8 +605,8 @@ export const packGroups: PackGroup[] = [
             breast: state,
             labels: [
               { structure: "horizontal-septum", near: "nipple", nearOffsetMm: [10, 0, -30], text: "Septo, quase vertical" },
-              { structure: "internal-thoracic-perforators", near: "breastMedial", nearOffsetMm: [0, 40, 0], text: "Perfurantes mediais longos" },
-              { structure: "intercostal-perforators", near: "nipple", nearOffsetMm: [0, 40, -40], text: "Perfurantes intercostais pelo septo" },
+              { structure: "internal-thoracic-perforators", near: "breastMedial", nearOffsetMm: [0, 40, 0], text: "Perfurantes mediais (mais longas)" },
+              { structure: "intercostal-perforators", near: "nipple", nearOffsetMm: [0, 40, -40], text: "Perfurantes intercostais: vão pelo septo" },
               { structure: "lateral-mammary-branches", near: "breastLateral", nearOffsetMm: [-20, -10, -30], text: "Ramos laterais" },
             ],
             relations: [
@@ -924,7 +924,7 @@ export const packGroups: PackGroup[] = [
             labels: [
               { structure: "latissimus-dorsi", near: "latissimusInferior", text: "Origem: fáscia toracolombar / crista ilíaca", roamMm: 60 },
               { structure: "latissimus-dorsi", near: "latissimusAnteriorBorder.0", text: "Borda anterior livre", roamMm: 40 },
-              { structure: "latissimus-dorsi", near: "scapulaInferiorAngle", text: "Sobre o ângulo inferior da escápula", roamMm: 25 },
+              { structure: "latissimus-dorsi", near: "scapulaInferiorAngle", text: "Borda superior: cobre o ângulo inferior da escápula", roamMm: 25 },
               { structure: "trapezius", near: "trapeziusInferiorBorder", text: "Trapézio (borda inferior)", roamMm: 30 },
             ],
             relations: ["O trapézio recobre a porção superomedial do GD", "O tendão contorna o redondo maior até o sulco intertubercular"],
@@ -1017,7 +1017,7 @@ export const packGroups: PackGroup[] = [
             distance: 0.75,
             labels: [
               { structure: "lateral-thoracic-vessels", near: "breastLateral", text: "Torácica lateral" },
-              { structure: "intercostal-vessels", near: "breastLateral", text: "Perfurantes intercostais laterais (LICAP)" },
+              { structure: "intercostal-vessels", near: "breastLateral", text: "Perfurantes laterais (intercostais, LICAP)" },
               { structure: "thoracodorsal-vessels", near: "thoracodorsalArteryDistal", text: "Toracodorsais (TDAP)" },
               { structure: "latissimus-dorsi", near: "latissimusAnteriorBorder.0", text: "Borda anterior do GD", roamMm: 40 },
             ],

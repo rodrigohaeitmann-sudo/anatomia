@@ -675,7 +675,7 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
     notePins.forEach((note) => map.set(note.key, { key: note.key, number: 0, text: note.text, color: noteColor, kind: "note" }));
     return map;
   }, [view, space, notePins, asked]);
-  // names are drawn by the DOM pins (pills): the 3D layer only keeps its markers and zone titles
+  // names are drawn by the DOM pins (pills): the 3D layer only keeps its markers
   const annotations: AnnotationProps = useMemo(() => ({ entries, mode: labelMode === "names" ? "pins" : labelMode }), [entries, labelMode]);
   // ---- the planes that open the model (in model space) ---------------------------------------------
   const cutModel = useMemo(() => {
@@ -1407,9 +1407,15 @@ export function AnatomyViewer(props: AnatomyViewerProps) {
         <p className="sr-only" role="status">
           {caption}
         </p>
-        {space && !split && (
-          <div className="pointer-events-none absolute left-3 z-10" style={{ top: (insets?.top ?? 0) + 12 }}>
-            <span className="glass rounded-full border border-line px-3 py-1.5 text-xs font-semibold text-ink shadow-glass">{space.label}</span>
+        {/* names of what is painted on the model: the zones of the view (not while a question may ask for them) and the space */}
+        {!split && Boolean(space || (view.zones && !asked && labelMode !== "hidden")) && (
+          <div className="pointer-events-none absolute left-3 z-10 flex max-w-[calc(100%-5.5rem)] flex-col items-start gap-1.5" style={{ top: (insets?.top ?? 0) + 12 }}>
+            {[...(asked || labelMode === "hidden" ? [] : view.zones ?? []), ...(space ? [space] : [])].map((named) => (
+              <span key={named.label} className="glass flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-xs font-semibold leading-tight text-ink shadow-glass">
+                {"color" in named && <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: named.color }} aria-hidden />}
+                {named.label}
+              </span>
+            ))}
           </div>
         )}
         <ViewerGuard

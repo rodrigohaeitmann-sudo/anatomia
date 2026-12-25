@@ -7,6 +7,7 @@
  * A view is a list of names: structures, landmarks, steps, poses. A name with a typo or left behind by a change of the
  * model gives no error in the app, only a label that never shows or points to something else. Here each of them has to
  * exist, what a view emphasises, tints or labels has to be among the structures it shows, and no list says a thing twice.
+ * The pill of every label says a whole name, on the computer and on the phone (src/lib/pillText.ts).
  * With the meshes of the model decoded (assets/build/model-meshes), labels are also placed: one that lands far from
  * where it was meant to is reported, and so is the name of a face of a cut that the plane does not open there. The cards are checked too: every structure of the anatomy has its name in English
  * (and in Latin, where the Terminologia Anatomica has one), its source and licence; every landmark a whole card.
@@ -27,7 +28,7 @@ const { cutPoint, resolvePoint } = await import("@/components/viewer/shared");
 const { surgicalSpaces, manipulations } = await import("@/data/surgicalSpaces");
 const { armPoseById } = await import("@/lib/armPoses");
 const { breastDisplacements, breastMeshSides, breastSkinMesh, breastStateById, breastStates, loadBreastSides, nacDisplacements, nacMeshes } = await import("@/lib/breastStates");
-const { isReconstruction, stepCaseOf, stepFramesOf, stepPoints, stepTriangles } = await import("@/lib/mammaplastySteps");
+const { isReconstruction, loadSteps, stepCaseOf, stepFramesOf, stepMeshTechnique, stepPoints, stepTriangles } = await import("@/lib/mammaplastySteps");
 const { ARM_SKIN, showsArms, TRUNK_SKIN } = await import("@/lib/skinParts");
 const { hiddenInSteps } = await import("@/lib/surgeryVisibility");
 const { StepTrack } = await import("@/lib/stepPlayer");
@@ -38,6 +39,7 @@ const { layerLandmarks } = await import("@/lib/anatomyLayers");
 const { landmarkDetail, landmarkFacts, landmarkMeasure, landmarkReference } = await import("@/lib/landmarkCards");
 const { modelSources, sourceOf } = await import("@/lib/modelSources");
 const { coverFiles, coverView } = await import("@/lib/catalog");
+const { MAX_COMPACT_TEXT, MAX_TEXT, pillText, pillTextWidth } = await import("@/lib/pillText");
 
 /** a label may land this far from the point it names, between its place in the text and the nearest vertex of its structure */
 const FAR_MM = 90;
@@ -47,6 +49,9 @@ const APART_MM = 2;
 /** it is written for the plane of the view, on it (with ptosis, for the breast as scanned: the shape carries it a little off) */
 const OFF_PLANE_MM = 2;
 const OFF_PLANE_MOVED_MM = 15;
+
+/** a label on a piece of an operation is given at one of its vertices (mm), where the first frame has it: the app follows it from there */
+const OFF_PIECE_MM = 4;
 
 /** what a view may draw (triangles) and the model file weigh (bytes), by its two levels of detail */
 const BUDGET = {
@@ -123,6 +128,13 @@ const shiftOf = ({ rest, geometry }, i) => {
   const now = geometry.getAttribute("position").array;
   return new THREE.Vector3(now[i] - rest[i], now[i + 1] - rest[i + 1], now[i + 2] - rest[i + 2]);
 };
+/** pieces of the operations at their first frame, by structure */
+const pieces = new Map();
+for (const technique of new Set(stepMeshTechnique.values())) {
+  const steps = await loadSteps(technique);
+  for (const { name, structure } of modelMeshes.filter((mesh) => stepMeshTechnique.get(mesh.name) === technique)) pieces.set(structure, [...(pieces.get(structure) ?? []), { rest: steps.get(name).positions[0] }]);
+}
+let stepLabels = 0;
 let faces = 0;
 /**
  * The names of a view with a cut, in the shape of the breast it shows: those of the faces, each on its structure, near the
@@ -230,6 +242,12 @@ for (const { pack } of allPacks) {
       ...(view.zones ?? []).flatMap((zone) => zone.corners.map((corner, i) => ({ what: `zona "${zone.label}", ponto ${i + 1}`, point: corner }))),
     ];
     once("rótulo", (view.labels ?? []).map((label) => label.text));
+    // what the pills say on each kind of screen: a whole name, and never the same one twice
+    for (const [compact, most] of [[false, MAX_TEXT], [true, MAX_COMPACT_TEXT]]) {
+      const pills = (view.labels ?? []).map((label) => pillText(label.text, compact));
+      pills.filter((text) => pillTextWidth(text, compact) > most).forEach((text) => say(`rótulo "${text}": cortado ${compact ? "no celular" : "no computador"} (${Math.round(pillTextWidth(text, compact))} px, cabem ${most})`));
+      once(`rótulo ${compact ? "no celular" : "no computador"}`, pills);
+    }
     const onCut = (view.labels ?? []).filter((label) => label.onCut);
     if (onCut.length && !view.cut) say("nomes de faces numa vista sem corte");
     if (view.cut && !onCut.length) say("corte sem nomes nas faces");
@@ -243,7 +261,12 @@ for (const { pack } of allPacks) {
       if (!known(what, point.structure)) continue;
       if (what.startsWith("rótulo") && !shown.has(point.structure)) say(`${what}: aponta para ${point.structure}, que a vista não mostra`);
       else if (hidden(point.structure)) say(`${what}: ${point.structure} fica escondida neste passo`);
-      // where it lands, at rest (points of a plan or of a step belong to that state of the breast: they are checked where they are built)
+      if (point.near in stepPoints && pieces.has(point.structure)) {
+        stepLabels += 1;
+        const off = Math.sqrt(Math.min(...pieces.get(point.structure).map((piece) => nearestVertex(piece, { x: near[0], y: near[1], z: near[2] })[0]))) / mm;
+        if (off > OFF_PIECE_MM) say(`${what}: ${point.near} está a ${Math.round(off)} mm da peça no primeiro quadro`);
+      }
+      // where it lands, at rest (points of a plan or of a step belong to that state of the breast)
       if (!near || point.near in stepPoints || point.near in planPoints || !existsSync(meshes)) continue;
       const target = near.map((value, i) => value + (point.nearOffsetMm?.[i] ?? 0) * mm);
       const key = `${point.structure}|${target.join()}`;
@@ -393,5 +416,5 @@ for (const file of covers) if (!kept.delete(file)) say(`falta public/covers/${fi
 for (const file of kept) say(`public/covers/${file} não é de nenhuma vista`);
 
 problems.forEach((line) => console.log(line));
-console.log(`${views} vistas, ${covers.length} capas, ${labels} rótulos e pontos de zona${existsSync(meshes) ? `, ${placed.size} postos sobre as malhas, ${faces} em faces de corte` : " (sem as malhas decodificadas: posições não conferidas)"}; ${anatomy.length} nomes de estruturas, ${layerLandmarks.length} fichas de marcos, ${tracks} linhas do tempo, ${pairs} comparações; a vista mais pesada: ${heaviest.join(", ")}: ${problems.length ? `${problems.length} problemas` : "ok"}`);
+console.log(`${views} vistas, ${covers.length} capas, ${labels} rótulos e pontos de zona${existsSync(meshes) ? `, ${placed.size} postos sobre as malhas, ${stepLabels} nas peças das operações, ${faces} em faces de corte` : " (sem as malhas decodificadas: posições não conferidas)"}; ${anatomy.length} nomes de estruturas, ${layerLandmarks.length} fichas de marcos, ${tracks} linhas do tempo, ${pairs} comparações; a vista mais pesada: ${heaviest.join(", ")}: ${problems.length ? `${problems.length} problemas` : "ok"}`);
 process.exit(problems.length ? 1 : 0);

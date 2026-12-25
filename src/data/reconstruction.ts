@@ -49,10 +49,10 @@ const mastectomyViews: PackView[] = [
     labels: withPoints([
       label(M, mid("marking"), "ellipse", `Elipse: ${cm(mm.ellipseLengthMm ?? 0)} × ${cm(mm.ellipseHeightMm ?? 0)} cm`),
       label(M, mid("specimen-skin"), "nac", "Complexo areolopapilar (sai com a peça)"),
-      label(M, mid("limits"), "limit-top", "Superior: 2 cm abaixo da clavícula"),
-      label(M, mid("limits"), "limit-medial", "Medial: borda do esterno"),
-      label(M, mid("limits"), "limit-bottom", "Inferior: abaixo do sulco inframamário"),
-      label(M, mid("limits"), "limit-lateral", "Lateral: borda anterior do grande dorsal"),
+      label(M, mid("limits"), "limit-top", "Limite superior: 2 cm abaixo da clavícula"),
+      label(M, mid("limits"), "limit-medial", "Limite medial: borda do esterno"),
+      label(M, mid("limits"), "limit-bottom", "Limite inferior: abaixo do sulco inframamário"),
+      label(M, mid("limits"), "limit-lateral", "Limite lateral: borda anterior do grande dorsal"),
     ]),
     surgery: surgery(M, "marcacao", { replayFrom: null }),
     relations: [
@@ -109,7 +109,7 @@ const mastectomyViews: PackView[] = [
     solid: mastSkin,
     focus: [mid("specimen"), "pectoralis-major"],
     labels: withPoints([
-      label(M, mid("specimen"), "specimen-out", `Peça: mama (${ml(mm.breastMl ?? 0)}) com a fáscia peitoral`),
+      label(M, mid("specimen"), "specimen", `Peça: mama (${ml(mm.breastMl ?? 0)}) com a fáscia peitoral`),
       label(M, "pectoralis-major", "pectoralis", "Peitoral maior, sem a fáscia"),
       label(M, mid("flap-fat"), "flap-upper", "Retalho superior"),
     ]),
@@ -128,7 +128,7 @@ const mastectomyViews: PackView[] = [
     description: `Os retalhos voltam à parede: só pele e ${mm.flapMm ?? 6} mm de subcutâneo sobre o peitoral maior. O contorno fica côncavo onde estava a mama, e a elipse fica aberta. É deste leito que partem as reconstruções imediatas com o grande dorsal e com o TRAM.`,
     structures: ["skin", "contralateral-breast", mid("skin"), mid("flap-fat"), "pectoralis-major", "serratus-anterior", "latissimus-dorsi", ...chestWall],
     solid: ["skin", mid("skin")],
-    labels: withPoints([label(M, "pectoralis-major", "bed", "Peitoral maior no fundo do defeito"), label(M, mid("skin"), "flap-upper", "Retalhos sobre a parede")]),
+    labels: withPoints([label(M, "pectoralis-major", "bed", "Peitoral maior: fundo do defeito"), label(M, mid("skin"), "flap-upper", "Retalhos sobre a parede")]),
     surgery: surgery(M, "leito"),
     relations: [
       "Sai também o coxim gorduroso atrás da mama: por isso a pele fica abaixo do contorno que o tronco teria sem a mama",
@@ -180,8 +180,8 @@ const latissimusViews: PackView[] = [
     structures: [...ldBack, lid("marking"), lid("limits"), lid("tunnel"), lid("muscle"), lid("remnant")],
     solid: ["skin", lid("skin"), lid("back-skin"), lid("island")],
     labels: withPoints([
-      label(L, lid("marking"), "island-back", `Fuso na linha do sutiã: ${island}`),
-      label(L, lid("limits"), "border", "Borda anterior do grande dorsal"),
+      label(L, lid("marking"), "island-outline", `Fuso na linha do sutiã: ${island}`),
+      label(L, lid("limits"), "border", "Borda anterior (do grande dorsal)"),
       label(L, lid("tunnel"), "tunnel", "Túnel axilar (subcutâneo)"),
     ]),
     surgery: surgery(L, "marcacao", { replayFrom: null }),
@@ -202,7 +202,7 @@ const latissimusViews: PackView[] = [
     structures: [...ldBack, lid("incision"), lid("limits"), lid("muscle"), lid("remnant"), "trapezius", "teres-major"],
     translucent: ["skin", lid("back-skin")],
     solid: [lid("island")],
-    labels: withPoints([label(L, lid("incision"), "island-back", "Incisão em volta do fuso"), label(L, lid("muscle"), "border", "Grande dorsal exposto"), label(L, lid("perforators"), "perforators", "Perfurantes: prendem a ilha ao músculo")]),
+    labels: withPoints([label(L, lid("incision"), "island-outline", "Incisão em volta do fuso"), label(L, lid("muscle"), "muscle-back", "Grande dorsal exposto"), label(L, lid("perforators"), "perforators", "Perfurantes: prendem a ilha ao músculo")]),
     surgery: surgery(L, "incisao", { replayFrom: null }),
     relations: [
       "O plano é acima da fáscia do grande dorsal; no grande dorsal estendido, a gordura profunda do dorso vai com o músculo",
@@ -218,7 +218,7 @@ const latissimusViews: PackView[] = [
     translucent: ["skin", lid("back-skin")],
     solid: [lid("island")],
     focus: [lid("muscle")],
-    labels: withPoints([label(L, lid("remnant"), "remnant", "Parte lombar: fica"), label(L, lid("muscle"), "border", "Retalho do grande dorsal")]),
+    labels: withPoints([label(L, lid("remnant"), "remnant", "Parte lombar: fica"), label(L, lid("muscle"), "muscle-back", "Retalho do grande dorsal")]),
     surgery: surgery(L, "liberacao"),
     relations: [
       "Origens do grande dorsal: espinhosas de T7 a L5 e sacro (pela fáscia toracolombar), crista ilíaca, 3–4 últimas costelas e, em geral, a ponta da escápula",
@@ -228,20 +228,25 @@ const latissimusViews: PackView[] = [
   },
   {
     ...backCommon,
+    // from behind and below: the deep surface of the lifted muscle, with the pedicle on it (scripts/hybrid/check_flaps.py)
     distance: 0.62,
-    anchor: `step:${L}:hilum-pediculo`,
+    turn: [0, -48],
+    anchor: `step:${L}:camera-pediculo`,
     id: "grande-dorsal-pediculo",
     title: "4. Pedículo toracodorsal",
-    description: `O músculo é rebatido em direção à axila e mostra o pedículo na face profunda: artéria e veias toracodorsais com ${cm(lm.pedicleMm ?? 0)} cm livres da subescapular ao hilo. O ramo do serrátil é ligado e o nervo toracodorsal seccionado; o tendão é liberado em parte.`,
+    description: `O músculo, erguido pela ponta distal em direção à axila, é visto pela face profunda, onde corre o pedículo: artéria e veias toracodorsais, com ${cm(lm.pedicleMm ?? 0)} cm livres da subescapular ao hilo. No músculo elas se dividem em ramo descendente e ramo transverso. O ramo do serrátil é ligado, o nervo toracodorsal é seccionado e o tendão, liberado em parte.`,
     structures: [...ldBack, lid("muscle"), lid("remnant"), lid("nerve-cut"), lid("serratus-cut"), ...ldVessels, ...ldContext],
     translucent: ["skin", lid("back-skin")],
-    focus: [lid("artery"), lid("nerve-cut"), lid("serratus-cut")],
+    focus: [lid("artery"), lid("vein"), lid("nerve-cut"), lid("serratus-cut")],
     labels: withPoints([
-      label(L, lid("artery"), "hilum-pediculo", `Artéria e veias toracodorsais: ${cm(lm.pedicleMm ?? 0)} cm`),
-      // its stump stays on the chest wall, under the muscle that was turned over
-      { ...label(L, lid("serratus-cut"), "serratus-cut", "Ramo do serrátil ligado"), behind: true as const },
-      label(L, lid("nerve-cut"), "nerve-cut", "Nervo toracodorsal seccionado"),
-      label(L, lid("artery"), "origin", "Subescapular (origem)"),
+      label(L, lid("artery"), "pedicle-pediculo", `Vasos toracodorsais: ${cm(lm.pedicleMm ?? 0)} cm`),
+      label(L, lid("artery"), "hilum-pediculo", "Hilo"),
+      label(L, lid("artery"), "descending-pediculo", "Ramo descendente"),
+      label(L, lid("artery"), "transverse-pediculo", "Ramo transverso"),
+      label(L, lid("nerve-cut"), "nerve-cut", "Nervo toracodorsal (seccionado)"),
+      label(L, lid("serratus-cut"), "serratus-cut", "Ramo do serrátil ligado"),
+      // the first half of the pedicle passes in front of the tendon and of the teres major
+      { ...label(L, lid("artery"), "origin", "Subescapular (origem)"), behind: true as const },
     ]),
     surgery: surgery(L, "pediculo"),
     relations: [
@@ -262,7 +267,7 @@ const latissimusViews: PackView[] = [
     structures: ["skin", "contralateral-breast", lid("skin"), lid("back-skin"), lid("island"), lid("island-fat"), lid("perforators"), lid("muscle"), lid("remnant"), lid("tunnel"), ...ldVessels, lid("nerve-cut"), "pectoralis-major", "serratus-anterior", ...chestWall],
     translucent: ["skin", lid("skin"), lid("back-skin")],
     focus: [lid("muscle"), lid("island")],
-    labels: withPoints([label(L, lid("tunnel"), "tunnel", "Túnel axilar"), label(L, lid("muscle"), "flap-front", "Retalho na loja da mastectomia")]),
+    labels: withPoints([label(L, lid("tunnel"), "tunnel", "Túnel axilar"), label(L, lid("muscle"), "flap-front", "Retalho na loja (da mastectomia)")]),
     surgery: surgery(L, "tunel"),
     relations: [
       "O túnel fica abaixo da pele da axila e acima do pedículo: largo o bastante para não comprimir os vasos",
@@ -310,7 +315,7 @@ const latissimusViews: PackView[] = [
     structures: ["skin", "contralateral-breast", lid("skin"), lid("back-skin"), lid("island"), lid("island-fat"), lid("perforators"), lid("muscle"), lid("implant"), lid("island-scar"), ...ldVessels, "pectoralis-major", ...chestWall],
     translucent: ["skin", lid("skin"), lid("back-skin")],
     focus: [lid("island"), lid("perforators"), lid("muscle")],
-    labels: withPoints([label(L, lid("island"), "island-front", "Ilha girada no defeito"), label(L, lid("muscle"), "flap-inset", "Grande dorsal sobre o implante"), label(L, lid("artery"), "pedicle-front", "Pedículo, da axila ao músculo")]),
+    labels: withPoints([label(L, lid("island"), "island-front", "Ilha girada no defeito"), label(L, lid("muscle"), "flap-inset", "Grande dorsal (sobre o implante)"), label(L, lid("artery"), "pedicle-front", "Pedículo, da axila ao músculo")]),
     surgery: surgery(L, "insercao"),
     relations: [
       "A ilha tem um segundo arco de rotação, sobre o músculo, além do arco do retalho em volta da axila: descolar até um terço de cada ponta deixa deitar na horizontal um fuso que chegaria vertical",
@@ -384,7 +389,7 @@ const tramViews: PackView[] = [
       label(T, tid("zone-2"), "zone-2", `Zona II: além da linha média (${zoneMl("zone-2")})`),
       label(T, tid("zone-3"), "zone-3", "Zona III: lateral ao pedículo"),
       label(T, tid("zone-4"), "zone-4", `Zona IV: será descartada (${zoneMl("zone-4")})`),
-      label(T, tid("marking"), "navel", "Umbigo"),
+      { ...label(T, tid("abdomen-skin"), "navel", "Umbigo"), roamMm: 10 },
       label(T, tid("tunnel"), "tunnel", "Túnel epigástrico até a loja"),
     ]),
     surgery: surgery(T, "marcacao", { replayFrom: null }),
@@ -403,7 +408,7 @@ const tramViews: PackView[] = [
     description: "Incisão em volta da elipse e do umbigo, que fica preso ao seu pedículo. O retalho abdominal superior é descolado acima da aponeurose, até o rebordo costal e o apêndice xifoide, como numa abdominoplastia. Pelo descolamento, um túnel subcutâneo leva à loja da mastectomia pelo sulco inframamário medial.",
     structures: [...tramSkin, ...flapSkin, ...zones, tid("incision"), tid("tunnel"), tid("sheath"), ...wallFrame, ...pelvisFrame],
     translucent: ["skin", tid("abdomen-skin"), tid("abdomen-window"), ...flapSkin],
-    labels: withPoints([label(T, tid("abdomen-skin"), "upper-flap", "Retalho abdominal superior descolado"), label(T, tid("incision"), "navel", "Umbigo circunscrito"), label(T, tid("tunnel"), "tunnel", "Túnel epigástrico")]),
+    labels: withPoints([label(T, tid("abdomen-skin"), "upper-flap", "Retalho abdominal superior: descolado"), { ...label(T, tid("abdomen-skin"), "navel", "Umbigo circunscrito"), roamMm: 10 }, label(T, tid("tunnel"), "tunnel", "Túnel epigástrico")]),
     surgery: surgery(T, "incisao", { replayFrom: null }),
     relations: [
       "As aderências laterais do sulco inframamário são preservadas: o túnel entra pela parte medial",
@@ -436,7 +441,7 @@ const tramViews: PackView[] = [
     structures: ["skin", tid("abdomen-skin"), tid("abdomen-window"), tid("island"), tid("zone-1"), tid("rectus"), tid("rectus-stays"), tid("sheath"), tid("sheath-strip"), tid("perforators"), tid("superior-epigastric"), tid("inferior-epigastric"), tid("inferior-epigastric-stays"), tid("iliac"), ...wallFrame],
     translucent: ["skin", tid("abdomen-skin"), tid("abdomen-window"), tid("island"), tid("zone-1")],
     focus: [tid("inferior-epigastric-stays"), tid("sheath-strip"), tid("rectus")],
-    labels: withPoints([label(T, tid("inferior-epigastric-stays"), "diea-cut", "Epigástricos inferiores profundos ligados"), label(T, tid("sheath"), "sheath", "Bainha anterior aberta"), label(T, tid("perforators"), "perforators", "Perfurantes")]),
+    labels: withPoints([label(T, tid("inferior-epigastric-stays"), "diea-cut", "Epigástricos inferiores (profundos): ligados"), label(T, tid("sheath"), "sheath", "Bainha anterior aberta"), label(T, tid("perforators"), "perforators", "Perfurantes")]),
     surgery: surgery(T, "bainha"),
     relations: [
       "Acima da linha arqueada há bainha posterior; abaixo dela, só a fáscia transversal fica atrás do músculo",
@@ -446,7 +451,7 @@ const tramViews: PackView[] = [
   {
     ...abdomenCommon,
     distance: 0.85,
-    anchor: `step:${T}:rectus`,
+    anchor: `step:${T}:camera-musculo`,
     id: "tram-musculo",
     title: "5. Elevação do reto",
     description: "O reto é levantado da bainha posterior, de baixo para cima, até o rebordo costal, levando na face profunda os vasos epigástricos superiores, que entram no músculo atrás da 7ª cartilagem. Os nervos segmentares (T7 a T12), que entram pela borda lateral, são seccionados.",
@@ -455,8 +460,8 @@ const tramViews: PackView[] = [
     focus: [tid("rectus"), tid("superior-epigastric"), tid("posterior-sheath")],
     labels: withPoints([
       label(T, tid("rectus"), "rectus", "Reto do abdome: o pedículo"),
-      label(T, tid("superior-epigastric"), "pivot", "Epigástricos superiores entram no rebordo costal"),
-      label(T, tid("posterior-sheath"), "posterior-sheath", "Bainha posterior: o leito do músculo"),
+      label(T, tid("superior-epigastric"), "pivot", "Epigástricos superiores: entram sob o rebordo costal"),
+      { ...label(T, tid("posterior-sheath"), "posterior-sheath", "Bainha posterior: o leito do músculo"), behind: true },
     ]),
     surgery: surgery(T, "musculo"),
     relations: [
@@ -470,14 +475,19 @@ const tramViews: PackView[] = [
     ...breastCommon,
     orientation: "frontal",
     distance: 0.95,
-    anchor: `step:${T}:carrier`,
+    anchor: `step:${T}:camera-tunel`,
     id: "tram-tunel",
     title: "6. Túnel e rotação de 180°",
     description: "O retalho sobe pelo túnel epigástrico, do lado da mama, e gira 180° no caminho; estreitado, passa pelo túnel e se abre na loja da mastectomia. O reto gira junto: a parte presa ao retalho vira para cima e o trecho entre ela e o rebordo costal enrola-se num feixe e faz a curva logo abaixo do rebordo. A borda que era a do umbigo fica embaixo, junto ao sulco; a zona III fica medial.",
     structures: ["skin", "contralateral-breast", tid("skin"), tid("abdomen-skin"), tid("abdomen-window"), tid("island"), tid("flap-skin"), tid("tip-skin"), tid("zone-1"), tid("zone-2"), tid("zone-3"), tid("zone-3-tip"), tid("rectus"), tid("rectus-stays"), tid("sheath"), tid("posterior-sheath"), tid("transversalis"), tid("superior-epigastric"), tid("inferior-epigastric"), tid("tunnel"), tid("contra-rectus"), tid("linea-alba"), "pectoralis-major", "costal-cartilages", "chest-wall"],
     translucent: ["skin", tid("skin"), tid("abdomen-skin"), tid("abdomen-window"), tid("island"), tid("flap-skin"), tid("tip-skin"), tid("zone-1"), tid("zone-2"), tid("zone-3"), tid("zone-3-tip")],
     focus: [tid("rectus"), tid("superior-epigastric")],
-    labels: withPoints([label(T, tid("rectus"), "carrier", "Reto: a curva sob o rebordo costal"), label(T, tid("zone-1"), "flap-front", "Retalho na loja")]),
+    labels: withPoints([
+      label(T, tid("rectus"), "carrier", "Reto do abdome: a curva sob o rebordo costal"),
+      label(T, tid("zone-1"), "flap-front", "Retalho na loja"),
+      label(T, tid("posterior-sheath"), "bed", "Bainha posterior: o leito do músculo"),
+      label(T, tid("transversalis"), "bed-below", "Fáscia transversal: abaixo da linha arqueada"),
+    ]),
     surgery: surgery(T, "tunel"),
     relations: [
       "Com o pedículo do mesmo lado a transposição é direta, de 180° sobre o rebordo costal; com o do lado oposto, o músculo cruza a linha média num arco mais suave",
@@ -494,7 +504,7 @@ const tramViews: PackView[] = [
     translucent: ["skin", tid("skin"), tid("abdomen-skin"), tid("abdomen-window"), tid("flap-skin")],
     tint: { [tid("flap-skin")]: "#d97a82" },
     focus: [tid("island"), tid("zone-1")],
-    labels: withPoints([label(T, tid("island"), "island-front", "Ilha do abdome no defeito"), label(T, tid("zone-1"), "flap-front", "Gordura do retalho modelando a mama")]),
+    labels: withPoints([label(T, tid("island"), "island-front", "Ilha do abdome no defeito"), label(T, tid("zone-1"), "flap-inset", "Gordura do retalho: modela a mama")]),
     surgery: surgery(T, "insercao"),
     relations: [
       "A pele desepitelizada (rosada) fica sob os retalhos da mastectomia",
@@ -509,7 +519,7 @@ const tramViews: PackView[] = [
     description: "A bainha anterior é fechada sobre o defeito do músculo (ou reforçada com tela; abaixo da linha arqueada o reparo é obrigatório). O retalho abdominal superior desce até a incisão suprapúbica e o umbigo é exteriorizado por uma abertura nova, no mesmo lugar.",
     structures: [...tramSkin.filter((id) => id !== tid("abdomen-window")), tid("island"), tid("island-scar"), tid("scar"), tid("sheath"), tid("sheath-suture"), tid("rectus"), tid("rectus-stays"), ...abdominalWall],
     translucent: ["skin", tid("abdomen-skin")],
-    labels: withPoints([label(T, tid("scar"), "abdominal-scar", "Cicatriz suprapúbica"), label(T, tid("scar"), "navel-scar", "Umbigo exteriorizado"), label(T, tid("sheath-suture"), "sheath", "Bainha anterior suturada")]),
+    labels: withPoints([label(T, tid("scar"), "abdominal-scar", "Cicatriz suprapúbica"), label(T, tid("scar"), "navel-scar", "Umbigo exteriorizado"), label(T, tid("sheath-suture"), "sheath-suture", "Bainha anterior suturada")]),
     surgery: surgery(T, "doadora"),
     relations: [
       `O retalho superior avança ${cm(tm.advancementMm ?? 0)} cm: drenos e flexão do quadril nos primeiros dias reduzem a tensão`,

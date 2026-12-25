@@ -58,20 +58,20 @@ Valores do modelo atual (terceira revisão, no fim deste documento, com o alto d
 | Mama | Técnica | Subida do CAP | Pedículo | Peça | % do monte | Fica | Artérias que chegam ao mamilo | Nervos conservados |
 |---|---|---|---|---|---|---|---|---|
 | Ptose I (527 mL) | Periareolar de Benelli (round block) | 2,0 cm | 236 mL (137 de haste) | 77 mL ≈ 73 g | 12% | 465 mL | TI 2, TI 3, TI 4, ML sup | CA 3, CA 4, CA 5, 4º sup, CL 3, CL 5 |
-| Ptose I (527 mL) | Lejour (vertical com pedículo superior) | 2,0 cm | 173 mL (87 de haste) | 69 mL ≈ 65 g | 11% | 468 mL | TI 2, TI 3, TI 4, IC 4, ML sup, ML inf | CA 3, CA 4, CA 5, 4º sup, CL 3 |
-| Ptose II (641 mL) | Pitanguy | 4,5 cm | 200 mL (88 de haste) | 164 mL ≈ 156 g | 25% | 479 mL | TI 2, TI 3, TI 4 | CA 3, CA 4, CA 5, CL 3 |
+| Ptose I (527 mL) | Lejour (vertical com pedículo superior) | 2,0 cm | 171 mL (87 de haste) | 71 mL ≈ 67 g | 12% | 466 mL | TI 2, TI 3, TI 4, IC 4, ML sup, ML inf | CA 3, CA 4, CA 5, 4º sup, CL 3 |
+| Ptose II (641 mL) | Pitanguy | 4,5 cm | 199 mL (88 de haste) | 165 mL ≈ 157 g | 26% | 477 mL | TI 2, TI 3, TI 4 | CA 3, CA 4, CA 5, CL 3 |
 | Ptose II (641 mL) | Wise com pedículo inferior | 4,5 cm | 320 mL | 55 mL ≈ 52 g | 9% | 586 mL | IC 4, IC 5, IC 6, TA | CA 3, CA 5, 4º prof, CL 3 |
 | Ptose II (641 mL) | Vertical com pedículo superomedial | 4,5 cm | 310 mL (114 de haste) | 139 mL ≈ 132 g | 21% | 507 mL | TI 2, TI 3, TI 4, IC 4, IC 5, IC 6 | CA 3, CA 4, CA 5, 4º prof, CL 3 |
-| Ptose II (641 mL) | Lejour (vertical com pedículo superior) | 4,5 cm | 195 mL (82 de haste) | 115 mL ≈ 109 g | 18% | 529 mL | TI 2, TI 3, TI 4, ML sup | CA 3, CA 4, CA 5, 4º sup, CL 3 |
-| Ptose III (866 mL) | Pitanguy | 10,5 cm | 173 mL | 301 mL ≈ 286 g | 34% | 568 mL | nenhuma | CA 3, CL 3 |
+| Ptose II (641 mL) | Lejour (vertical com pedículo superior) | 4,5 cm | 194 mL (82 de haste) | 116 mL ≈ 110 g | 18% | 528 mL | TI 2, TI 3, TI 4, ML sup | CA 3, CA 4, CA 5, 4º sup, CL 3 |
+| Ptose III (866 mL) | Pitanguy | 10,5 cm | 166 mL | 308 mL ≈ 293 g | 35% | 561 mL | nenhuma | CA 3, CL 3 |
 | Ptose III (866 mL) | Wise com pedículo inferior | 10,5 cm | 388 mL | 186 mL ≈ 177 g | 21% | 680 mL | IC 4, IC 5, IC 6, TA | CA 3, CA 5, 4º prof, CL 3 |
 | Ptose III (866 mL) | Vertical com pedículo superomedial | 10,5 cm | 395 mL (105 de haste) | 247 mL ≈ 235 g | 28% | 625 mL | TI 2, TI 3, TI 4, IC 4, IC 5, IC 6 | CA 3, CA 4 |
 | Ptose III (866 mL) | Wise com pedículo superomedial | 10,5 cm | 394 mL (117 de haste) | 203 mL ≈ 193 g | 23% | 667 mL | TI 2, TI 3, TI 4, IC 4, IC 5, IC 6 | CA 3, CA 4, CA 5, CL 3 |
-| G3 (1.684 mL) | Pitanguy | 12,8 cm | 233 mL | 969 mL ≈ 920 g, III | 54% | 766 mL | nenhuma | CA 3, CA 5, CL 3 |
+| G3 (1.684 mL) | Pitanguy | 12,8 cm | 230 mL | 970 mL ≈ 922 g, III | 55% | 765 mL | nenhuma | CA 3, CA 5, CL 3 |
 | G3 (1.684 mL) | Wise com pedículo inferior | 12,8 cm | 602 mL | 623 mL ≈ 592 g, II | 37% | 1.069 mL | IC 4, IC 5, IC 6, TA | CA 3, CA 5, 4º prof, CL 3 |
 | G3 (1.684 mL) | Vertical com pedículo superomedial | 12,8 cm | 313 mL (87 de haste) | 1.034 mL ≈ 982 g, III | 58% | 701 mL | TI 2, TI 3, TI 4 | CA 3, CA 4, CA 5, CL 3 |
 | G3 (1.684 mL) | Wise com pedículo superomedial | 12,8 cm | 358 mL (131 de haste) | 949 mL ≈ 901 g, III | 53% | 786 mL | TI 2, TI 3, TI 4 | CA 3, CA 4, CA 5, CL 3 |
-| G4 (2.105 mL) | Pitanguy | 14,8 cm | 276 mL | 1.262 mL ≈ 1.199 g, IV | 57% | 895 mL | nenhuma | CA 3, CA 5, CL 3 |
+| G4 (2.105 mL) | Pitanguy | 14,8 cm | 273 mL | 1.263 mL ≈ 1.200 g, IV | 58% | 894 mL | nenhuma | CA 3, CA 5, CL 3 |
 | G4 (2.105 mL) | Wise com pedículo inferior | 14,8 cm | 678 mL | 875 mL ≈ 831 g, III | 41% | 1.237 mL | IC 4, IC 5, IC 6, TA | CA 3, CA 5, 4º prof, CL 3 |
 | G4 (2.105 mL) | Vertical com pedículo superomedial | 14,8 cm | 386 mL (113 de haste) | 1.173 mL ≈ 1.114 g, IV | 56% | 932 mL | TI 2, TI 3 | CA 3, CA 5, CL 3 |
 | G4 (2.105 mL) | Wise com pedículo superomedial | 14,8 cm | 418 mL (144 de haste) | 1.222 mL ≈ 1.161 g, IV | 56% | 935 mL | TI 2, TI 3, TI 4 | CA 3, CA 4, CA 5, CL 3 |
@@ -79,8 +79,8 @@ Valores do modelo atual (terceira revisão, no fim deste documento, com o alto d
 
 O que os números mostram:
 
-- **Ptose I.** As duas técnicas tiram pouco (73 e 59 g, 12% e 10% do monte) e conservam as perfurantes da torácica interna e o ramo mamário lateral superior, que chegam por cima e pelos lados. As perfurantes intercostais, que sobem pelo septo, atravessam a cunha da periareolar; no Lejour fica só a do 4º espaço.
-- **Ptose II.** O Lejour tira menos que a vertical superomedial (90 g contra 124 g) e conserva menos: as perfurantes da torácica interna e o ramo mamário lateral superior, sem as intercostais. Na vertical também sai a metade lateral da cúpula, acima do complexo areolopapilar, como na técnica de Hall-Findlay.
+- **Ptose I.** As duas técnicas tiram pouco (73 e 67 g, 12% do monte) e conservam as perfurantes da torácica interna e o ramo mamário lateral superior, que chegam por cima e pelos lados. As perfurantes intercostais, que sobem pelo septo, atravessam a cunha da periareolar; no Lejour fica só a do 4º espaço.
+- **Ptose II.** O Lejour tira menos que a vertical superomedial (110 g contra 132 g) e conserva menos: as perfurantes da torácica interna e o ramo mamário lateral superior, sem as intercostais. Na vertical também sai a metade lateral da cúpula, acima do complexo areolopapilar, como na técnica de Hall-Findlay.
 - **Ptose III.** O pedículo superior de Pitanguy não conserva nenhuma artéria da camada esquemática. O Wise superomedial, como a vertical superomedial, conserva tanto as perfurantes da torácica interna quanto as intercostais, e tira menos (193 g contra 235 g).
 - **G3 e G4.** Com o mesmo pedículo superomedial, a vertical e o Wise conservam as perfurantes altas da torácica interna (TI 2 a 4 em G3; em G4, TI 2 e 3 na vertical e TI 2 a 4 no Wise) e tiram quase o mesmo peso (982 e 1.114 g contra 901 e 1.161 g). O Wise de pedículo inferior é o que mais deixa, acima do alvo nas duas mamas. Em G4 o Thorek é o que mais tira (1,2 kg), ao custo de todos os vasos e nervos do complexo areolopapilar.
 
@@ -98,20 +98,20 @@ Medidas no modelo, antes → depois (mamilo × sulco, fúrcula–mamilo e mamilo
 | Mama | Técnica | Quadros | Mamilo × sulco | Fúrcula–mamilo | Mamilo–sulco (pele) | Projeção | Volume | Cicatriz vertical | Aréola | Polo inferior de frente (largura a meia altura ÷ comprimento) |
 |---|---|---|---|---|---|---|---|---|---|---|
 | Ptose I | Periareolar | 6 | na altura do sulco → 15 mm acima | 29,0 → 25,6 cm | 11,5 → 8,2 cm | 84 → 66 mm | 527 → 465 mL | — | 5,0 → 4,2 cm | 75 ÷ 37 mm (2,03) |
-| Ptose I | Lejour | 7 | na altura do sulco → 15 mm acima | 29,0 → 25,6 cm | 11,5 → 8,5 cm | 84 → 65 mm | 527 → 468 mL | 4,5 cm | 5,0 → 4,2 cm | 75 ÷ 39 mm (1,92) |
-| Ptose II | Pitanguy | 9 | 27 mm abaixo → 15 mm acima | 33,3 → 25,7 cm | 15,1 → 8,3 cm | 106 → 67 mm | 641 → 479 mL | 5,8 cm | 5,6 → 4,2 cm | 76 ÷ 37 mm (2,05) |
+| Ptose I | Lejour | 7 | na altura do sulco → 15 mm acima | 29,0 → 25,5 cm | 11,5 → 8,4 cm | 84 → 65 mm | 527 → 466 mL | 4,5 cm | 5,0 → 4,2 cm | 74 ÷ 39 mm (1,90) |
+| Ptose II | Pitanguy | 9 | 27 mm abaixo → 15 mm acima | 33,3 → 25,7 cm | 15,1 → 8,3 cm | 106 → 67 mm | 641 → 477 mL | 5,8 cm | 5,6 → 4,2 cm | 76 ÷ 37 mm (2,05) |
 | Ptose II | Wise | 8 | 27 mm abaixo → 15 mm acima | 33,3 → 26,3 cm | 15,1 → 9,3 cm | 106 → 75 mm | 641 → 586 mL | 6,8 cm | 5,6 → 4,2 cm | 84 ÷ 41 mm (2,05) |
 | Ptose II | Vertical | 7 | 27 mm abaixo → 15 mm acima | 33,3 → 25,8 cm | 15,1 → 8,9 cm | 106 → 68 mm | 641 → 507 mL | 5,6 cm | 5,6 → 4,2 cm | 77 ÷ 41 mm (1,88) |
-| Ptose II | Lejour | 7 | 27 mm abaixo → 15 mm acima | 33,3 → 25,9 cm | 15,1 → 9,1 cm | 106 → 70 mm | 641 → 529 mL | 5,7 cm | 5,6 → 4,2 cm | 79 ÷ 41 mm (1,93) |
-| Ptose III | Pitanguy | 9 | 92 mm abaixo → 15 mm acima | 37,9 → 26,2 cm | 16,1 → 9,2 cm | 83 → 74 mm | 866 → 568 mL | 6,7 cm | 6,5 → 4,2 cm | 82 ÷ 40 mm (2,05) |
+| Ptose II | Lejour | 7 | 27 mm abaixo → 15 mm acima | 33,3 → 25,9 cm | 15,1 → 9,1 cm | 106 → 70 mm | 641 → 528 mL | 5,7 cm | 5,6 → 4,2 cm | 79 ÷ 41 mm (1,93) |
+| Ptose III | Pitanguy | 9 | 92 mm abaixo → 15 mm acima | 37,9 → 26,2 cm | 16,1 → 9,1 cm | 83 → 73 mm | 866 → 561 mL | 6,6 cm | 6,5 → 4,2 cm | 82 ÷ 40 mm (2,05) |
 | Ptose III | Wise | 8 | 92 mm abaixo → 15 mm acima | 37,9 → 26,8 cm | 16,1 → 10,1 cm | 83 → 81 mm | 866 → 680 mL | 7,6 cm | 6,5 → 4,2 cm | 89 ÷ 44 mm (2,02) |
 | Ptose III | Vertical | 7 | 92 mm abaixo → 15 mm acima | 37,9 → 26,4 cm | 16,1 → 10,0 cm | 83 → 76 mm | 866 → 625 mL | 6,8 cm | 6,5 → 4,2 cm | 85 ÷ 45 mm (1,89) |
 | Ptose III | Wise superomedial | 8 | 92 mm abaixo → 15 mm acima | 37,9 → 26,8 cm | 16,1 → 10,0 cm | 83 → 80 mm | 866 → 667 mL | 7,5 cm | 6,5 → 4,2 cm | 89 ÷ 43 mm (2,07) |
-| G3 | Pitanguy | 9 | 96 mm abaixo → 15 mm acima | 43,4 → 27,3 cm | 21,0 → 10,8 cm | 141 → 87 mm | 1.684 → 766 mL | 8,3 cm | 7,5 → 4,2 cm | 94 ÷ 46 mm (2,04) |
+| G3 | Pitanguy | 9 | 96 mm abaixo → 15 mm acima | 43,4 → 27,3 cm | 21,0 → 10,8 cm | 141 → 87 mm | 1.684 → 765 mL | 8,3 cm | 7,5 → 4,2 cm | 94 ÷ 46 mm (2,04) |
 | G3 | Wise | 8 | 96 mm abaixo → 15 mm acima | 43,4 → 28,8 cm | 21,0 → 13,0 cm | 141 → 105 mm | 1.684 → 1.069 mL | 10,4 cm | 7,5 → 4,2 cm | 108 ÷ 53 mm (2,04) |
 | G3 | Vertical | 7 | 96 mm abaixo → 15 mm acima | 43,4 → 26,8 cm | 21,0 → 10,6 cm | 141 → 81 mm | 1.684 → 701 mL | 7,6 cm | 7,5 → 4,2 cm | 89 ÷ 47 mm (1,89) |
 | G3 | Wise superomedial | 8 | 96 mm abaixo → 15 mm acima | 43,4 → 27,4 cm | 21,0 → 11,0 cm | 141 → 88 mm | 1.684 → 786 mL | 8,5 cm | 7,5 → 4,2 cm | 95 ÷ 46 mm (2,07) |
-| G4 | Pitanguy | 9 | 114 mm abaixo → 15 mm acima | 45,6 → 28,0 cm | 21,5 → 11,8 cm | 135 → 95 mm | 2.105 → 895 mL | 9,3 cm | 9,0 → 4,2 cm | 101 ÷ 49 mm (2,06) |
+| G4 | Pitanguy | 9 | 114 mm abaixo → 15 mm acima | 45,6 → 27,9 cm | 21,5 → 11,8 cm | 135 → 95 mm | 2.105 → 894 mL | 9,2 cm | 9,0 → 4,2 cm | 101 ÷ 49 mm (2,06) |
 | G4 | Wise | 8 | 114 mm abaixo → 15 mm acima | 45,6 → 29,6 cm | 21,5 → 14,0 cm | 135 → 113 mm | 2.105 → 1.237 mL | 11,4 cm | 9,0 → 4,2 cm | 115 ÷ 56 mm (2,05) |
 | G4 | Vertical | 7 | 114 mm abaixo → 15 mm acima | 45,6 → 27,9 cm | 21,5 → 12,4 cm | 135 → 95 mm | 2.105 → 932 mL | 9,3 cm | 9,0 → 4,2 cm | 101 ÷ 53 mm (1,91) |
 | G4 | Wise superomedial | 8 | 114 mm abaixo → 15 mm acima | 45,6 → 28,1 cm | 21,5 → 12,1 cm | 135 → 97 mm | 2.105 → 935 mL | 9,5 cm | 9,0 → 4,2 cm | 103 ÷ 50 mm (2,06) |
@@ -347,7 +347,7 @@ Pedido: rever todos os modelos ([plano de revisão](plano-revisao-modelos.md)). 
 
 - **Mama a operar.** A bolsa pendente tinha uma quina no polo inferior; agora é redonda, com o mesmo volume. Por isso mudaram a projeção de antes (108 mm em vez de 84 na ptose II), as distâncias medidas sobre a pele e a subida do mamilo.
 - **Marcação.** O desenho segue o eixo da própria mama, que se inclina para a linha média, e os ramos da vertical ficam a pelo menos 2 cm do sulco (na ptose I passavam a 1,5 mm dele). As linhas ficam a 0,8 mm da pele em pé.
-- **Pedículo.** É um corpo mole (`soft_piece.py`, `mammaplasty_pedicle.py`): fica preso onde a técnica o deixa preso, acompanha a aréola no caminho dela e se curva no meio, com a mesma espessura. Antes, uma fórmula levava cada ponto, e o pedículo dobrava como papel. O excesso de derme dos pedículos superior e superomedial entra numa bolsa atrás da aréola, como na operação. A derme acompanha a superfície dele, e a pele fechada o mantém 2 mm por baixo. Dobrado nessa bolsa, ele guarda de 34 a 60% do volume desenhado; os inferiores guardam 78% ou mais.
+- **Pedículo.** É um corpo mole (`soft_piece.py`, `mammaplasty_pedicle.py`): fica preso onde a técnica o deixa preso, acompanha a aréola no caminho dela e se curva no meio, com a mesma espessura. Antes, uma fórmula levava cada ponto, e o pedículo dobrava como papel. O excesso de derme dos pedículos superior e superomedial entra numa bolsa atrás da aréola, como na operação. A derme acompanha a superfície dele, e a pele fechada o mantém 2 mm por baixo. Dobrado nessa bolsa, ele guarda de 43 a 62% do volume desenhado; os inferiores guardam 82% ou mais.
 - **Haste.** É uma base larga só, e não um braço para cada vaso. A vertical de G4 voltou a ter haste.
 - **Peças.** São malhas fechadas e lisas (`solid.py`), com espessura medida na perpendicular da pele e nunca abaixo de 12 mm nas mamas grandes. Os pilares são o que resta de fato depois da ressecção; um lado com menos de 4 mL não tem pilar (o medial da vertical e do Wise superomedial, na ptose III).
 - **Pilares e retalhos.** Também são corpos moles (`mammaplasty_flaps.py`). Antes, cada ponto ia sozinho para onde o mapa da mama o punha, e ao fechar a pele eles se amassavam como papel e quase sumiam: o pilar lateral do Pitanguy em G3 ia de 121 para 10 mL, e o retalho lateral do Wise em G4, de 152 para 81. Agora só a beira suturada e a base são levadas; o resto se acomoda e guarda ao menos 60% do volume em todos os quadros (75% ou mais na maioria).
@@ -373,7 +373,9 @@ A terceira revisão deixou quatro defeitos que só apareceram ao medir o resulta
 - **Bordas dos cortes.** A pele era cortada por uma linha levada ponto a ponto da mama em pé para a pele em repouso. No sulco, onde poucos milímetros de pele em repouso viram toda a face inferior da mama, essa linha ia e vinha, e em pé a borda do corte aparecia em serra: até 1.400° de vai e vem em 20 mm de corte, com 0,5 a 0,8 mm de desvio. Agora a pele é cortada na própria linha da caneta (`Pen.led`), lisa em repouso e em pé, e o que as conferências ainda medem (até 200° em 20 mm) são pontas e cantos do desenho.
 - **Derme do pedículo.** Era recortada pela silhueta do pedículo vista de frente, e uma aréola que olha para baixo mostra de frente só a sua parte de cima. Em cinco técnicas (vertical e Lejour da ptose II; Pitanguy, vertical e Wise superomedial da ptose III) não sobrava borda nenhuma de derme embaixo da aréola, e no Wise a base do pedículo inferior terminava antes do sulco. Agora ela é traçada na própria pele: a aréola com a borda de 1 cm em toda a volta, a base e as tangentes comuns às duas.
 - **Anel da aréola antiga.** A derme do pedículo passava por baixo dele no mesmo lugar, e um furava o outro em tracejado. Agora termina 1 mm sob a borda do anel.
+- **Pedículo sob a derme na ressecção.** A face da frente do pedículo só recuava sob a derme a partir da transposição. No passo da ressecção as duas ocupavam a mesma superfície, e em G4 o verde do pedículo aparecia em manchas de até 14 cm² no rosa da derme (até 2 cm² em G3). Agora ela recua desde o início.
 - **Vertical e Lejour nas ptoses I e II.** Visto de frente, o ramo medial era seguido até o ponto mais baixo da pele, que nessas mamas fica atrás delas: o quadrante medial de baixo ficava fora da peça e contava como pilar medial. A peça do Lejour foi de 62 para 69 mL na ptose I e de 95 para 115 mL na II; a da vertical, de 130 para 139 mL. Do lado do esterno sobram 5 mL de pilar no Lejour da ptose II e menos de 4 mL, que não são desenhados, na vertical e no Lejour da ptose I. Na vertical, a borda inferior do pedículo faz o papel de pilar medial, como descreve Hall-Findlay.
+- **Furo na peça do Pitanguy e do Lejour.** Na ptose II a peça ressecada tinha um furo de lado a lado, do tamanho da ponta do pedículo superior. Onde a mama pende, os 25 mm do pedículo chegam a 3 a 5 mm da pele da face inferior, e uma camada tão fina não entrava na peça, embora a pele saísse. Agora a lâmina deixa ali 10 mm de tecido com essa pele, no máximo 40% do que há. A regra vale para as duas técnicas em todos os graus: a peça ganhou 1 a 2 mL, e 7 mL no Pitanguy da ptose III. As peças das outras técnicas não mudaram.
 - **Pedículo superomedial em G4.** Na prega ao lado do esterno, onde a pele se dobra sobre si mesma, um ponto do pedículo era medido pela folha errada da pele e saía 5,8 mm para fora. A folha agora é a do próprio tecido (`Inverse.under_skin`).
 
 `npm run check:steps` ganhou um limite para cada um desses defeitos.

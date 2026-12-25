@@ -2,14 +2,12 @@
 
 import { useRef } from "react";
 import { inkOn, type AnnotationEntry } from "@/lib/annotations";
+import { MAX_COMPACT_TEXT, MAX_TEXT, pillText as textOfPill } from "@/lib/pillText";
 import { usePins, type PinStore, type ProjectedPin } from "@/lib/pinStore";
 
 const ink = "#221C20";
 const roseDeep = "#8A5864";
 const GAP = 4;
-const MAX_TEXT = 210;
-/** on the phone a longer pill would hide the model */
-const MAX_COMPACT_TEXT = 160;
 /** the name that answers a question is read whole */
 const maxText = (entry: AnnotationEntry, compact: boolean) => (entry.mark ? 330 : compact ? MAX_COMPACT_TEXT : MAX_TEXT);
 /** estimated width of a letter (Geist semibold, 12 or 13 px) */
@@ -24,16 +22,8 @@ function pillWidth(text: string, compact: boolean, most: number) {
   return Math.round(Math.min(most, text.length * letter(compact)) + chrome);
 }
 
-/** What a pill says: the whole text, or, where it is too long, its beginning up to one of these ("Zona I: sobre o reto…"). */
-const pauses = /: | \(|; |, /g;
-function pillText(entry: AnnotationEntry, compact: boolean) {
-  const { text } = entry;
-  if (entry.kind === "note") return text;
-  const fits = (part: string) => part.length * letter(compact) <= maxText(entry, compact);
-  if (fits(text)) return text;
-  const heads = [...text.matchAll(pauses)].map(({ index }) => text.slice(0, index)).filter((head) => head.length > 3);
-  return heads.reverse().find(fits) ?? heads.pop() ?? text;
-}
+/** what a pill says: a note its own words, a label its text or, where it is long, the beginning of it */
+const pillText = (entry: AnnotationEntry, compact: boolean) => (entry.kind === "note" ? entry.text : textOfPill(entry.text, compact, maxText(entry, compact)));
 
 type Box = { key: string; ax: number; ay: number; x: number; y: number; w: number; h: number; flip: boolean; offscreen: boolean; dot: boolean; covered: boolean };
 

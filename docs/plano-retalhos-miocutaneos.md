@@ -202,7 +202,8 @@ As variantes (poupadora de pele, poupadora do complexo areolopapilar, reconstru�
 - **Quadros do músculo:**
   - repouso;
   - liberado (cortado das origens e solto, poucos mm acima do leito);
-  - rebatido em volta de uma linha distal ao hilo (dobra com raio de 20 mm, como uma página), mostrando a face profunda com o pedículo;
+  - erguido pela ponta distal, uns 80° em volta de uma linha logo antes do hilo, mostrando a face profunda com o pedículo (passo 4);
+  - rebatido em volta de uma linha distal ao hilo (dobra com raio de 20 mm, como uma página), já a caminho do túnel;
   - trânsito pelo túnel, em quadros intermediários: a rotação avança enquanto o retalho se recolhe em direção ao pivô, como quando é puxado pelo túnel, e a altura é limitada ao subcutâneo da axila, para passar sob a pele;
   - deitado na parede anterior;
   - sobre o implante;
@@ -217,7 +218,7 @@ As variantes (poupadora de pele, poupadora do complexo areolopapilar, reconstru�
 - **Vasos e nervo.**
   - A linha central dos vasos e do nervo toracodorsais é extraída das malhas reais.
   - O trecho intramuscular segue o músculo.
-  - O trecho livre, da origem ao hilo, é refeito em cada quadro: uma curva de Hermite com a tangente da origem fixa e a do hilo vinda do músculo.
+  - O trecho livre, da origem ao hilo, segue o trajeto do modelo enquanto o músculo está no dorso. Do túnel em diante é refeito em cada quadro: uma curva de Hermite com a tangente da origem fixa e a do hilo vinda do músculo. A veia corre ao lado da artéria, no plano do músculo.
   - Os ramos descendente e transverso são traçados na face profunda (camada esquemática, a partir de Tobin 1981).
   - O ramo do serrátil e a secção do nervo aparecem no quadro do pedículo.
   - A conferência mede o comprimento do pedículo em cada quadro: a distância da origem ao hilo nunca deve passar do comprimento livre.
@@ -269,6 +270,8 @@ As variantes (poupadora de pele, poupadora do complexo areolopapilar, reconstru�
 - **Caminho.** Do túnel ao resultado, em todos os quadros, inclusive os intermediários, nenhum tecido do retalho sai da pele posta sobre ele (1,5 mm de tolerância).
 - **Malhas inteiras.** Nenhum triângulo de pele, gordura, músculo, fáscia ou vaso estica mais de 6 vezes; a pele não tem lascas (altura menor que 0,1 mm) nem mais de 13 cm de vincos acima de 45° quando está deitada no corpo.
 - **Ilha, implante, umbigo e bainha.** A ilha do dorso fica a 2 cm ou mais da linha média e sobre o músculo; o músculo cobre o implante (até 3% descoberto) e não é atravessado por ele; a abertura do umbigo é um anel em volta dele (± 0,5 mm); a bainha aberta não fica sobre o músculo.
+- **Vasos sob o músculo.** Artéria, veia e nervo correm na face profunda do músculo do retalho: até 30 mm² à mostra através dele em cada quadro, vistos por trás enquanto está no dorso e de frente na mama (no TRAM, sempre de frente).
+- **Pedículo à vista.** No passo que mostra o pedículo toracodorsal, pelo menos 70% da artéria e da veia, com os seus ramos, são vistos de onde o app olha.
 - **Tecido.** No resultado, nenhum vértice da gordura, do músculo ou do implante fica mais de 1,5 mm fora da pele da mama, e o implante não entra mais de 2 mm na parede.
   - O reto do TRAM, dobrado sobre o rebordo, levanta a pele: ele é conferido contra a pele como posta sobre ele (inserção, fechamento e resultado), e contra a pele do tronco onde nenhuma pele da sequência o cobre.
 - **Volumes e comprimentos.** São gravados com os dados e mostrados nos textos.
@@ -396,6 +399,13 @@ Depois de as fáscias, os vasos do tórax e o alto da mama serem refeitos ([plan
 | Lente do TRAM | 37,2 × 14,0 cm, com 5,7 cm de gordura |
 | Retalho do TRAM | 1.399 mL: zona I 678, zona II 602, zona III 44 (mais a ponta de 10, aparada) e zona IV 65 mL, descartada; restam 1.324 mL |
 | Reto entre o rebordo e a ilha | 148 mm; transposição de 180°; avanço do retalho abdominal superior de 14,0 cm |
+
+### 7.5 Vasos dos retalhos e rótulos dos passos (25/12/2026)
+
+- **Pedículo toracodorsal no passo 4.** A câmera olhava o músculo rebatido pelo lado de fora: via-se menos de 10% da artéria, e nem o hilo nem o ramo transverso. Agora o músculo é erguido pela ponta distal e visto por trás e por baixo, pela face profunda: aparecem 78% da artéria e 75% da veia, o hilo, os ramos descendente e transverso, o nervo seccionado e o coto do ramo do serrátil. A primeira metade do pedículo continua coberta, porque passa à frente do tendão e do redondo maior.
+- **Veia toracodorsal.** Era a artéria deslocada 3 mm para a frente: na mama, saía em riscos azuis através do músculo (84 mm²). Agora corre ao lado da artéria, no plano do músculo, e nenhum vaso do pedículo aparece através dele (até 5 mm²).
+- **Reto do TRAM na inserção.** A malha do reto tinha as faces viradas para dentro, e a frente do músculo era tomada pela face profunda. Na mama ele virava uma folha de menos de 1 mm (91 mL, dos 271 que tem no abdome), e os vasos epigástricos inferiores ficavam à frente dela (267 mm² da artéria e 357 da veia, escondidos pela gordura). Agora ele conserva 198 mL sob a gordura, com os vasos por baixo.
+- **Rótulos.** O app segue o vértice em que o rótulo é posto no primeiro quadro. Nestas três sequências o ponto era dado onde a peça está no passo mostrado, e o rótulo caía num vértice qualquer, em geral na borda dela. Agora os pontos são os do primeiro quadro, as câmeras têm os seus, e `npm run check:views` confere que cada ponto está na sua peça. O "retalho abdominal superior" do TRAM apontava para o umbigo, o centro da pele em volta do defeito; agora aponta para a pele descolada, 5,5 cm acima da borda da ilha. O passo do túnel ganhou os nomes do que fica no leito do reto: a bainha posterior e, abaixo da linha arqueada, a fáscia transversal.
 
 ## 8. Referências
 

@@ -235,7 +235,8 @@ function resolveAnchored(point: AnchoredPoint, snap: Snapper | null): Landmark |
   return [base[0] + offset[0] * mm, base[1] + offset[1] * mm, base[2] + offset[2] * mm];
 }
 
-function ZonePolygon({ corners, color, label, zoneIndex, edgeCount, annotations, store }: { corners: Landmark[]; color: string; label: string; zoneIndex: number; edgeCount: number; annotations: AnnotationProps; store: PinStore }) {
+/** A zone of the view and the pins of its limits; its name is at the top of the viewer (AnatomyViewer.tsx). */
+function ZonePolygon({ corners, color, zoneIndex, edgeCount, annotations, store }: { corners: Landmark[]; color: string; zoneIndex: number; edgeCount: number; annotations: AnnotationProps; store: PinStore }) {
   const geometry = useMemo(() => {
     const g = new THREE.BufferGeometry();
     const flat: number[] = [];
@@ -255,7 +256,6 @@ function ZonePolygon({ corners, color, label, zoneIndex, edgeCount, annotations,
       </mesh>
       <GuideLine points={[...corners, corners[0]]} color={color} width={4} pale={pale} />
       {corners.map((corner, index) => <Marker key={index} position={corner} color={color} pale={pale} />)}
-      {annotations.mode !== "hidden" && !pale && <GuideLabel position={centre}>{label}</GuideLabel>}
       {Array.from({ length: edgeCount }, (_, index) => {
         const entry = annotations.entries.get(`zone:${zoneIndex}:${index}`);
         const a = corners[index];
@@ -276,7 +276,7 @@ export function PackOverlay({ view, snap, annotations, store }: { view: PackView
   return (
     <group>
       {zones.map(({ zone, corners }, zoneIndex) =>
-        corners.length >= 3 ? <ZonePolygon key={zone.label} corners={corners} color={zone.color} label={zone.label} zoneIndex={zoneIndex} edgeCount={zone.edgeLabels?.length ?? 0} annotations={annotations} store={store} /> : null,
+        corners.length >= 3 ? <ZonePolygon key={zone.label} corners={corners} color={zone.color} zoneIndex={zoneIndex} edgeCount={zone.edgeLabels?.length ?? 0} annotations={annotations} store={store} /> : null,
       )}
       {annotations.mode === "names" &&
         view.labels?.map((label, index) => {

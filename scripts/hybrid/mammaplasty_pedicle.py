@@ -45,7 +45,7 @@ SMOOTHINGS = 80
 CRUMPLED = (5.0, 3.0)  # % of its edges bent more than 60 degrees under the closed skin: from there on it is evened, down to
 EVENINGS = 6
 ON_TOP = 0.7  # mm between the surface of the pedicle and the dermis on it
-SUNK, SUNK_FROM = 2.5, (1.0, 7.0)  # mm that what the dermis covers lies lower once it folds, and from its border on: nothing comes through
+SUNK, SUNK_FROM = 2.5, (1.0, 7.0)  # mm that what the dermis covers lies lower, and from its border on: nothing comes through
 BEHIND_DISC = 1.8  # mm that the pedicle keeps behind the areola
 UNDER_SKIN = 2.0  # mm that it keeps under the closed skin (less where its dermis goes on into the edge of that skin)
 TUCKS, GIVES_WAY = 10, 10.0  # rounds in which it goes back under that skin, and mm of tissue round every point that go with it
@@ -580,7 +580,10 @@ class Motion:
         border = border[Surface(disc0, disc_faces).locate(border)[1] > 1.5]
         away = np.minimum(Surface(skin, skin_faces).locate(first)[1], Surface(disc0, disc_faces).locate(first)[1])
         deep = (1 - smooth01((away - 1.0) / 2.0)) * smooth01((cKDTree(border).query(first)[0] - SUNK_FROM[0]) / (SUNK_FROM[1] - SUNK_FROM[0]))
-        for i in range(self.data["t2"] + 1, len(out)):
+        for i in range(len(out)):
+            if 0 < i <= self.data["t2"]:
+                out[i] = out[0]  # (it stays where it is until the transposition)
+                continue
             p = out[i] - SUNK * deep[:, None] * Surface(out[i], faces).normals * self.outwards
             disc = Surface(self.data["discAt"](float(i)), disc_faces)
             on, _, face, weight = disc.locate(p)

@@ -48,7 +48,7 @@ from pathlib import Path
 import numpy as np
 import shapely
 import trimesh
-from scipy.ndimage import gaussian_filter, gaussian_filter1d, grey_erosion, map_coordinates
+from scipy.ndimage import gaussian_filter, gaussian_filter1d, grey_dilation, grey_erosion, map_coordinates
 from scipy.spatial import cKDTree
 from shapely.geometry import LineString, MultiPoint, Point, Polygon, box
 from shapely.ops import unary_union
@@ -79,6 +79,8 @@ T_ANGLE = 120.0  # angle between the limbs of the inverted T patterns
 RIM = 10.0  # dermoglandular rim kept around the areola on a pedicle
 INFERIOR_BASE = 80.0  # base of the inferior pedicle on the fold
 SUPERIOR_THICKNESS = 25.0  # dermoglandular thickness of the superior pedicle
+UNDERSIDE_LAYER = 10.0  # ... whose tip leaves this much tissue on the skin of the underside, which comes out ...
+UNDERSIDE_SHARE = 0.4  # ... but never more than this share of what is there
 SUPEROMEDIAL_BASE = 80.0  # base of the superomedial pedicle along the pattern
 FOLD_MARGIN = 15.0  # the fold incision stops this far from each end of the fold
 LEFT_ON_FASCIA = 5.0  # tissue left on the pectoral fascia under a resection
@@ -282,6 +284,13 @@ class Front:
             self._layers = np.stack(under)
         at = np.interp(np.broadcast_to(depth, len(uv)), LAYERS, np.arange(len(LAYERS)))
         return map_coordinates(self._layers, [at, (uv[:, 0] - self.u0) / self.cell, (uv[:, 1] - self.v0) / self.cell], order=1, mode="nearest")
+
+    def above(self, uv: np.ndarray, depth: float) -> np.ndarray:
+        """The surface that lies `depth` mm in front of the back of the breast (where it hangs, the skin of its underside),
+        measured square to that."""
+        reach = np.arange(-int(depth // self.cell), int(depth // self.cell) + 1) * self.cell
+        rise = depth ** 2 - reach[:, None] ** 2 - reach[None] ** 2
+        return self.sample(grey_dilation(self.deep, footprint=rise >= 0, structure=np.sqrt(np.maximum(rise, 0)), mode="nearest"), uv)
 
     def flap(self, thickness: float):
         """The back of a flap of skin and fat that thick."""
@@ -877,6 +886,21 @@ class Planner:
         beside = [shape.difference(flap) for shape in outside]
         return unary_union([middle, *beside]).buffer(reach).buffer(-reach).intersection(flap).union(middle).buffer(0)
 
+    def superior_floor(self, footprint: Polygon, under: Polygon):
+        """Deep face of a superior pedicle: SUPERIOR_THICKNESS under its skin. At its tip, where the breast hangs, that comes
+        close to the skin of the underside, which comes out: over `under` (what is taken behind the pedicle) the blade leaves
+        UNDERSIDE_LAYER on that skin, or the specimen would have a hole there."""
+        front, flap, kept = self.front, self.front.flap(SUPERIOR_THICKNESS), footprint.difference(under)
+
+        def floor(uv):
+            face, full = flap(uv), front.bottom_full(uv)
+            layer = np.minimum(front.above(uv, UNDERSIDE_LAYER) - full, UNDERSIDE_SHARE * (front.top(uv) - full))
+            # no step where nothing comes out behind the pedicle
+            t = np.clip(shapely.distance(kept, shapely.points(uv)) / 8.0, 0, 1) if not kept.is_empty else 1.0
+            hangs = uv[:, 1] < front.crease_at(uv[:, 0]) - 1.0
+            return np.where(hangs, np.maximum(face, full + layer * t * t * (3 - 2 * t)), face)
+        return floor
+
     def thinned(self, key: str, pattern: Polygon, keep: Polygon, taken: Polygon) -> list:
         """The tissue under the skin flaps round the pattern, all over the breast seen from the front, except the pedicle
         (`keep`) and what another part of the resection already takes (`taken`, FLAP_THICKNESS under the skin): what lies
@@ -954,12 +978,14 @@ class Planner:
         keel = Polygon([apex, [c_uv[0], KEEL_BASE], [b_uv[0], KEEL_BASE]]).buffer(0)
         wedges = self.wedges(points, pattern.union(superior))
         extra = self.thinned("pitanguy", pattern, superior, wedges)
+        under = self.under_flap(superior, keel, pattern, wedges)
+        floor = self.superior_floor(superior, under)
         return {
             "points": points, "lines": lines, "pattern": pattern, "footprint": superior, "baseOnOutline": True, "pedicleSkin": [self.rim_ring, self.site_ring],
-            "pedicle": self.pedicle([(superior, front.top, front.flap(SUPERIOR_THICKNESS))]), "stalk": (superior, [pattern, wedges]),
+            "pedicle": self.pedicle([(superior, front.top, floor)]), "stalk": (superior, [pattern, wedges]),
             "resection": self.piece([
                 (pattern.difference(superior), front.top, front.bottom_spare),
-                (self.under_flap(superior, keel, pattern, wedges), front.flap(SUPERIOR_THICKNESS), front.bottom_spare),
+                (under, floor, front.bottom_spare),
                 (wedges, self.wedge_flap("pitanguy"), front.bottom_spare),
                 *extra,
             ]),
@@ -996,7 +1022,7 @@ class Planner:
 
     def skin_band(self, half) -> np.ndarray:
         """The skin of an inferior pedicle from the areola down the underside to the fold: outline in the rest chart."""
-        st, front = self.st, self.front
+        st = self.st
         nu = float(self.nipple_uv[0])
         meridian = st.skin_sheet(np.array([st.um]), 400)[0][0]
         meridian = meridian[meridian[:, 1] <= 0.0]
@@ -1123,14 +1149,16 @@ class Planner:
         apex = np.array([self.nipple_uv[0], apex_v if apex_v > self.a_uv[1] else self.a_uv[1] + 25.0])
         wide = front.project(np.array([[-VERTICAL_HALF, DOME_BASE + 20.0], [VERTICAL_HALF, DOME_BASE + 20.0]]))
         keel = Polygon([apex, [wide[1, 0], KEEL_BASE], [wide[0, 0], KEEL_BASE]]).buffer(0)
+        under = self.under_flap(superior, keel, below_dome)
+        floor = self.superior_floor(superior, under)
         return {
             "points": points, "lines": lines, "pattern": pattern, "footprint": superior, "baseOnOutline": True, "pedicleSkin": [self.rim_ring, self.site_ring],
             # the skin of the dome is only de-epithelialised: the whole dome is the base of the pedicle
             "base": pattern.difference(below_dome).buffer(0),
-            "pedicle": self.pedicle([(superior, front.top, front.flap(SUPERIOR_THICKNESS))]), "stalk": (superior, [pattern]),
+            "pedicle": self.pedicle([(superior, front.top, floor)]), "stalk": (superior, [pattern]),
             "resection": self.piece([
                 (below_dome.difference(superior), front.top, front.bottom_spare),
-                (self.under_flap(superior, keel, below_dome), front.flap(SUPERIOR_THICKNESS), front.bottom_spare),
+                (under, floor, front.bottom_spare),
             ]),
         }
 

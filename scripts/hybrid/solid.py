@@ -126,6 +126,28 @@ def surface_nets(field: np.ndarray, lo: np.ndarray, step: float) -> tuple[np.nda
     return vertices, faces
 
 
+def whole_sheets(field: np.ndarray, lo: np.ndarray, step: float) -> tuple[np.ndarray, np.ndarray]:
+    """`surface_nets` of a field whose thinnest sheets of tissue are about as thick as the grid is wide: one that crosses the
+    grid slantwise comes out with pinholes, and where two of them meet the surface touches itself along an edge (four faces
+    on it). The corners of the grid outside the sheet there are taken as inside, until no edge has more than two faces."""
+    field = field.copy()
+    for _ in range(20):
+        vertices, faces = surface_nets(field, lo, step)
+        edges, count = np.unique(np.sort(faces[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2), axis=1), axis=0, return_counts=True)
+        pinched = edges[count > 2]
+        if not len(pinched):
+            break
+        # the face of the grid between the cells of the two vertices of the edge, and its four corners
+        cells = np.floor((vertices[pinched] - lo) / step + 1e-6).astype(int)
+        for one, other in cells:
+            corners = np.stack(np.meshgrid(*[[max(a, b)] if a != b else [a, a + 1] for a, b in zip(one, other)], indexing="ij"), -1).reshape(-1, 3)
+            corners = tuple(np.clip(corners, 0, np.array(field.shape) - 1).T)
+            here = field[corners]
+            if (here > 0).any():
+                field[corners] = np.maximum(here, here[here > 0].mean())
+    return vertices, faces
+
+
 def relaxed(vertices: np.ndarray, faces: np.ndarray, rounds: int = 6, back: float = -0.53, forth: float = 0.5) -> np.ndarray:
     """Taubin smoothing: the steps of the grid go, the size stays."""
     edges = np.unique(np.sort(np.vstack([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]]), axis=1), axis=0)
@@ -273,6 +295,6 @@ def mesh_of(inside: np.ndarray, lo: np.ndarray, step: float, coarse: int = 2, bl
     field = np.zeros(shape)
     field[tuple(slice(pad, pad + n) for n in inside.shape)] = inside
     field = ndimage.gaussian_filter(field, blur * coarse, mode="constant") - level
-    vertices, faces = surface_nets(field[::coarse, ::coarse, ::coarse], np.asarray(lo, float) - pad * step, step * coarse)
+    vertices, faces = whole_sheets(field[::coarse, ::coarse, ::coarse], np.asarray(lo, float) - pad * step, step * coarse)
     vertices, faces = without_crumbs(vertices, faces, least_ml)
     return relaxed(vertices, faces, 10), faces

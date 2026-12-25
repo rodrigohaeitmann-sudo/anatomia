@@ -16,6 +16,8 @@ app loads: src/data/reconstructionSteps.json and the binaries of public/models/h
   * whole: no triangle of the skin, the fat, the muscle or the vessels is pulled out more than 6 times its length at any
     frame (a tear), none of the skin is a sliver, and the skin lying on the body has no creases;
   * implant: the muscle covers it, and it does not come out through the muscle;
+  * vessels: they run on the deep surface of the muscle of the flap, and show through it at no frame; in the step of the
+    thoracodorsal pedicle, most of it is seen from where the app looks at it;
   * umbilicus: the opening of the closed abdomen is a ring round it; sheath: once opened, it does not lie over the muscle;
   * trimmed: the zone of the TRAM that is discarded is laid clear of the body and seen whole from the front;
   * measures: volumes and lengths written by build_flaps.py.
@@ -36,6 +38,7 @@ from shapely.geometry import Polygon
 sys.path.insert(0, str(Path(__file__).parent))
 import build_breast as bb  # noqa: E402
 import build_flaps as bf  # noqa: E402
+import check_steps as cs  # noqa: E402
 from body_reference import Surface, body  # noqa: E402
 
 DATA = bb.ROOT / "src/data/reconstructionSteps.json"
@@ -50,6 +53,8 @@ LIMITS = {
     "implantBarePct": 3.0, "implantOutMm": 0.5, "navelMm": 0.5,
     "islandMidlineMm": 20.0, "islandOffMusclePct": 3.0,  # the island of the back: off the midline, over the muscle
     "asideMm": 5.0,  # trimmed tissue: this far off the skin, and from the flap in the front view
+    "throughMm2": 30.0,  # vessels seen through the muscle that should cover them
+    "seenPct": 70.0,  # the thoracodorsal vessels and their branches seen in the step that shows them
 }
 
 
@@ -333,6 +338,49 @@ def check_implant(tr, meshes: dict, ids: list[str], failures: list[str]) -> None
             failures.append(f"grande-dorsal implant ({frame}): {out:.1f} mm through the muscle")
 
 
+# the muscle of each flap, the vessels and nerve on its deep surface, and the side it is seen from at each frame (1: from the
+# front; -1: from behind; not the frames in which it passes the axilla, folded, nor those that show its deep surface)
+UNDER_MUSCLE = {
+    "grande-dorsal": ("recon_ld_muscle", ("recon_ld_artery", "recon_ld_vein", "recon_ld_nerve", "recon_ld_nerve_cut"),
+                      {"marcacao": -1, "incisao": -1, "liberacao": -1, "tunel": 1, "doadora": 1, "implante": 1, "insercao:1": 1, "insercao": 1, "resultado": 1}),
+    "tram": ("recon_tram_rectus", ("recon_tram_bp43_FJ1971", "recon_tram_bp43_FJ3530", "recon_tram_bp43_FJ3511_flap", "recon_tram_bp43_FJ3512_flap"), None),
+}
+PEDICLE_VIEW = (-135.0, -30.0)  # degrees: where the step of the pedicle is seen from (src/data/reconstruction.ts), round the body and up
+
+
+def check_vessels(key: str, meshes: dict, ids: list[str], failures: list[str]) -> None:
+    muscle, vessels, sides = UNDER_MUSCLE[key]
+    cover = meshes[muscle]
+    for name in vessels:
+        mesh, worst = meshes[name], (0.0, "")
+        for frame, side in (sides or dict.fromkeys(ids, 1)).items():
+            k, turn = ids.index(frame), np.array([side, 1, side])
+            worst = max(worst, (cs.comes_through(mesh["frames"][k] * turn, mesh["idx"], cover["frames"][k] * turn, cover["idx"]), frame))
+        print(f"  vessel {name}: at most {worst[0]:.0f} mm2 through the muscle" + (f" ({worst[1]})" if worst[0] else ""))
+        if worst[0] > LIMITS["throughMm2"]:
+            failures.append(f"{key} {name}: {worst[0]:.0f} mm2 of it show through the muscle ({worst[1]})")
+
+
+def check_pedicle_view(meshes: dict, ids: list[str], failures: list[str]) -> None:
+    round_, up = np.radians(PEDICLE_VIEW)
+    towards = np.array([np.sin(round_) * np.cos(up), np.sin(up), np.cos(round_) * np.cos(up)])
+    right = np.array([np.cos(round_), 0.0, -np.sin(round_)])
+    turn, k = np.stack([right, np.cross(towards, right), towards], 1), ids.index("pediculo")
+    before = [(meshes[n]["frames"][k], meshes[n]["idx"]) for n in ("recon_ld_muscle", "recon_ld_remnant", "recon_ld_island", "recon_ld_island_fat")]
+    before += [bb.mesh(r["name"]) for r in bb.MANIFEST["meshes"] if r["structure"] in ("serratus-anterior", "teres-major", "trapezius")]
+    for name, part in (("recon_ld_artery", "artery"), ("recon_ld_vein", "vein")):
+        q = meshes[name]["frames"][k] @ turn
+        lo = q.min(0)[:2] - 1
+        size = np.ceil(q.max(0)[:2] + 1 - lo).astype(int) + 1
+        own = cs.heights(q, meshes[name]["idx"], lo, size)
+        hides = np.max([cs.heights(p @ turn, idx, lo, size) for p, idx in before], axis=0)
+        there = np.isfinite(own)
+        share = 100 * float((own[there] > hides[there]).mean())
+        print(f"  pedicle in its step: {share:.0f}% of the {part} seen")
+        if share < LIMITS["seenPct"]:
+            failures.append(f"grande-dorsal: only {share:.0f}% of the {part} of the pedicle is seen in the step that shows it")
+
+
 def check_abdomen(tr, tech: dict, meshes: dict, ids: list[str], failures: list[str]) -> None:
     # the opening for the umbilicus: the edge of the piece taken out of the upper flap, once closed, is a ring round it
     window = meshes["recon_tram_abdomen_window"]
@@ -390,9 +438,12 @@ def main() -> int:
         if key in WAY:
             navel = tr.flat(np.array(tech["points"]["navel"])[None] / bb.MM)[0, :2] if key == "tram" else None
             check_way(tr, key, meshes, removed, navel, ids, failures)
+        if key in UNDER_MUSCLE:
+            check_vessels(key, meshes, ids, failures)
         if key == "grande-dorsal":
             check_back_island(tr, meshes, failures)
             check_implant(tr, meshes, ids, failures)
+            check_pedicle_view(meshes, ids, failures)
         if key == "tram":
             check_abdomen(tr, tech, meshes, ids, failures)
         if key == "grande-dorsal":
