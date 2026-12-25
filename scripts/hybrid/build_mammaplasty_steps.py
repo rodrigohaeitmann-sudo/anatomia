@@ -55,6 +55,7 @@ from shapely.geometry import LineString, Polygon, box
 from shapely.ops import unary_union
 from scipy.linalg import solve_banded
 from scipy.spatial import cKDTree
+from scipy.spatial.transform import Rotation
 
 sys.path.insert(0, str(Path(__file__).parent))
 import build_breast as bb  # noqa: E402
@@ -160,10 +161,10 @@ INSET = 9.0  # mm: in Pitanguy's technique the nipple-areola complex (its nipple
 # under it wait this deep under the closed skin until the areola is opened
 STITCH_STEP = 8.0  # mm between two stitches of a suture line
 T_RADIUS = 10.0  # mm of the lines round B and C that the key stitch closes
-# The lower pole of the result seen from the front, for each skin pattern: its width at the level of the nipple over its
-# length, from there down to its lowest point (mr.lower_pole). At 2 it is a half circle, above it it looks boxy; the means
-# measured after an operation are 2.05 for an inverted T and 1.9 for a vertical scar (Swanson 2014, PMC4174109). The
-# vertical pillar is then what that lower pole gives.
+# The lower pole of the result seen from the front, for each skin pattern: its width, half way down, over its length, from the
+# level of the nipple to its lowest point (mr.lower_pole). A half circle has 1.73; above 2 it looks boxy; the means measured
+# after an operation are 2.05 for an inverted T and 1.9 for a vertical scar (Swanson 2013, doi:10.1097/GOX.0000000000000034).
+# The vertical pillar is then what that lower pole gives.
 LOWER_POLE_RATIO = {"t": 2.05, "keyhole": 2.05, "ring": 2.05, "dome": 1.9}
 # States solved by the last build ({key: state}, read by write_case): solving one takes half a minute, checking it a second.
 # `--solve` works them all out again.
@@ -612,6 +613,19 @@ class Technique:
         steady = smooth01((np.minimum(la, lb) - 10.0) / 25.0) * smooth01((2.6 - angle) / 0.6)
         return start + w[:, None] * (end - start) + steady[:, None] * (arc - start - w[:, None] * (end - start))
 
+    def plate(self, start: np.ndarray, end: np.ndarray):
+        """The way of a plate, the areola, from one place to another, for any points on it (from, to, fraction of the way):
+        its middle goes along the arc, all of it turns at once and its curve goes over from the one to the other. Point by
+        point along arcs of their own, as the tissue goes, it buckled half way."""
+        first, last = start.mean(0), end.mean(0)
+        turn = Rotation.align_vectors(end - last, start - first)[0]
+
+        def way(a: np.ndarray, b: np.ndarray, w: float) -> np.ndarray:
+            shape = (1 - w) * (a - first) + w * turn.inv().apply(b - last)
+            return self.arc(first[None], last[None], w)[0] + Rotation.from_rotvec(w * turn.as_rotvec()).apply(shape)
+
+        return way
+
 
 # --------------------------------------------------------------------------------------------------
 # pillars: the tissue that stays under the skin of the lower pole, medial and lateral of the pattern
@@ -841,7 +855,7 @@ def evened(course: np.ndarray, radii: np.ndarray, rounds: int = 200) -> np.ndarr
         tight = 2 * radii[1:-1] * np.tan(np.minimum(half, 1.5)) > 0.8 * np.minimum(step[1:], step[:-1])
         if not tight.any():
             break
-        tight = np.convolve(tight, np.ones(3), "same") > 0
+        tight = np.convolve(tight, np.ones(3))[1:-1] > 0  # with its neighbours
         p[1:-1][tight] += 0.5 * ((p[:-2] + p[2:]) / 2 - p[1:-1])[tight]
     return p
 
@@ -1537,7 +1551,7 @@ def build(kind: str, case: str, item: dict, st, front, inverse, rest, mound_ml: 
         for i in range(nf):
             if i < t3:
                 s_ = transposed(ids, i)
-                out.append(k0 if s_ == 0 else tech.arc(k0, there, s_))
+                out.append(k0 if s_ == 0 else on_areola(k0, there, s_))
             else:
                 out.append(opening[i](inside if waiting(i) else final))
         return out
@@ -1624,6 +1638,7 @@ def build(kind: str, case: str, item: dict, st, front, inverse, rest, mound_ml: 
     uv = rest.uv(final_iso)
     disc_chart = np.c_[uv, st.skin_r(uv[:, 0], uv[:, 1]) + lift_areola]
     disc_final = tech.skin_final(disc_chart)
+    on_areola = tech.plate(disc_k0, opening[t3](disc_final))
     disc = graft_like(disc_k0, disc_final) if graft else nac_like(disc_chart, disc_k0, disc_final)
     disc_faces = polar_faces(6, n, centre=True)
     w.add(f"mamo_{key}_step_areola", sid("nac"), "Nova aréola", COLORS["nac"], 1.0, "areola", disc_faces, disc)
@@ -1650,7 +1665,7 @@ def build(kind: str, case: str, item: dict, st, front, inverse, rest, mound_ml: 
         """The areola at the time t, in frames: along its arc in the transposition (a graft has none), straight from frame to
         frame after it."""
         if t <= t3:
-            return tech.arc(disc_k0, disc[t3], float(np.clip((t - t2) / (t3 - t2), 0, 1))) if t3 > t2 else disc[t3]
+            return on_areola(disc_k0, disc[t3], float(np.clip((t - t2) / (t3 - t2), 0, 1))) if t3 > t2 else disc[t3]
         i = min(int(t), nf - 2)
         return disc[i] + (t - i) * (disc[i + 1] - disc[i])
 

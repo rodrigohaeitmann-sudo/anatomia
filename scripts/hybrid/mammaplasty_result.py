@@ -117,8 +117,9 @@ def mound(breast: bb.Breast, state: dict) -> tuple[float, float]:
 
 
 def lower_pole(breast: bb.Breast, state: dict) -> tuple[float, float]:
-    """The breast seen from the front: its width at the level of the nipple and the length of its lower pole, from there down
-    to its lowest point (mm). Their ratio is 2 for a half circle; above it the lower pole looks boxy."""
+    """The lower pole of the breast seen from the front, as Swanson measures it (mm): its length, from the level of the nipple,
+    which is where the breast stands out most, down to its lowest point, and its width half way between the two. The width
+    over the length is 1.73 for a half circle; above 2 the lower pole looks boxy."""
     ch = breast.ch
     if not hasattr(breast, "front_skin"):
         pos, idx = bb.mesh(bb.SKIN)
@@ -143,7 +144,7 @@ def front_pole(breast: bb.Breast, chart: np.ndarray, tri: np.ndarray, level: flo
 
     edges, _ = unique_edges(tri)
     lowest = border(p[edges, 1], stands[edges]).min()
-    section = slice_segments(np.c_[p, stands], tri, 1, level)
+    section = slice_segments(np.c_[p, stands], tri, 1, (level + lowest) / 2)
     across = border(section[:, :, 0], section[:, :, 3])
     return float(np.ptp(across)), level - float(lowest)
 

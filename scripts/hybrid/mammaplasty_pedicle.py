@@ -42,6 +42,8 @@ POCKET_DEEP = (12.0, 48.0)  # mm: the least, however little room there is, and t
 GRID = 4.0  # mm, the grid of the limits
 PRESSED = (0.25, 0.6)  # its surface is smoothed where the triangles have this share of their area at rest (fully, not at all)
 SMOOTHINGS = 80
+CRUMPLED = (5.0, 3.0)  # % of its edges bent more than 60 degrees under the closed skin: from there on it is evened, down to
+EVENINGS = 6
 ON_TOP = 0.7  # mm between the surface of the pedicle and the dermis on it
 SUNK, SUNK_FROM = 2.5, (1.0, 7.0)  # mm that what the dermis covers lies lower once it folds, and from its border on: nothing comes through
 BEHIND_DISC = 1.8  # mm that the pedicle keeps behind the areola
@@ -527,9 +529,34 @@ class Motion:
                     for _ in range(SMOOTHINGS):
                         p += share * (around @ p - p)
                 if self.data["frames"][i][1] >= 1:
-                    p = self.tucked(p, cKDTree(joints).query(first)[0])
+                    p = self.under_skin(p, cKDTree(joints).query(first)[0], around, held)
                 self._surface.append(p)
         return self._surface
+
+    def under_skin(self, p: np.ndarray, from_joint: np.ndarray, around: csr_matrix, held: np.ndarray) -> np.ndarray:
+        """`tucked`, and where the points that it pushed one by one left the surface crumpled (CRUMPLED) they are evened
+        along the skin: a little of what is round them, and under the skin again."""
+        faces = self.data["faces"]
+        edges, of_face = mr.unique_edges(faces)
+        pair = np.argsort(of_face.ravel(), kind="stable").reshape(-1, 2) // 3  # (closed: each edge has two triangles)
+        p = self.tucked(p, from_joint)
+        for turn in range(EVENINGS):
+            normal = np.cross(p[faces[:, 1]] - p[faces[:, 0]], p[faces[:, 2]] - p[faces[:, 0]])
+            size = np.linalg.norm(normal, axis=1)
+            normal /= np.maximum(size, 1e-12)[:, None]
+            length = np.linalg.norm(p[edges[:, 0]] - p[edges[:, 1]], axis=1) * (size[pair] > 0.4).all(1)
+            folded = (length > 0) & (np.einsum("ij,ij->i", normal[pair[:, 0]], normal[pair[:, 1]]) < 0.5)
+            if length[folded].sum() < CRUMPLED[min(turn, 1)] / 100 * length.sum():
+                break
+            near = np.zeros(len(p))
+            near[edges[folded].ravel()] = 1.0
+            for _ in range(2):
+                near = np.maximum(near, around @ near)
+            share = (np.minimum(near, 0.5) * held)[:, None]
+            for _ in range(4):
+                p = p + share * (around @ p - p)
+            p = self.tucked(p, from_joint)
+        return p
 
     def tucked(self, p: np.ndarray, from_joint: np.ndarray) -> np.ndarray:
         """The closed skin covers all of it: what the joints and the smoothing left at the skin, or out of it, goes back

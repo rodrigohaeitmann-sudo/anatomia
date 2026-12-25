@@ -59,9 +59,9 @@ LIMITS = {
     "gatheredPct": 10.0,  # points of a piece of skin whose triangles have no area at the first frame, and have it later
     "nippleMm": 1.0,
     "areolaMm": 2.5,
-    # width of the operated breast at the level of the nipple over the height of its lower pole, seen from the front: 2 is a
-    # half circle (it was 2.8 to 3.4, a flat base with two corners)
-    "lowerPole": (1.75, 2.25),
+    # width of the lower pole of the operated breast, half way down, over its length, seen from the front (mr.lower_pole):
+    # 1.73 for a half circle, 1.9 and 2.05 on average after an operation; it was a flat base with two corners (2.4 to 3.0)
+    "lowerPole": (1.75, 2.2),
     "ringPct": 6.0,  # how far from round a ring of a vessel is (some points were pulled to three times their radius)
     "wrungPct": 55.0,  # of its radius that a ring keeps halfway between two frames, nineteen in twenty of them (it was 4)
     "leavingMm": 7.0,  # how far out of the specimen something of a vessel that leaves with it lies (it was up to 27)
@@ -228,7 +228,7 @@ def breast_at_rest():
 
 
 def lower_pole(p: np.ndarray, faces: np.ndarray, level: float) -> float:
-    """Width of the breast at the height `level` of its nipple over that of its lower pole, seen from the front."""
+    """Width of the lower pole over its length, seen from the front (mr.lower_pole); `level`: the height of the nipple."""
     import mammaplasty_result as mr
 
     return float(np.divide(*mr.front_pole(breast_at_rest(), breast_at_rest().ch.to_chart(p), faces, level)))

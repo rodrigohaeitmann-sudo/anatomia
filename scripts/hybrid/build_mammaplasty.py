@@ -1403,7 +1403,8 @@ def write_case(case: str) -> None:
     a_risen = st.ref_height > st.fold_height + 0.5  # point A above the projection of the fold (ptosis grade I)
     r4 = lambda values: [round(float(x), 4) for x in np.asarray(values).ravel()]  # noqa: E731
     model_of = lambda xs, lift=0.0: st.model(st.skin(np.atleast_2d(xs), lift))  # noqa: E731
-    rest_of = lambda xs, lift=0.0: ch.to_model(st.raised(xs, lift) if lift else st.skin(np.atleast_2d(xs)))  # noqa: E731
+    drawn = st.on_the_mesh()  # the pen lines lie on the skin itself; what is measured stays on that of the designs
+    rest_of = lambda xs, lift=0.0: ch.to_model(drawn.raised(xs, lift) if lift else drawn.skin(np.atleast_2d(xs)))  # noqa: E731
     length = lambda xs: bb.polyline_length(model_of(xs))  # noqa: E731
 
     structures, meshes, tubes, points_out, measures = {}, [], {}, {}, {}
@@ -1441,11 +1442,11 @@ def write_case(case: str) -> None:
 
     # ---- reference lines: midline, breast meridian, inframammary fold ----------------------------------
     notch = bb.layer_landmark("esterno.incisura-jugular")
-    skin_field = lambda u, v: map_coordinates(breast.RS, [(u - bb.U_RANGE[0]) / CELL, (v - bb.V_RANGE[0]) / CELL], order=1, mode="nearest")  # noqa: E731
+    skin_field = lambda u, v, of=breast.RS: map_coordinates(of, [(u - bb.U_RANGE[0]) / CELL, (v - bb.V_RANGE[0]) / CELL], order=1, mode="nearest")  # noqa: E731
     references = f"mamo-reference-lines{suffix}"
     structure(references, "Linhas de referência (linha média, meridiano, sulco)", ch.to_model(ch.nipple[None])[0])
     v_line = np.arange(float(ch.to_chart(notch[None])[0, 1]) - 4, st.fold_height - 70, -2.5)
-    midline = ch.to_model(np.c_[np.zeros(len(v_line)), v_line, skin_field(np.zeros(len(v_line)), v_line) + MARK_LIFT])
+    midline = ch.to_model(np.c_[np.zeros(len(v_line)), v_line, skin_field(np.zeros(len(v_line)), v_line, breast.skin) + MARK_LIFT])
     add_tube(references, f"mamo_ref_midline{suffix}", "Linha média", midline, COLORS["reference"], 0.6)
     meridian_s = np.c_[np.zeros(200), np.linspace(-160.0, float(st.fold_s(0.0)), 200)]
     add_tube(references, f"mamo_ref_meridian{suffix}", "Meridiano da mama", rest_of(resample(meridian_s, 2.5), MARK_LIFT), COLORS["reference"], 0.6)
