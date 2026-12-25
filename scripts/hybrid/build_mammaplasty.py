@@ -48,16 +48,18 @@ from pathlib import Path
 import numpy as np
 import shapely
 import trimesh
-from scipy.ndimage import gaussian_filter, grey_erosion, map_coordinates
+from scipy.ndimage import gaussian_filter, gaussian_filter1d, grey_erosion, map_coordinates
 from scipy.spatial import cKDTree
 from shapely.geometry import LineString, MultiPoint, Point, Polygon, box
 from shapely.ops import unary_union
 
 sys.path.insert(0, str(Path(__file__).parent))
 import build_breast as bb  # noqa: E402
+import build_habitus as bh  # noqa: E402
 import nipple_areola as na  # noqa: E402
 import solid  # noqa: E402
 from pilot_mammaplasty import Standing, bezier  # noqa: E402
+from surface import Surface  # noqa: E402
 
 OUT_JSON = bb.ROOT / "src/data/mammaplasty{suffix}.json"
 OUT_BIN = bb.ROOT / "public/models/hybrid/mammaplasty{suffix}.bin"
@@ -195,7 +197,9 @@ def default_design(case: str) -> dict:
     return {"foldMarginMm": spec["foldMarginMm"], "resultMl": spec["resultMl"], "pedicleDepthMm": {}, "septumMarginMm": {}, "flapMm": {}, "wedgeFlapMm": {}}
 
 
-MARK_LIFT = 0.8  # the pen line lies on the skin of the standing breast (Standing.raised)
+MARK_LIFT = 0.8  # the pen line lies on the skin of the standing breast (Pen)
+PEN_EVEN = 4.0  # over this length a line of the pen is as even as a hand draws it
+TAPE = 5.0  # and it is measured from point to point this far apart, as a tape lies on the skin
 UNDER_SKIN = 0.6  # mm: the pieces of tissue stay this far under it
 MARK_RADIUS = 0.75
 COLORS = {"marking": "#2536a8", "reference": "#111827", "pedicle": "#3fae6b", "resection": "#e08a2e"}
@@ -1377,6 +1381,113 @@ def case_setup(case: str) -> tuple:
     return breast, st, Front(st), Inverse(st), state
 
 
+class Dressed(Inverse):
+    """The standing trunk as the app shows it: the breast map and, over it, the habitus of the case, undone together."""
+
+    def forward(self, q: np.ndarray, skin: bool = False) -> np.ndarray:
+        ch = self.b.ch
+        place = ch.to_model(bb.deform(self.b, q, only=self.k)[self.k]) + bh.displacements(ch.to_model(q), skin)[self.k]
+        return self.st.model_to_seen(place)
+
+
+class Pen:
+    """The lines of the marking as they are drawn on the standing breast: on its skin as the app shows it (its mesh, every
+    vertex where the breast map and the habitus take it), even along their way and told with a tape. The skin the patterns
+    are designed on is rougher and lies a little over it. Along the fold, where the whole underside of the breast comes from
+    a few mm of skin, a line on that one goes to and fro and would be told up to half as long again."""
+
+    SPACING = 2.0
+
+    def __init__(self, st: Standing) -> None:
+        self.st, self.inverse = st.on_the_mesh(), Dressed(st)
+        pos, idx = bb.mesh(bb.SKIN)
+        chart = st.b.ch.to_chart(pos)
+        lo, hi = st.b.fold_range
+        near = (chart[:, 0] > lo - 60) & (chart[:, 0] < hi + 60) & (np.abs(chart[:, 1]) < 230)
+        used, tri = np.unique(idx[near[idx].all(1)], return_inverse=True)
+        self.chart, tri = chart[used], tri.reshape(-1, 3)
+        self.skin, self.flat = Surface(self.stand(self.chart), tri), Surface(self.chart, tri)
+        corner = self.skin.v[tri]
+        self.facing = np.cross(corner[:, 1] - corner[:, 0], corner[:, 2] - corner[:, 0])
+        self.facing /= np.maximum(np.linalg.norm(self.facing, axis=1, keepdims=True), 1e-12)
+        self.middle = self.chart[tri].mean(1)[:, :2]
+
+    def stand(self, chart: np.ndarray) -> np.ndarray:
+        """Points of the skin at rest (chart) on the standing trunk (model)."""
+        return self.st.seen_to_model(self.inverse.forward(chart, skin=True))
+
+    @staticmethod
+    def spaced(p: np.ndarray, spacing: float) -> np.ndarray:
+        """A polyline with its points `spacing` apart."""
+        s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]
+        t = np.linspace(0, s[-1], max(int(round(s[-1] / spacing)), 1) + 1)
+        return np.stack([np.interp(t, s, p[:, k]) for k in range(3)], 1)
+
+    def even(self, p: np.ndarray, closed: bool) -> np.ndarray:
+        """Points `SPACING` apart, evened along their line; the ends of an open one stay, and a bend keeps its radius."""
+        sigma, n = PEN_EVEN / self.SPACING, len(p)
+        pad = 0 if closed else min(n - 1, int(4 * sigma))
+        whole = p[:-1] if closed else np.vstack([2 * p[0] - p[pad:0:-1], p, 2 * p[-1] - p[-2:-pad - 2:-1]])
+        smooth = lambda x: gaussian_filter1d(x, sigma, axis=0, mode="wrap" if closed else "nearest")  # noqa: E731
+        q = smooth(whole)
+        q += smooth(whole - q)
+        return np.vstack([q, q[:1]]) if closed else q[pad:pad + n]
+
+    def sheet(self, line: np.ndarray) -> Surface:
+        """The skin along a line (rest chart), without that of the trunk where the breast lies on it."""
+        n = self.facing[self.flat.locate(line)[2]]
+        if len(line) > 8:
+            n = gaussian_filter1d(n, len(line) / 40, axis=0, mode="nearest")
+        away, near = cKDTree(line[:, :2]).query(self.middle)
+        return Surface(self.skin.v, self.skin.f[(away < 12.0) & ((self.facing * n[near]).sum(1) > 0)])
+
+    def path(self, xs: np.ndarray) -> tuple[np.ndarray, Surface]:
+        """A line of the chart, on the standing skin (model), and the skin along it."""
+        line = self.st.skin(np.atleast_2d(xs))
+        skin, p = self.sheet(line), self.stand(line)
+        closed = bool(np.linalg.norm(p[0] - p[-1]) < 0.5)
+        for _ in range(4):
+            p = skin.query(self.even(self.spaced(p, self.SPACING), closed))[0]
+        return p, skin
+
+    def rest(self, p: np.ndarray, skin: Surface, lift: float) -> np.ndarray:
+        """Rest place (model) of what stands `lift` over the standing skin at its points `p`."""
+        _, _, face, weight = skin.locate(p)
+        own = p + lift * skin.query(p)[2]
+        over = own.copy()
+        for _ in range(4):  # (in a crease the skin across it is nearer)
+            _, depth, out = self.skin.query(over)
+            over = over + np.maximum(lift + depth, 0.0)[:, None] * out
+        pressed = np.linalg.norm(over - own, axis=1) > 2 * lift  # the breast lies on the trunk: no room between them
+        over[pressed] = own[pressed]
+        goal = self.st.model_to_seen(over)
+        # sought from the skin the line lies on (the air between breast and trunk has a place beside each of them); in the
+        # depth of the fold, where the tissue is so gathered that the search may go astray, also from a little over and under
+        # it and from the points beside
+        base = (self.chart[skin.f[face]] * weight[..., None]).sum(1)
+        chart, off = self.inverse.newton(goal, base + [0.0, 0.0, lift], 24)
+        side = np.arange(len(p))
+        for over_skin, beside in [(3.0, 0), (-1.0, 0)] + [(None, -1), (None, 1)] * 4:
+            far = np.nonzero(off > 0.05)[0]
+            if not len(far):
+                break
+            first = chart[np.clip(side[far] + beside, 0, len(p) - 1)] if beside else base[far] + [0.0, 0.0, over_skin]
+            q, best = self.inverse.newton(goal[far], first, 24)
+            nearer = best < off[far]
+            chart[far[nearer]], off[far[nearer]] = q[nearer], best[nearer]
+        assert off.max() < 0.2, f"a line of the pen has no place at rest: {off.max():.2f} mm off"
+        return self.st.b.ch.to_model(chart)
+
+    def at(self, xs: np.ndarray, lift: float) -> np.ndarray:
+        """Rest place (model) of single points of the chart, `lift` over the skin."""
+        line = self.st.skin(np.atleast_2d(xs))
+        skin = self.sheet(line)
+        return self.rest(skin.query(self.stand(line))[0], skin, lift)
+
+    def tape(self, p: np.ndarray) -> float:
+        return bb.polyline_length(self.spaced(p, TAPE))
+
+
 def design_path(case: str) -> Path:
     return Path(str(OUT_JSON).format(suffix=CASES[case]["suffix"]))
 
@@ -1402,10 +1513,7 @@ def write_case(case: str) -> None:
     cut = neurovascular(st, front, plan)
     a_risen = st.ref_height > st.fold_height + 0.5  # point A above the projection of the fold (ptosis grade I)
     r4 = lambda values: [round(float(x), 4) for x in np.asarray(values).ravel()]  # noqa: E731
-    model_of = lambda xs, lift=0.0: st.model(st.skin(np.atleast_2d(xs), lift))  # noqa: E731
-    drawn = st.on_the_mesh()  # the pen lines lie on the skin itself; what is measured stays on that of the designs
-    rest_of = lambda xs, lift=0.0: ch.to_model(drawn.raised(xs, lift) if lift else drawn.skin(np.atleast_2d(xs)))  # noqa: E731
-    length = lambda xs: bb.polyline_length(model_of(xs))  # noqa: E731
+    pen = Pen(st)
 
     structures, meshes, tubes, points_out, measures = {}, [], {}, {}, {}
     blobs, pieces_out, offset = [], {}, 0
@@ -1417,14 +1525,6 @@ def write_case(case: str) -> None:
         tubes[name] = {"kind": "tube", "points": r4(rest_points * MM), "radiusMm": [radius, radius]}
         meshes.append({"name": name, "structure": ident, "tissue": "marking", "source": SOURCE, "sourceName": label, "license": LICENSE, "triangles": int((len(rest_points) - 1) * 16 + 16), "color": color, "opacity": 1})
         structures[ident]["meshNames"].append(name)
-
-    def resample(xs: np.ndarray, spacing: float = 2.0) -> np.ndarray:
-        """Chart polyline resampled every `spacing` mm of true length on the standing skin."""
-        p = model_of(xs)
-        arc = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]
-        count = max(2, int(round(arc[-1] / spacing)) + 1)
-        t = np.linspace(0, arc[-1], count)
-        return np.c_[np.interp(t, arc, xs[:, 0]), np.interp(t, arc, xs[:, 1])]
 
     def add_piece(ident: str, name: str, label: str, piece: Piece, color: str, opacity: float) -> None:
         nonlocal offset
@@ -1442,18 +1542,18 @@ def write_case(case: str) -> None:
 
     # ---- reference lines: midline, breast meridian, inframammary fold ----------------------------------
     notch = bb.layer_landmark("esterno.incisura-jugular")
-    skin_field = lambda u, v, of=breast.RS: map_coordinates(of, [(u - bb.U_RANGE[0]) / CELL, (v - bb.V_RANGE[0]) / CELL], order=1, mode="nearest")  # noqa: E731
+    skin_field = lambda u, v: map_coordinates(breast.skin, [(u - bb.U_RANGE[0]) / CELL, (v - bb.V_RANGE[0]) / CELL], order=1, mode="nearest")  # noqa: E731
     references = f"mamo-reference-lines{suffix}"
     structure(references, "Linhas de referência (linha média, meridiano, sulco)", ch.to_model(ch.nipple[None])[0])
     v_line = np.arange(float(ch.to_chart(notch[None])[0, 1]) - 4, st.fold_height - 70, -2.5)
-    midline = ch.to_model(np.c_[np.zeros(len(v_line)), v_line, skin_field(np.zeros(len(v_line)), v_line, breast.skin) + MARK_LIFT])
+    midline = ch.to_model(np.c_[np.zeros(len(v_line)), v_line, skin_field(np.zeros(len(v_line)), v_line) + MARK_LIFT])
     add_tube(references, f"mamo_ref_midline{suffix}", "Linha média", midline, COLORS["reference"], 0.6)
     meridian_s = np.c_[np.zeros(200), np.linspace(-160.0, float(st.fold_s(0.0)), 200)]
-    add_tube(references, f"mamo_ref_meridian{suffix}", "Meridiano da mama", rest_of(resample(meridian_s, 2.5), MARK_LIFT), COLORS["reference"], 0.6)
+    add_tube(references, f"mamo_ref_meridian{suffix}", "Meridiano da mama", pen.rest(*pen.path(meridian_s), MARK_LIFT), COLORS["reference"], 0.6)
     lo, hi = breast.fold_range
     fold_x = np.linspace((lo + 6 - st.um) * st.rho, (hi - 6 - st.um) * st.rho, 160)
     fold_line = np.c_[fold_x, st.fold_s(fold_x)]
-    add_tube(references, f"mamo_ref_fold{suffix}", "Sulco inframamário", rest_of(resample(fold_line, 2.5), MARK_LIFT), "#b91c1c", 0.6)
+    add_tube(references, f"mamo_ref_fold{suffix}", "Sulco inframamário", pen.rest(*pen.path(fold_line), MARK_LIFT), "#b91c1c", 0.6)
 
     # ---- techniques ---------------------------------------------------------------------------------------
     notch_chart = ch.to_chart(notch[None])[0]
@@ -1462,18 +1562,17 @@ def write_case(case: str) -> None:
         info = TECHNIQUES[technique]
         pts = item["points"]
         marking = f"mamo-marking-{key}"
-        structure(marking, info["marking"], rest_of(pts["A"])[0])
-        for line_name, xs in item["lines"].items():
-            if line_name == "sulco":
-                xs = xs[::-1]
-            add_tube(marking, f"mamo_{key}_{line_name.replace(' ', '_').replace('ú', 'u')}", f"{info['label']}: {line_name}", rest_of(resample(xs), MARK_LIFT), COLORS["marking"])
+        structure(marking, info["marking"], pen.at(pts["A"], 0.0)[0])
+        lines = {name: pen.path(xs[::-1] if name == "sulco" else xs) for name, xs in item["lines"].items()}
+        for line_name, (path, skin) in lines.items():
+            add_tube(marking, f"mamo_{key}_{line_name.replace(' ', '_').replace('ú', 'u')}", f"{info['label']}: {line_name}", pen.rest(path, skin, MARK_LIFT), COLORS["marking"])
         # a small cross on every named point
         for point_name, xs in pts.items():
             for n, (dx, ds) in enumerate(((1, 1), (1, -1))):
                 arm = np.array([xs + np.array([dx, ds]) * t for t in np.linspace(-3.5, 3.5, 5)])
-                add_tube(marking, f"mamo_{key}_ponto_{point_name}_{n}", f"{info['label']}: ponto {point_name}", rest_of(arm, MARK_LIFT + 0.2), COLORS["marking"], 0.6)
+                add_tube(marking, f"mamo_{key}_ponto_{point_name}_{n}", f"{info['label']}: ponto {point_name}", pen.at(arm, MARK_LIFT + 0.2), COLORS["marking"], 0.6)
             notes = {**POINT_NOTES, **(RING_NOTES if info["skin"] == "ring" else {}), **({"A": A_RISEN} if a_risen else {})}
-            points_out[f"mamo:{key}:{point_name}"] = {"rest": r4(rest_of(xs, MARK_LIFT)[0] * MM), "label": point_name, "note": notes[point_name]}
+            points_out[f"mamo:{key}:{point_name}"] = {"rest": r4(pen.at(xs, MARK_LIFT)[0] * MM), "label": point_name, "note": notes[point_name]}
         pedicle, resection = item["pedicle"], item["resection"]
         if pedicle.volume > 0:
             structure(f"mamo-pedicle-{key}", f"Pedículo {info['pedicle']}", ch.to_model(pedicle.rest.mean(0)[None])[0])
@@ -1482,13 +1581,12 @@ def write_case(case: str) -> None:
         add_piece(f"mamo-resection-{key}", f"mamo_{key}_resseccao", f"Ressecção {info['resection']}", resection, COLORS["resection"], 0.82)
         # measurements, as a tape on the standing skin
         t = np.linspace(0, 1, 160)[:, None]
-        a_chart = st.skin(pts["A"][None])[0]
-        notch_line = np.c_[notch_chart[0] + (a_chart[0] - notch_chart[0]) * t[:, 0], notch_chart[1] + (a_chart[1] - notch_chart[1]) * t[:, 0]]
+        notch_line = notch_chart[:2] + (st.skin(pts["A"][None])[0, :2] - notch_chart[:2]) * t
         notch_line = np.c_[notch_line, skin_field(notch_line[:, 0], notch_line[:, 1])]
         m = {
-            "notchToAMm": round(bb.polyline_length(ch.to_model(st.to_state(notch_line))), 0),
-            "nippleRiseMm": round(length(np.c_[np.zeros(60), np.linspace(0, item["nipple"][1], 60)]), 0),
-            "linesMm": {name: round(length(xs), 0) for name, xs in item["lines"].items()},
+            "notchToAMm": round(pen.tape(ch.to_model(st.to_state(notch_line))), 0),
+            "nippleRiseMm": round(pen.tape(pen.path(np.c_[np.zeros(60), np.linspace(0, item["nipple"][1], 60)])[0]), 0),
+            "linesMm": {name: round(pen.tape(path), 0) for name, (path, _) in lines.items()},
             "pedicleMl": round(pedicle.volume), "pedicleG": round(pedicle.volume * DENSITY), "pedicleStalkMl": round(pedicle.volume - pedicle.core_volume),
             "resectionMl": round(resection.volume), "resectionG": round(resection.volume * DENSITY),
             # (of the mound: what lies behind the surface the chest would have without the breast is in neither volume)
@@ -1507,7 +1605,7 @@ def write_case(case: str) -> None:
         if technique in design["wedgeFlapMm"]:
             m["wedgeFlapMm"] = design["wedgeFlapMm"][technique]
         if "B" in pts:
-            m["limbEndsApartMm"] = round(float(np.linalg.norm(model_of(pts["B"])[0] - model_of(pts["C"])[0])), 0)
+            m["limbEndsApartMm"] = round(float(np.linalg.norm(lines["horizontal medial"][0][0] - lines["horizontal lateral"][0][0])), 0)
             m["horizontalMinusFoldMm"] = round(m["linesMm"]["horizontal medial"] + m["linesMm"]["horizontal lateral"] - m["linesMm"]["sulco"], 0)
         if "F" in pts:
             m["openingMm"] = m["linesMm"]["cúpula"]

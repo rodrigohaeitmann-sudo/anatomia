@@ -177,7 +177,7 @@ for (const { pack, reference } of marked) {
   for (const { name } of marking.meshes) {
     const told = planned.get(id)?.[recordByName.get(name).sourceName.split(": ")[1]];
     if (!told) continue;
-    // (the lines that go into the crease under the breast are drawn over it: up to a tenth off)
+    // what the plan tells is a tape of 5 mm steps along the same line (Pen, scripts/hybrid/build_mammaplasty.py)
     const length = lines.filter((item) => item.id === name).reduce((sum, { points }) => sum + lineLength(points), 0);
     worst.length = Math.max(worst.length, (100 * Math.abs(length - told)) / told);
   }
@@ -203,8 +203,8 @@ for (const { pack, reference } of marked) {
   must(`${pack.id}: a pele da marcação olha para fora`, tube.filter((x) => x > 0).length > 0.9 * tube.length);
   heights.push(...above);
 }
-row("Marcações: maior diferença de comprimento para o plano", worst.length, 0, 12, "%", 1);
-row("Marcações: maior distância do eixo da linha à pele", worst.skin, 0, 3);
+row("Marcações: maior diferença de comprimento para o plano", worst.length, 0, 5, "%", 1);
+row("Marcações: maior distância do eixo da linha à pele", worst.skin, 0, 2);
 row("Marcações desenhadas por cima delas mesmas: maior desvio médio", worst.off, 0, 1.5);
 // (in the crease under the breast the two sides of the skin are nearer than that)
 row("Traço levantado: pontos a menos de 0,5 mm da pele", (100 * heights.filter((x) => x < 0.5).length) / heights.length, 0, 1, "%", 2);

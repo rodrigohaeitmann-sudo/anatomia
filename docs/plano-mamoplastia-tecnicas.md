@@ -93,29 +93,29 @@ Os quadros de cada técnica estão em `SCHEDULES` (`build_mammaplasty_steps.py`)
 
 Em todas as sequências o fechamento deixou **0 vértices sem condição**, e o mamilo fica 15 mm acima do sulco no resultado.
 
-Medidas no modelo, antes → depois (mamilo × sulco, fúrcula–mamilo e mamilo–sulco sobre a pele, projeção, volume e aréola), com a forma do resultado da terceira revisão:
+Medidas no modelo, antes → depois (mamilo × sulco, fúrcula–mamilo e mamilo–sulco sobre a pele, projeção, volume, cicatriz vertical, aréola e polo inferior visto de frente), com a forma do resultado da quarta revisão:
 
-| Mama | Técnica | Quadros | Mamilo × sulco | Fúrcula–mamilo | Mamilo–sulco (pele) | Projeção | Volume | Cicatriz vertical | Aréola |
-|---|---|---|---|---|---|---|---|---|---|
-| Ptose I | Periareolar | 6 | na altura do sulco → 15 mm acima | 29,0 → 25,7 cm | 11,5 → 7,3 cm | 84 → 62 mm | 527 → 465 mL | — | 5,0 → 4,2 cm |
-| Ptose I | Lejour | 7 | na altura do sulco → 15 mm acima | 29,0 → 25,7 cm | 11,5 → 7,4 cm | 84 → 63 mm | 527 → 474 mL | 3,6 cm | 5,0 → 4,2 cm |
-| Ptose II | Pitanguy | 9 | 27 mm abaixo → 15 mm acima | 33,3 → 25,8 cm | 15,1 → 7,5 cm | 106 → 64 mm | 641 → 479 mL | 5,0 cm | 5,6 → 4,2 cm |
-| Ptose II | Wise | 8 | 27 mm abaixo → 15 mm acima | 33,3 → 26,6 cm | 15,1 → 8,9 cm | 106 → 73 mm | 641 → 586 mL | 6,3 cm | 5,6 → 4,2 cm |
-| Ptose II | Vertical | 7 | 27 mm abaixo → 15 mm acima | 33,3 → 26,0 cm | 15,1 → 8,0 cm | 106 → 67 mm | 641 → 515 mL | 4,5 cm | 5,6 → 4,2 cm |
-| Ptose II | Lejour | 7 | 27 mm abaixo → 15 mm acima | 33,3 → 26,3 cm | 15,1 → 8,4 cm | 106 → 70 mm | 641 → 549 mL | 4,9 cm | 5,6 → 4,2 cm |
-| Ptose III | Pitanguy | 9 | 92 mm abaixo → 15 mm acima | 37,9 → 26,5 cm | 16,1 → 8,7 cm | 83 → 72 mm | 866 → 568 mL | 6,1 cm | 6,5 → 4,2 cm |
-| Ptose III | Wise | 8 | 92 mm abaixo → 15 mm acima | 37,9 → 27,3 cm | 16,1 → 10,0 cm | 83 → 81 mm | 866 → 680 mL | 7,4 cm | 6,5 → 4,2 cm |
-| Ptose III | Vertical | 7 | 92 mm abaixo → 15 mm acima | 37,9 → 26,9 cm | 16,1 → 9,4 cm | 83 → 76 mm | 866 → 625 mL | 5,9 cm | 6,5 → 4,2 cm |
-| Ptose III | Wise superomedial | 8 | 92 mm abaixo → 15 mm acima | 37,9 → 27,2 cm | 16,1 → 9,9 cm | 83 → 80 mm | 866 → 667 mL | 7,3 cm | 6,5 → 4,2 cm |
-| G3 | Pitanguy | 9 | 96 mm abaixo → 15 mm acima | 43,4 → 27,9 cm | 21,0 → 10,9 cm | 141 → 87 mm | 1.684 → 766 mL | 8,3 cm | 7,5 → 4,2 cm |
-| G3 | Wise | 8 | 96 mm abaixo → 15 mm acima | 43,4 → 30,2 cm | 21,0 → 13,2 cm | 141 → 110 mm | 1.684 → 1.069 mL | 10,3 cm | 7,5 → 4,2 cm |
-| G3 | Vertical | 7 | 96 mm abaixo → 15 mm acima | 43,4 → 27,4 cm | 21,0 → 10,3 cm | 141 → 82 mm | 1.684 → 700 mL | 6,8 cm | 7,5 → 4,2 cm |
-| G3 | Wise superomedial | 8 | 96 mm abaixo → 15 mm acima | 43,4 → 28,0 cm | 21,0 → 11,2 cm | 141 → 88 mm | 1.684 → 786 mL | 8,5 cm | 7,5 → 4,2 cm |
-| G4 | Pitanguy | 9 | 114 mm abaixo → 15 mm acima | 45,6 → 28,8 cm | 21,5 → 12,1 cm | 135 → 96 mm | 2.105 → 895 mL | 9,4 cm | 9,0 → 4,2 cm |
-| G4 | Wise | 8 | 114 mm abaixo → 15 mm acima | 45,6 → 31,5 cm | 21,5 → 14,2 cm | 135 → 122 mm | 2.105 → 1.237 mL | 11,2 cm | 9,0 → 4,2 cm |
-| G4 | Vertical | 7 | 114 mm abaixo → 15 mm acima | 45,6 → 29,1 cm | 21,5 → 12,4 cm | 135 → 99 mm | 2.105 → 932 mL | 8,8 cm | 9,0 → 4,2 cm |
-| G4 | Wise superomedial | 8 | 114 mm abaixo → 15 mm acima | 45,6 → 29,1 cm | 21,5 → 12,4 cm | 135 → 99 mm | 2.105 → 935 mL | 9,6 cm | 9,0 → 4,2 cm |
-| G4 | Thorek | 8 | 114 mm abaixo → 15 mm acima | 45,6 → 28,2 cm | 21,5 → 11,4 cm | 135 → 90 mm | 2.105 → 812 mL | 8,7 cm | 9,0 → 4,2 cm |
+| Mama | Técnica | Quadros | Mamilo × sulco | Fúrcula–mamilo | Mamilo–sulco (pele) | Projeção | Volume | Cicatriz vertical | Aréola | Polo inferior de frente (largura a meia altura ÷ comprimento) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Ptose I | Periareolar | 6 | na altura do sulco → 15 mm acima | 29,0 → 25,6 cm | 11,5 → 8,2 cm | 84 → 66 mm | 527 → 465 mL | — | 5,0 → 4,2 cm | 75 ÷ 37 mm (2,03) |
+| Ptose I | Lejour | 7 | na altura do sulco → 15 mm acima | 29,0 → 25,6 cm | 11,5 → 8,5 cm | 84 → 66 mm | 527 → 474 mL | 4,5 cm | 5,0 → 4,2 cm | 75 ÷ 39 mm (1,92) |
+| Ptose II | Pitanguy | 9 | 27 mm abaixo → 15 mm acima | 33,3 → 25,7 cm | 15,1 → 8,3 cm | 106 → 67 mm | 641 → 479 mL | 5,8 cm | 5,6 → 4,2 cm | 76 ÷ 37 mm (2,05) |
+| Ptose II | Wise | 8 | 27 mm abaixo → 15 mm acima | 33,3 → 26,3 cm | 15,1 → 9,3 cm | 106 → 75 mm | 641 → 586 mL | 6,8 cm | 5,6 → 4,2 cm | 84 ÷ 41 mm (2,05) |
+| Ptose II | Vertical | 7 | 27 mm abaixo → 15 mm acima | 33,3 → 25,8 cm | 15,1 → 8,9 cm | 106 → 69 mm | 641 → 515 mL | 5,6 cm | 5,6 → 4,2 cm | 78 ÷ 41 mm (1,90) |
+| Ptose II | Lejour | 7 | 27 mm abaixo → 15 mm acima | 33,3 → 26,0 cm | 15,1 → 9,3 cm | 106 → 71 mm | 641 → 549 mL | 5,9 cm | 5,6 → 4,2 cm | 80 ÷ 42 mm (1,90) |
+| Ptose III | Pitanguy | 9 | 92 mm abaixo → 15 mm acima | 37,9 → 26,2 cm | 16,1 → 9,2 cm | 83 → 74 mm | 866 → 568 mL | 6,7 cm | 6,5 → 4,2 cm | 82 ÷ 40 mm (2,05) |
+| Ptose III | Wise | 8 | 92 mm abaixo → 15 mm acima | 37,9 → 26,8 cm | 16,1 → 10,1 cm | 83 → 81 mm | 866 → 680 mL | 7,6 cm | 6,5 → 4,2 cm | 89 ÷ 44 mm (2,02) |
+| Ptose III | Vertical | 7 | 92 mm abaixo → 15 mm acima | 37,9 → 26,4 cm | 16,1 → 10,0 cm | 83 → 76 mm | 866 → 625 mL | 6,8 cm | 6,5 → 4,2 cm | 85 ÷ 45 mm (1,89) |
+| Ptose III | Wise superomedial | 8 | 92 mm abaixo → 15 mm acima | 37,9 → 26,8 cm | 16,1 → 10,0 cm | 83 → 80 mm | 866 → 667 mL | 7,5 cm | 6,5 → 4,2 cm | 89 ÷ 43 mm (2,07) |
+| G3 | Pitanguy | 9 | 96 mm abaixo → 15 mm acima | 43,4 → 27,3 cm | 21,0 → 10,8 cm | 141 → 87 mm | 1.684 → 766 mL | 8,3 cm | 7,5 → 4,2 cm | 94 ÷ 46 mm (2,04) |
+| G3 | Wise | 8 | 96 mm abaixo → 15 mm acima | 43,4 → 28,8 cm | 21,0 → 13,0 cm | 141 → 105 mm | 1.684 → 1.069 mL | 10,4 cm | 7,5 → 4,2 cm | 108 ÷ 53 mm (2,04) |
+| G3 | Vertical | 7 | 96 mm abaixo → 15 mm acima | 43,4 → 26,8 cm | 21,0 → 10,6 cm | 141 → 81 mm | 1.684 → 701 mL | 7,5 cm | 7,5 → 4,2 cm | 89 ÷ 47 mm (1,89) |
+| G3 | Wise superomedial | 8 | 96 mm abaixo → 15 mm acima | 43,4 → 27,4 cm | 21,0 → 11,0 cm | 141 → 88 mm | 1.684 → 786 mL | 8,5 cm | 7,5 → 4,2 cm | 95 ÷ 46 mm (2,07) |
+| G4 | Pitanguy | 9 | 114 mm abaixo → 15 mm acima | 45,6 → 28,0 cm | 21,5 → 11,8 cm | 135 → 95 mm | 2.105 → 895 mL | 9,2 cm | 9,0 → 4,2 cm | 101 ÷ 49 mm (2,06) |
+| G4 | Wise | 8 | 114 mm abaixo → 15 mm acima | 45,6 → 29,6 cm | 21,5 → 14,0 cm | 135 → 113 mm | 2.105 → 1.237 mL | 11,4 cm | 9,0 → 4,2 cm | 115 ÷ 56 mm (2,05) |
+| G4 | Vertical | 7 | 114 mm abaixo → 15 mm acima | 45,6 → 27,9 cm | 21,5 → 12,4 cm | 135 → 95 mm | 2.105 → 932 mL | 9,3 cm | 9,0 → 4,2 cm | 101 ÷ 53 mm (1,91) |
+| G4 | Wise superomedial | 8 | 114 mm abaixo → 15 mm acima | 45,6 → 28,1 cm | 21,5 → 12,1 cm | 135 → 97 mm | 2.105 → 935 mL | 9,5 cm | 9,0 → 4,2 cm | 103 ÷ 50 mm (2,06) |
+| G4 | Thorek | 8 | 114 mm abaixo → 15 mm acima | 45,6 → 27,5 cm | 21,5 → 11,2 cm | 135 → 90 mm | 2.105 → 812 mL | 8,7 cm | 9,0 → 4,2 cm | 97 ÷ 47 mm (2,06) |
 
 ## Revisão: menus, forma do resultado, aréola e transições
 
@@ -357,6 +357,21 @@ Pedido: rever todos os modelos ([plano de revisão](plano-revisao-modelos.md)). 
 
 As seções anteriores guardam os números de cada revisão; os atuais são os das tabelas "Peças e o que cada técnica conserva" e "Passo a passo e resultado".
 
+## Quarta revisão: polo inferior redondo de frente, vasos inteiros, pele lisa
+
+A terceira revisão deixou quatro defeitos que só apareceram ao medir o resultado visto de frente e cada vaso, quadro a quadro. As 19 sequências foram refeitas.
+
+- **Polo inferior.** A mama operada parecia uma caixa: base reta e dois cantos. A forma era escolhida pelo perfil (altura do polo inferior = 0,72 da projeção), e de frente nada a limitava. Agora a medida é a do polo inferior visto de frente, como Swanson a define (2012, 2013): a sua largura a meia altura dividida pelo seu comprimento, do nível do mamilo ao ponto mais baixo da mama. Meio círculo dá 1,73; acima de 2 a mama começa a parecer quadrada. As médias publicadas depois da operação são 2,05 no T invertido e 1,9 na cicatriz vertical, e são os alvos daqui (`LOWER_POLE_RATIO`). A razão ia de 2,35 a 2,98 nas 19 técnicas; agora vai de 1,89 a 2,07. Para isso o crescimento da mama passou a ter centro no mamilo do resultado, e a mesma curva que arredonda a bolsa da mama ptótica arredonda a operada. Volume, altura do mamilo (15 mm acima do sulco) e aréola não mudaram.
+- **O que mudou nas medidas.** O caminho do mamilo ao sulco sobre a pele mede 8,2 a 8,5 cm na ptose I, 8,3 a 9,3 cm na II, 9,2 a 10,1 cm na III e 10,6 a 14,0 cm em G3 e G4. A cicatriz vertical sai dele: 5,6 a 6,8 cm na ptose II, 6,7 a 7,6 cm na III, 7,5 a 10,4 cm em G3 e 8,7 a 11,4 cm em G4. Nas mamas maiores é mais que os 4,5 a 6 cm que se costuma desenhar. O modelo mostra a mama já acomodada: a literatura descreve o alongamento do polo inferior nos meses seguintes, com o mamilo estável.
+- **Vasos e nervos.** Cada ponto da parede de um vaso seguia o tecido mais próximo, e nas pregas pontos vizinhos seguiam tecidos diferentes: o tubo virava uma fita amassada (até quase três vezes o raio) ou sumia entre dois quadros, e pedaços de um vaso saíam com a peça a até 27 mm dela. Agora o vaso é um trajeto com calibre: o trajeto segue o tecido como um fio, desvia da aréola em curva, e o tubo é refeito em volta dele em cada quadro. O raio nunca se afasta mais de 1% do nominal nos quadros e guarda ao menos dois terços no meio de cada transição, e o que sai com a peça sai dentro dela (até 6 mm).
+- **Borda de cima da pele operada.** Era pontilhada junto da clavícula: a pele das etapas vinha de uma amostragem por células de 2 mm, que toma o ponto mais alto de cada uma, e não da própria malha. Agora é lida da malha, triângulo a triângulo. Cerca de 10% das arestas do terço superior dobravam mais de 20°; agora são menos de 0,1%, com um quarto a menos de vértices.
+- **Medidas da marcação.** Os comprimentos eram tomados na pele em que o padrão é desenhado, que é áspera. Na prega sob a mama, onde poucos milímetros de pele em repouso viram toda a face inferior, a linha do sulco ia e vinha: na ptose II o app dizia 14,9 cm onde a fita dá 13,2 cm, e em G4, 22,0 cm onde ela dá 17,2 cm. O ramo lateral da vertical saía até 7% mais curto. Agora cada linha é assentada na pele que o app mostra, a 0,8 mm dela, regular como a mão a traça, e medida nesse traço ponto a ponto a cada 5 mm (`Pen`, `build_mammaplasty.py`). `npm run check:drawing` compara o que o app diz com o que ele mostra: até 3,6% de diferença, contra 17% antes. As peças não mudaram.
+- **Prega ao lado da cicatriz vertical.** Na faixa estreita de pele abaixo do desenho, alguns triângulos se viravam ao fechar e faziam uma ruga. São desvirados com o menor movimento que basta, antes de a pele se acomodar.
+- **Aréola na subida.** Cada ponto dela ia num arco próprio, e nas mamas G4 o disco ondulava no meio do caminho, com a borda do mamilo até 2,8 mm sob ele. Agora vai como uma placa: o centro segue o arco e ela gira inteira.
+- **Pedículo da periareolar.** Era empurrado ponto a ponto para baixo da pele fechada e amassava; a superfície agora é alisada ao longo da pele.
+
+`npm run check:steps` ganhou um limite para cada um desses defeitos.
+
 ## No app
 
 - **Biblioteca por grau.** Cinco grupos, "Mamoplastia redutora: ptose grau I", "grau II", "grau III", "G3" e "G4". Cada um tem um pack de passo a passo por técnica (os packs do plano, com marcação, pedículo e ressecção de cada técnica, saíram na segunda revisão). Os endereços dos packs de passo a passo não mudaram. No celular, os cinco grupos ficam dentro da pasta **Mamoplastia redutora**, e cada técnica é uma subpasta do seu grau (ver "Menus do celular"). No grupo Mama, o pack novo **Mamoplastia redutora: técnica por grau de ptose** tem uma vista por mama, com o que cada técnica tira, deixa e conserva.
@@ -364,7 +379,7 @@ As seções anteriores guardam os números de cada revisão; os atuais são os d
 - **Peças carregadas por caso.** Os binários dos planos (1,4 MB nos cinco casos) eram baixados com o modelo, e as peças de todos os casos recebiam os estados da mama na abertura. Agora o binário de um caso só é baixado, e suas peças só recebem os estados da mama, quando uma peça desse caso fica visível (`breastAnatomy.loadPlan`, `HybridModel.preparePlans`); enquanto isso os rótulos esperam, como durante uma animação. A abertura do app deixa de depender do número de casos. Conferido no navegador: uma vista de ptose não baixa nenhum binário de plano, uma vista do pedículo na ptose II baixa só o da ptose II, e voltar a um caso já aberto não baixa de novo.
 - **Lista de camadas.** As estruturas dos planos aparecem na lista só nas vistas de um plano, e só as do caso dessa vista (eram 61, de todos os casos, em qualquer vista).
 - **Pacote do app.** A primeira carga passou de 587 para 645 kB: os metadados dos planos e dos passos dos cinco casos (cerca de 120 kB comprimidos) entram no pacote; os binários, não. As pastas do celular, na revisão, levaram a 648 kB; na segunda revisão, as estruturas novas dos passos (artérias e nervos cortados à parte, a haste dos pedículos), a 658 kB.
-- **Capas:** cada pack novo tem a sua, capturada no próprio app (`public/covers`, 480 × 415 px), e as vistas da visão geral usam a capa do plano de cada grau. Na revisão, as capas dos 19 passo a passo (a vista da transposição) foram capturadas de novo, com a aréola por cima do tecido, inclusive as três da ptose II que vieram com a interface. Na segunda revisão foram capturadas de novo, com o pedículo inteiro, e as vistas do pack de visão geral ganharam capas próprias, da marcação de cada grau.
+- **Capas:** são as próprias vistas do app, feitas por script (`npm run covers`, `scripts/app/covers.mjs`): 78 figuras WebP de 480 × 415 px, uma por vista dos packs de anatomia e uma por operação (a vista da transposição, no passo a passo das mamoplastias). O script abre a vista, tira a figura do que ela mostra e a enquadra; `npm run check:views` acusa a que faltar ou sobrar. Quando a forma de uma operação mudar, é só rodá-lo de novo. Até a terceira revisão eram capturadas à mão.
 - **Service worker:** cache v11.
 
 Arquivos: `src/data/planCases.ts` (os cinco casos), `src/data/mammaplasty.ts` (textos das técnicas, vistas, fichas, grupos), `src/data/packs.ts` e `src/lib/catalog.ts` (grupos e pastas da biblioteca), `src/components/app/mobile/MobileScreens.tsx` e `src/components/app/router.ts` (pastas do celular), `src/lib/breastAnatomy.ts` e `src/components/viewer/HybridModel.tsx` (peças por caso).
@@ -388,7 +403,7 @@ Não houve perguntas em aberto respondidas antes da implementação; estas escol
 | Volume-alvo | Só em G3 e G4 (700 e 850 mL), como antes |
 | Biblioteca | Um grupo por grau; pack de visão geral no grupo Mama |
 | Menus do celular (revisão) | Pasta Mamoplastia redutora → grau → técnica (passo a passo); o desktop fica como estava |
-| Forma do resultado (revisão) | Altura do polo inferior = 0,72 da projeção; fator do comprimento entre 0,5 e 1,4; o pilar vertical sai dessa forma |
+| Forma do resultado (quarta revisão; antes, altura do polo inferior = 0,72 da projeção) | Polo inferior redondo visto de frente: largura a meia altura ÷ comprimento, do nível do mamilo ao ponto mais baixo = 2,05 no T invertido e na periareolar, 1,9 na cicatriz vertical; o pilar vertical sai dessa forma |
 | Aréola na transposição (revisão) | Colar de 12 mm ou 22% do caminho do mamilo; tecido pelo menos 0,6 mm atrás da aréola em todos os quadros |
 | Transições (revisão) | Dois quadros intermediários em arco na transposição, um no primeiro passo do fechamento; o Rever recomeça do passo anterior |
 | Pilares (terceira revisão) | O que resta de fato entre a peça e a pele; lado com menos de 4 mL fica sem pilar |
@@ -400,7 +415,8 @@ Não houve perguntas em aberto respondidas antes da implementação; estas escol
 - **Periareolar simplificada.** Não há plicatura nem cruzamento de retalhos glandulares, que fazem parte da técnica de Benelli: os pilares são aproximados com pontos profundos. O franzido da pele em volta da aréola não é simulado.
 - **Thorek.** A pega do enxerto não é simulada, e o vértice do cone, onde as três suturas se encontram, fica com um pequeno pregueado antes de receber o enxerto.
 - **Quadros intermediários.** O app continua a interpolar em linha reta entre um quadro e o seguinte; o arco da transposição é aproximado por três trechos retos. Na periareolar, a derme do anel desce a 64% da área no meio da montagem (ver "Transições").
-- **Forma do resultado.** No Wise de G4 o fator do polo inferior bate no teto de 1,4 e a razão fica em 0,61, abaixo do alvo de 0,72. No Pitanguy, no meio da animação dos pilares (entre dois quadros), até 8 pontos da borda da aréola ficam por um instante com o pilar até 2,3 mm à frente.
+- **Forma do resultado.** O alvo é a média de uma série de resultados publicados, não a previsão para uma mama. A cicatriz vertical fica mais longa que a desenhada (5,6 a 6,8 cm na ptose II, 7,5 a 10,4 cm em G3, 8,7 a 11,4 cm em G4). No Pitanguy, no meio da animação dos pilares (entre dois quadros), até 8 pontos da borda da aréola ficam por um instante com o pilar até 2,3 mm à frente.
+- **Ramos horizontais do T.** Medidos no traço, somam quase o dobro da incisão no sulco (24,6 a 25,3 cm para 13,2 cm na ptose II). Nos livros os dois comprimentos são próximos, e a diferença se compensa ao fechar. É um ponto do desenho a rever com o especialista: B e C mais afastados, ou a incisão do sulco mais longa.
 - **Haste do pedículo.** É um corredor em volta das artérias de origem da camada esquemática, não a base de uma paciente; no pedículo inferior, a raiz já cobre as perfurantes do 5º e 6º espaços, e a do 4º, que no modelo entra 8 cm acima do sulco, ficou de fora. A haste é translúcida e passa por baixo da pele intacta do polo superior, onde nada é cortado.
 - **Base presa.** O que está preso fica na posição da mama em pé; o tecido sobre a base acompanha a nova forma da mama, mais quanto mais superficial. A base não acompanha o deslizamento do tecido profundo sobre a fáscia que o modelo usa para a ptose.
 - **Indicações.** A matriz reúne indicações usuais; a escolha da técnica em uma paciente depende de mais do que o grau de ptose.
@@ -430,5 +446,7 @@ As técnicas de cada caso estão em `CASES[caso]["techniques"]` e a descrição 
 - Wise RJ. A preliminary report on a method of planning the mammaplasty. *Plast Reconstr Surg* 1956;17(5):367–375.
 - Pitanguy I. Surgical treatment of breast hypertrophy. *Br J Plast Surg* 1967;20(1):78–85.
 - Regnault P. Breast ptosis: definition and treatment. *Clin Plast Surg* 1976;3(2):193–203.
+- Swanson E. A measurement system for evaluation of shape changes and proportions after cosmetic breast surgery. *Plast Reconstr Surg* 2012;129(4). doi:10.1097/PRS.0b013e3182442290 (a medida do polo inferior).
+- Swanson E. Comparison of vertical and inverted-T mammaplasties using photographic measurements. *Plast Reconstr Surg Glob Open* 2013;1(9):e89. doi:10.1097/GOX.0000000000000034 (as médias depois da operação, lidas no resumo e em revisões, não no texto completo).
 - Simplified planning and marking of mastopexy and reduction mammoplasty: the circumvertical "Matryoshka" pattern. *Rev Bras Cir Plást* 2023 (fechadura de Wise com aréola de 4 a 5 cm).
 - Demais referências em `docs/plano-mamoplastia.md` e `docs/plano-mamoplastia-g3-g4.md`.

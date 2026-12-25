@@ -81,20 +81,20 @@ Técnicas acrescentadas depois (`docs/plano-mamoplastia-tecnicas.md`): **Wise co
 
 ## Marcação
 
-Medidas da implementação de G3 e G4; a cúpula da vertical passou a medir 14 cm em todas as mamas na segunda revisão das técnicas por grau (`docs/plano-mamoplastia-tecnicas.md`).
+Medidas da versão atual, com a fita sobre a pele que o app mostra (quarta revisão das técnicas por grau, `docs/plano-mamoplastia-tecnicas.md`).
 
 | Medida (pele em pé) | Ptose II | G3 | G4 |
 |---|---|---|---|
-| Fúrcula–ponto A | 27,2 cm | 28,1 cm | 28,9 cm |
-| Ascensão do complexo areolopapilar | 3,6 cm | 11,2 cm | 13,0 cm |
-| B–C em linha reta (T invertido) | 9,6 cm | 12,1 cm | 12,1 cm |
-| Ramos horizontais B–D + C–E | 22,8 cm | 34,8 cm | 37,4 cm |
-| Incisão no sulco D–E | 15,0 cm | 20,4 cm | 21,6 cm |
-| Sobra a compensar no fechamento | 7,8 cm | 14,4 cm | 15,8 cm |
-| Vertical: cúpula / ramos medial e lateral | 12,1 / 10,7 e 12,0 cm | 16,1 / 18,8 e 23,1 cm | 17,0 / 21,3 e 26,1 cm |
+| Fúrcula–ponto A | 27,6 cm | 29,2 cm | 30,2 cm |
+| Ascensão do complexo areolopapilar | 4,5 cm | 12,8 cm | 14,8 cm |
+| B–C em linha reta (Pitanguy · Wise) | 6,1 · 4,1 cm | 10,7 · 11,5 cm | 10,9 · 11,9 cm |
+| Ramos horizontais B–D + C–E (Pitanguy · Wise) | 25,3 · 24,6 cm | 35,9 · 38,7 cm | 38,4 · 41,3 cm |
+| Incisão no sulco D–E | 13,2 cm | 16,7 cm | 17,2 cm |
+| Sobra a compensar no fechamento (Pitanguy · Wise) | 12,1 · 11,4 cm | 19,2 · 22,0 cm | 21,2 · 24,1 cm |
+| Vertical: cúpula / ramos medial e lateral | 14,0 / 8,9 e 12,0 cm | 13,8 / 19,4 e 25,4 cm | 13,9 / 21,6 e 28,6 cm |
 | Aréola do caso → areolótomo | 5,6 → 4,2 cm | 7,5 → 4,2 cm | 9,0 → 4,2 cm |
 
-O ponto A segue a projeção do sulco no meridiano. Os ramos da vertical de 19 a 26 cm mostram por que essa técnica é pouco usada em reduções desse porte: no fechamento, os pilares e a pele são aproximados de muito longe.
+O ponto A segue a projeção do sulco no meridiano. Os ramos da vertical de 19 a 29 cm mostram por que essa técnica é pouco usada em reduções desse porte: no fechamento, os pilares e a pele são aproximados de muito longe.
 
 ## Pedículos e o que conservam
 
@@ -154,15 +154,15 @@ As mesmas etapas da ptose II (11, 10 e 9 vistas), com a aréola do caso, a peça
 | | Ptose II: Pitanguy · Wise · vertical | G3: Pitanguy · Wise · vertical | G4: Pitanguy · Wise · vertical |
 |---|---|---|---|
 | Mamilo × sulco | 1,5 cm acima | 1,5 cm acima | 1,5 cm acima |
-| Fúrcula–mamilo | 25,8 · 26,6 · 26,0 cm | 27,9 · 30,2 · 27,4 cm | 28,8 · 31,5 · 29,1 cm |
-| Mamilo–sulco (pele) | 7,5 · 8,9 · 8,0 cm | 10,9 · 13,2 · 10,3 cm | 12,1 · 14,2 · 12,4 cm |
-| Pilar vertical (cicatriz) | 5,0 · 6,3 · 4,5 cm | 8,3 · 10,3 · 6,8 cm | 9,4 · 11,2 · 8,8 cm |
-| Projeção | 6,4 · 7,3 · 6,7 cm | 8,7 · 11,0 · 8,2 cm | 9,6 · 12,2 · 9,9 cm |
-| Volume | 479 · 586 · 515 mL | 766 · 1.069 · 700 mL | 895 · 1.237 · 932 mL |
+| Fúrcula–mamilo | 25,7 · 26,3 · 25,8 cm | 27,3 · 28,8 · 26,8 cm | 28,0 · 29,6 · 27,9 cm |
+| Mamilo–sulco (pele) | 8,3 · 9,3 · 8,9 cm | 10,8 · 13,0 · 10,6 cm | 11,8 · 14,0 · 12,4 cm |
+| Pilar vertical (cicatriz) | 5,8 · 6,8 · 5,6 cm | 8,3 · 10,4 · 7,5 cm | 9,2 · 11,4 · 9,3 cm |
+| Projeção | 6,7 · 7,5 · 6,9 cm | 8,7 · 10,5 · 8,1 cm | 9,5 · 11,3 · 9,5 cm |
+| Volume | 479 · 586 · 515 mL | 766 · 1.069 · 701 mL | 895 · 1.237 · 932 mL |
 | Pilares ou retalhos (medial / lateral) | 23/55 · 22/62 · 37/47 mL | 45/148 · 47/143 · 16/116 mL | 59/190 · 61/185 · 21/193 mL |
 | Aréola no resultado | 4,2 · 4,2 · 4,2 cm | 4,2 · 4,2 · 4,2 cm | 4,2 · 4,2 · 4,2 cm |
 
-Números da versão atual (terceira revisão das técnicas por grau); as outras técnicas estão nas tabelas de `docs/plano-mamoplastia-tecnicas.md`. O pilar vertical fica acima dos 5 cm pretendidos: com mamas de 0,7 a 1,1 L, o caminho do mamilo ao sulco contornando um polo inferior redondo é longo. Antes da revisão, o polo inferior era comprimido até o mínimo que o modelo permitia (12% do comprimento do mapa) na tentativa de chegar aos 5 cm, o que o achatava numa base reta na altura do sulco e só encurtava o pilar para 6,6 a 10,0 cm; agora ele é escolhido pela forma (redondo, com altura de 0,72 da projeção).
+Números da versão atual (quarta revisão das técnicas por grau); as outras técnicas estão nas tabelas de `docs/plano-mamoplastia-tecnicas.md`. O pilar vertical fica acima dos 5 cm pretendidos: com mamas de 0,7 a 1,2 L, o caminho do mamilo ao sulco contornando um polo inferior redondo é longo (7,5 a 10,4 cm em G3, 8,7 a 11,4 cm em G4). No começo o polo inferior era comprimido na tentativa de chegar aos 5 cm, o que o achatava numa base reta na altura do sulco e só encurtava o pilar para 6,6 a 10,0 cm; agora ele é escolhido pela forma, redonda vista de frente ("Quarta revisão" naquele documento).
 
 ## No app
 

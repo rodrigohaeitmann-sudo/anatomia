@@ -36,6 +36,8 @@ type TechniqueData = {
   arrows: StepArrow[];
   /** height of the new nipple above the fold in the result (mm) */
   nippleAboveFoldMm: number;
+  /** lower pole of the result seen from the front (mm): width half way down, length from the nipple's level to the lowest point */
+  lowerPoleMm?: [number, number];
   /**
    * reconstructions (build_flaps.py): the outlines where the trunk skin gives way, in the chart of the trunk (u, v);
    * `depth`: tested only in front of the base of the breast (the breast patch), as the mammaplasty hole
@@ -98,6 +100,11 @@ export const apartDistance = (key: string) => apart.get(key) ?? 1;
 export const stepMeasurements = (key: string) => techniques[key].measurements;
 export const stepPillarVolumes = (key: string) => techniques[key].pillarsMl;
 export const stepMeasures = (key: string) => techniques[key].measures;
+/** How round the lower pole of the result is, seen from the front: its width over its length (a half circle has 1.73). */
+export const stepLowerPole = (key: string) => {
+  const [width, length] = techniques[key].lowerPoleMm ?? [0, 0];
+  return length ? width / length : null;
+};
 export const stepBranches = (key: string) => techniques[key].branches;
 export const stepArrows = (key: string) => techniques[key]?.arrows ?? [];
 /** Structures of the step-by-step sequence of a technique (listed with the anatomy while one of its views is open). */

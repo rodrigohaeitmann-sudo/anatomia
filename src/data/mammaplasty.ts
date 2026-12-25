@@ -12,7 +12,7 @@ import { planCaseIds, planCaseSuffix, planFiles, type PlanCaseId } from "@/data/
 import type { Pack, PackFolder, PackGroup, PackLabel, PackView } from "@/data/packs";
 import { measurementsOf } from "@/lib/breastStates";
 import { onlyShown } from "@/lib/onlyShown";
-import { apartDistance, stepBranches, stepFramesOf, stepMeasurements, stepMeasures, stepPillarVolumes, stepPoints, stepStructuresOf, type StepMeasurements } from "@/lib/mammaplastySteps";
+import { apartDistance, stepBranches, stepFramesOf, stepLowerPole, stepMeasurements, stepMeasures, stepPillarVolumes, stepPoints, stepStructuresOf, type StepMeasurements } from "@/lib/mammaplastySteps";
 
 type Measurements = {
   notchToAMm: number;
@@ -272,6 +272,12 @@ const text: Record<TechniqueId, { markingSummary: string; markingSteps: string[]
     resectionSummary: "Amputação do polo inferior: todo o tecido dentro do padrão, do ponto A ao sulco, em espessura total, com as cunhas sob os retalhos medial e lateral. O complexo areolopapilar não está na peça: foi retirado antes, como enxerto.",
     resectionNotes: ["É a técnica que mais reduz, e a mais rápida", "Sem pedículo sob os retalhos, a mama tende a ficar larga e com pouca projeção", "Todos os vasos e nervos que iam ao complexo areolopapilar são seccionados: o enxerto se nutre por embebição e depois por neovascularização; a sensibilidade e a lactação se perdem"],
   },
+};
+
+/** Sizes told along the steps; what the tape gives on the skin comes from the plan, measured on the lines as they are drawn. */
+const sizesOf = (key: string) => {
+  const m = techniques[key].measurements;
+  return { ...stepMeasures(key), ascensionMm: m.nippleRiseMm, bcMm: m.limbEndsApartMm };
 };
 
 const lineText = (key: string) => {
@@ -561,7 +567,9 @@ const beforeAfter = (m: { before: StepMeasurements; after: StepMeasurements }) =
   `Mamilo–sulco sobre a pele: ${cm(m.before.nippleToFoldSkinMm)} → ${cm(m.after.nippleToFoldSkinMm)} cm`,
   `Projeção: ${cm(m.before.projectionMm)} → ${cm(m.after.projectionMm)} cm; volume ≈ ${Math.round(m.before.volumeMl / 10) * 10} → ${Math.round(m.after.volumeMl / 10) * 10} mL`,
 ];
-const stepNote = "Modelo geométrico em pé, não simulação física: a pele que fica se fecha nas linhas de sutura e a mama assume a forma da nova posição, sem edema, retração ou acomodação";
+const stepNote = "Modelo geométrico em pé, não simulação física: a pele que fica se fecha nas linhas de sutura e a mama toma as proporções médias publicadas depois da operação, sem edema nem retração da cicatriz";
+/** cm: what is usually marked between the areola and the fold */
+const PILLAR_MARKED = [4.5, 6];
 const branchList = (names: string[]) => names.map((name) => branchName[name] ?? name).join("; ") || "nenhum";
 
 function stepViews(key: string): PackView[] {
@@ -575,7 +583,7 @@ function stepViews(key: string): PackView[] {
   const frameOf = (frame: string) => frames.findIndex((item) => item.id === frame);
   const last = frames.length - 1;
   const result = stepMeasurements(key);
-  const sizes = stepMeasures(key);
+  const sizes = sizesOf(key);
   const branches = stepBranches(key);
   const pillars = pillarsOf(key, s.pillar);
   // the free graft has no pedicle; the periareolar reduction resects no skin and works round the areola
@@ -645,7 +653,7 @@ function stepViews(key: string): PackView[] {
       solid: ["skin", ...skinParts],
       labels: [...lineLabels, ...measureLabels],
       surgery: surgery(0, { replayFrom: null }),
-      relations: [...measures_(key), ascension, areolaText, ...words.markingSteps, "A paciente está em pé, como na marcação"],
+      relations: [...measures_(key), areolaText, ...words.markingSteps, "A paciente está em pé, como na marcação"],
     },
     {
       ...common,
@@ -762,6 +770,7 @@ function stepViews(key: string): PackView[] {
       });
     });
   const scarWords = s.scars.map((item) => item.toLowerCase().replace("cicatriz ", "")).join(", ");
+  const lowerPole = stepLowerPole(key);
   views.push({
     ...common,
     id: `${key}-passo-resultado`,
@@ -775,7 +784,8 @@ function stepViews(key: string): PackView[] {
     relations: [
       ...beforeAfter(result),
       `Aréola: ${cm(sizes.areolaNowMm)} cm antes, ${cm(sizes.areolaResultMm)} cm depois`,
-      ...(sizes.verticalScarMm ? [`Pilar vertical (aréola–sulco, na cicatriz): ${cm(sizes.verticalScarMm)} cm`] : []),
+      ...(sizes.verticalScarMm ? [`Pilar vertical (aréola–sulco, na cicatriz): ${cm(sizes.verticalScarMm)} cm${sizes.verticalScarMm > 10 * PILLAR_MARKED[1] ? `. Costuma-se marcar de ${PILLAR_MARKED.map((value) => cm(10 * value)).join(" a ")} cm; o polo inferior se alonga nos meses seguintes` : ""}`] : []),
+      ...(lowerPole ? [`Polo inferior visto de frente: largura ÷ comprimento = ${lowerPole.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}. Meio círculo dá 1,73; a média publicada depois da operação é 1,9 na cicatriz vertical e 2,05 no T invertido (Swanson, 2013)`] : []),
       ...s.notes.result,
       stepNote,
     ],
@@ -791,7 +801,7 @@ Object.keys(techniques).forEach((key) => {
   const technique = t.technique;
   const s = stepNotesOf(t);
   const pillars = pillarsOf(key, s.pillar);
-  const sizes = stepMeasures(key);
+  const sizes = sizesOf(key);
   const branches = stepBranches(key);
   const after = stepMeasurements(key).after;
   const graft = !hasPedicle(t);
@@ -852,7 +862,7 @@ Object.keys(techniques).forEach((key) => {
   };
   planDetails[`mamo-step-measures-${key}`] = {
     summary: "Medidas da marcação sobre a pele, em pé: a ascensão do complexo areolopapilar (do mamilo ao ponto A, pelo meridiano) e, no T invertido, a distância entre B e C.",
-    landmarks: [`Ascensão: ${cm(sizes.ascensionMm)} cm`, ...(sizes.bcMm ? [`B–C em linha reta: ${cm(sizes.bcMm)} cm`] : []), ...measures_(key)],
+    landmarks: measures_(key),
   };
   const travel = `cada trecho vai com o tecido em que corre. O que está na peça ressecada sai com ela;${graft ? "" : " o que está no pedículo o acompanha e é sepultado com ele;"} o que está nos ${flaps} e no resto da mama os acompanha; a origem na parede torácica não se move`;
   planDetails[`mamo-step-arteries-${key}`] = {

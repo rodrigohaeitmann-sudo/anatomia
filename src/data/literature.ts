@@ -178,6 +178,20 @@ export const references: Record<string, Reference> = {
     url: "https://github.com/LluisV/Z-Anatomy",
     evidence: "fonte de dados",
   },
+  "lower-pole-2012": {
+    id: "lower-pole-2012",
+    label: "Swanson, Plast Reconstr Surg, 2012",
+    detail: "Sistema de medidas da mama em fotografias padronizadas. Polo inferior visto de frente: a sua largura a meia altura dividida pelo seu comprimento, do nível de maior projeção ao ponto mais baixo.",
+    url: "https://doi.org/10.1097/PRS.0b013e3182442290",
+    evidence: "resumo",
+  },
+  "lower-pole-2013": {
+    id: "lower-pole-2013",
+    label: "Swanson, PRS Global Open, 2013 (vertical × T invertido)",
+    detail: "Médias dessa razão depois da operação, 1,9 na cicatriz vertical e 2,05 no T invertido: são elas que dão a forma da mama no resultado das mamoplastias.",
+    url: "https://doi.org/10.1097/GOX.0000000000000034",
+    evidence: "resumo",
+  },
 };
 
 export type Measurements = typeof layers.measurements;
