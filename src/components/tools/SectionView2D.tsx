@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef } from "react";
 import type { SectionReport } from "@/components/AnatomyViewer";
 import { meshColor, modelLandmarks as L, modelStructures } from "@/lib/modelConfig";
 import { filledTissues, pointInLoop } from "@/lib/sectioning";
+import { APONEUROSIS, withAponeurosis } from "@/lib/skinShader";
 
 const labelOf = new Map(modelStructures.map((structure) => [structure.id, structure.label]));
 const orientation = {
@@ -49,11 +50,11 @@ export function SectionView2D({ report, selected, onSelect }: { report: SectionR
     context.clearRect(0, 0, size, size);
     context.fillStyle = "#FBF6EE";
     context.fillRect(0, 0, size, size);
-    if (!view || !transform) return;
+    if (!report || !view || !transform) return;
     for (const loops of view.meshes) {
       const { tissue, structure, meshName } = loops[0];
       const fill = filledTissues.has(tissue);
-      const colour = structure === selected ? "#8E5C68" : meshColor(meshName, tissue) ?? "#cbd5e1";
+      const colour = structure === selected ? "#8A5864" : meshColor(meshName, tissue) ?? "#cbd5e1";
       const path = new Path2D();
       for (const loop of loops) {
         for (let i = 0; i < loop.points.length; i += 2) {
@@ -68,12 +69,25 @@ export function SectionView2D({ report, selected, onSelect }: { report: SectionR
         context.globalAlpha = tissue === "fat" ? 0.55 : 0.92;
         context.fill(path, "evenodd");
       }
+      if (fill && structure !== selected && withAponeurosis(meshName)) {
+        // the muscle and its aponeurosis are one mesh: this is the aponeurosis between the two sides, and under the level
+        const { midline, half, level, color } = APONEUROSIS;
+        const at = report.positionModel / L.unitsPerMm;
+        const [left, right] = report.axis === "sagittal" ? (Math.abs(at - midline) < half ? [0, size] : [0, 0]) : [midline - half, midline + half].map((x) => transform.x(x * L.unitsPerMm));
+        const under = report.axis === "transverse" ? (at < level ? 0 : size) : transform.y(level * L.unitsPerMm);
+        context.save();
+        context.clip(path, "evenodd");
+        context.fillStyle = `#${color.getHexString()}`;
+        context.fillRect(left, 0, right - left, size);
+        context.fillRect(0, under, size, size);
+        context.restore();
+      }
       context.globalAlpha = 1;
       context.lineWidth = structure === selected ? 2.5 : tissue === "skin" ? 1.6 : 0.9;
       context.strokeStyle = fill ? "rgba(34,28,32,0.55)" : colour;
       context.stroke(path);
     }
-  }, [view, transform, selected]);
+  }, [report, view, transform, selected]);
 
   function pick(event: React.MouseEvent<HTMLCanvasElement>) {
     if (!view || !transform || !canvas.current) return;

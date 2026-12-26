@@ -47,13 +47,46 @@ export type BreastSideData = {
   /** the box of the pouch in every state, in the order of the states */
   pouches: BreastPouch[];
   meshes: string[];
+  nac: NacData;
 };
+
+/**
+ * Nipple-areola complex of a side at rest (first) and in every state (scripts/hybrid/nipple_areola.py), in mm: its centre
+ * on the skin, the axes of its frame (lateral, up, outward: nine numbers), the radius of the areola, the scale of the
+ * nipple and, in the bin from byteOffset (int16, `step` mm), the height of the skin over the plane of the frame on a polar
+ * grid that goes `reach` radii out. `ducts`: the meshes that end in the nipple; within the first of the distances `gathered`
+ * (mm from the centre, at rest) they go with it, from the second on with the breast.
+ */
+export type NacData = {
+  centre: number[][];
+  axes: number[][];
+  radius: number[];
+  scale: number[];
+  rings: number;
+  sectors: number;
+  reach: number;
+  step: number;
+  byteOffset: number;
+  meshes: { nipple: string; areola: string };
+  ducts: string[];
+  gathered: [number, number];
+};
+export type NacPart = keyof NacData["meshes"];
+/** The frame of the complex at some breast level (mm). */
+export type NacFrame = { centre: [number, number, number]; lateral: [number, number, number]; up: [number, number, number]; outward: [number, number, number]; radius: number };
 
 /** Pouch of a state before it is rounded: middle and half width, the level its lower half starts at, its lower contour, the radius of the wall there; its depth and how much of the pole is left at every height (curves sampled every round.stepMm). */
 export type BreastPouch = { uc: number; w: number; vc: number; low: number; wall: number; depth: number[]; left: number[] };
 
 /** Growth of the mound in a state: factors for depth, width about the nipple meridian and length below the fold; `hang` thins the pouch as it hangs. */
 export type BreastGrowth = { depth: number; width: number; length: number; hang: number };
+
+/**
+ * Slide of the breast of reference over the chest (slide in build_breast.py): how far (mm); where in the chart it does (none,
+ * whole between the middle two, none) and from which depth in front of the wall; the power of the change of area of the skin
+ * its depth goes with, and the factor of the depth that keeps its volume.
+ */
+export type BreastShift = { medialMm: number; upMm: number; u: number[]; v: number[]; deep: number[]; slope: number; depth: number };
 
 export type BreastStateData = {
   id: string;
@@ -62,6 +95,8 @@ export type BreastStateData = {
   descent: number;
   tilt: number;
   growth: BreastGrowth;
+  /** the breast of reference, the last state, is that of the rest slid over the chest: no descent and no growth */
+  shift?: BreastShift;
   description: string;
   /** volume (mL) of the breast a reduction of this state aims at (hypertrophy grades G3, G4) */
   resultMl?: number;
@@ -359,6 +394,32 @@ export class BreastSide {
     this.gd = d;
   }
 
+  // ---- the breast of reference -----------------------------------------------------------------------
+  private rampSlope = 0;
+
+  /** 1 between the middle two of the four ends, 0 out of the other two (C2); its slope is left in rampSlope. */
+  private ramp(x: number, [a, b, c, d]: number[]) {
+    const up = smootherstep((x - a) / (b - a));
+    const down = 1 - smootherstep((x - c) / (d - c));
+    this.rampSlope = (dsmootherstep((x - a) / (b - a)) / (b - a)) * down - (up * dsmootherstep((x - c) / (d - c))) / (d - c);
+    return up * down;
+  }
+
+  /** The breast slid over the chest: a chart point of the rest with its depth, its place left in gu, ga (u, v) and gd (r). */
+  private slide(shift: BreastShift, factor: number, u: number, v: number, depth: number, gate: number) {
+    const wu = this.ramp(u, shift.u);
+    const du = this.rampSlope;
+    const wv = this.ramp(v, shift.v);
+    const dv = this.rampSlope;
+    const [held, free] = shift.deep;
+    const way = gate * wu * wv * smootherstep((depth - held) / (free - held));
+    const spread = 1 - shift.medialMm * du * wv + shift.upMm * wu * dv;
+    const thick = 1 + gate * (spread ** shift.slope * factor - 1);
+    this.gu = u - shift.medialMm * way;
+    this.ga = v + shift.upMm * way;
+    this.gd = this.baseAt(this.gu, this.ga) + (depth > 0 ? depth * thick : depth);
+  }
+
   /** The columns the maps can move: past the fades of the flows and out of the sides of every pouch nothing does. */
   private span(): [number, number] {
     const { outside, beyondMm } = this.p.round;
@@ -397,7 +458,17 @@ export class BreastSide {
     const sideDepth = this.data.depth ?? {};
     const growths = states.map((state) => (sideDepth[state.id] ? { ...state.growth, depth: sideDepth[state.id] } : state.growth));
     const [first, last] = this.span();
+    // the breast of reference slides on a wider field than that of the flows, with some of what lies behind the base
+    const slides = states.flatMap((state, k) => (state.shift ? [{ k, shift: state.shift, factor: sideDepth[state.id] ?? state.shift.depth }] : []));
+    const held = Math.min(0, ...slides.map(({ shift }) => shift.deep[0]));
     let out: Float32Array[] | null = null;
+    const put = (k: number, i: number, u: number, v: number, r: number) => {
+      const target = out![k];
+      const theta = u / rref;
+      target[i * 3] = (xc - s * r * Math.sin(theta)) * unitsPerMm - positions[i * 3];
+      target[i * 3 + 1] = (v + y0) * unitsPerMm - positions[i * 3 + 1];
+      target[i * 3 + 2] = (zc + r * Math.cos(theta)) * unitsPerMm - positions[i * 3 + 2];
+    };
     for (let i = 0; i < count; i++) {
       const x = positions[i * 3] / unitsPerMm;
       const y = positions[i * 3 + 1] / unitsPerMm;
@@ -405,25 +476,32 @@ export class BreastSide {
       const dx = -s * (x - xc);
       const dz = z - zc;
       const u = rref * Math.atan2(dx, dz);
-      if (u <= first || u >= last) continue;
-      const taper = this.taper(u);
-      const amp = taper > NOTHING ? taper : 0;
+      const flows = u > first && u < last;
+      if (!flows && !slides.some(({ shift }) => u > shift.u[0] && u < shift.u[3])) continue;
       const v = y - y0;
       const r = Math.hypot(dx, dz);
       const depth = r - this.baseAt(u, v);
-      if (depth <= 0) continue;
+      if (depth <= held) continue;
       const hinge = this.curve(hingeCurve, u);
       const gate = this.gate(u, v, hinge);
       if (gate <= NOTHING) continue;
+      if (!out) out = states.map(() => new Float32Array(count * 3));
+      for (const { k, shift, factor } of slides) {
+        this.slide(shift, factor, u, v, depth, gate);
+        put(k, i, this.gu, this.ga, this.gd);
+      }
+      if (!flows || depth <= 0) continue;
+      const taper = this.taper(u);
+      const amp = taper > NOTHING ? taper : 0;
       const fade = smootherstep(this.thicknessAt(u, v) / this.p.growth.fadeMm);
       const top = this.curve(topCurve, u) - hinge;
       // the descent of every state continues the previous one; tilt and growth are applied on top of it
       let a = v - hinge;
       let d = depth;
       let travelled = 0;
-      if (!out) out = states.map(() => new Float32Array(count * 3));
       for (let k = 0; k < states.length; k++) {
         const state = states[k];
+        if (state.shift) continue;
         const descent = Math.ceil(Math.abs(state.descent - travelled) / flow.stepMm);
         if (descent > 0) {
           this.integrate(false, a, d, (state.descent - travelled) * amp, top, descent);
@@ -451,14 +529,7 @@ export class BreastSide {
         this.ga += hinge;
         this.round(this.data.pouches[k]);
         // the gate fades the whole displacement, in chart coordinates
-        const u2 = u + gate * (this.gu - u);
-        const v2 = v + gate * (this.ga - v);
-        const r2 = r + gate * (this.baseAt(this.gu, this.ga) + this.gd - r);
-        const theta = u2 / rref;
-        const target = out[k];
-        target[i * 3] = (xc - s * r2 * Math.sin(theta)) * unitsPerMm - positions[i * 3];
-        target[i * 3 + 1] = (v2 + y0) * unitsPerMm - positions[i * 3 + 1];
-        target[i * 3 + 2] = (zc + r2 * Math.cos(theta)) * unitsPerMm - positions[i * 3 + 2];
+        put(k, i, u + gate * (this.gu - u), v + gate * (this.ga - v), r + gate * (this.baseAt(this.gu, this.ga) + this.gd - r));
       }
     }
     return out;
@@ -466,15 +537,199 @@ export class BreastSide {
 }
 
 /**
- * Displacement of a rest-pose point at a (fractional) state position: 0 = rest, 1 = first state, ...
- * Piecewise linear between states, exactly as the morph targets are blended.
+ * The axis of the shapes: 0 = the breast at rest, k = the k-th state, and on the other side of the rest, at -1, the breast of
+ * reference, which is the last state. The states a (fractional) level lies between, as places in a list that starts with the
+ * rest, and how far it is from the first to the second.
  */
+export const REFERENCE_LEVEL = -1;
+export function levelSpan(level: number, count: number): [number, number, number] {
+  if (level < 0) return [0, count, Math.min(-level, 1)];
+  const k = Math.min(level, count - 1);
+  const lo = Math.min(Math.floor(k), count - 2);
+  return [lo, lo + 1, k - lo];
+}
+
+/** The share of every state at a (fractional) level; what is missing to 1 is the rest. */
+export function levelShares(level: number, count: number): number[] {
+  const out = new Array<number>(count).fill(0);
+  const [lo, hi, t] = levelSpan(level, count);
+  if (lo > 0) out[lo - 1] = 1 - t;
+  out[hi - 1] = t;
+  return out;
+}
+
+/** Displacement of a rest-pose point at a (fractional) level: piecewise linear, exactly as the morph targets are blended. */
 export function blendStates(deltas: Float32Array[], index: number, level: number): [number, number, number] {
-  const k = Math.min(Math.max(level, 0), deltas.length);
-  const hi = Math.min(Math.ceil(k), deltas.length);
-  if (hi === 0) return [0, 0, 0];
-  const lo = hi - 1;
-  const t = k - lo;
-  const at = (state: number, c: number) => (state === 0 ? 0 : deltas[state - 1][index * 3 + c]);
-  return [0, 1, 2].map((c) => at(lo, c) * (1 - t) + at(hi, c) * t) as [number, number, number];
+  const shares = levelShares(level, deltas.length);
+  return [0, 1, 2].map((c) => shares.reduce((sum, share, k) => (share ? sum + share * deltas[k][index * 3 + c] : sum), 0)) as [number, number, number];
+}
+
+/** Frame of the complex at a (fractional) level. */
+export function nacFrameAt(data: NacData, level: number): NacFrame {
+  const [lo, hi, t] = levelSpan(level, data.centre.length - 1);
+  const mix = (a: number[], b: number[]) => a.map((value, i) => value * (1 - t) + b[i] * t);
+  const unit = (v: number[]) => v.map((value) => value / (Math.hypot(...v) || 1)) as [number, number, number];
+  const axes = mix(data.axes[lo], data.axes[hi]);
+  return {
+    centre: mix(data.centre[lo], data.centre[hi]) as [number, number, number],
+    lateral: unit(axes.slice(0, 3)),
+    up: unit(axes.slice(3, 6)),
+    outward: unit(axes.slice(6, 9)),
+    radius: data.radius[lo] * (1 - t) + data.radius[hi] * t,
+  };
+}
+
+/** mm: the normal of the skin under the areola is taken from points this far away; rounds that find the point over the plate (nipple_areola.py) */
+const NORMAL_STEP = 0.5;
+const PLATE_ROUNDS = 8;
+const { hypot, atan2, sqrt, max, min, sin, cos } = Math;
+
+/**
+ * Carries the nipple and the plate of the areola with the skin they stand on (mirror of `carry` in nipple_areola.py): the
+ * map of the breast would stretch them. A point keeps its heading; the nipple stands along the axis of the frame and grows
+ * by its scale, the plate stays as deep under the skin and widens with the areola.
+ */
+export class NippleAreola {
+  readonly data: NacData;
+  private readonly heights: Float64Array[];
+  private readonly wr = [0, 0, 0, 0];
+  private readonly wt = [0, 0, 0, 0];
+  private readonly corners = [0, 1, 2, 3].map(() => [0, 0, 0]);
+
+  constructor(data: NacData, bin: ArrayBuffer) {
+    this.data = data;
+    const count = (data.rings + 1) * data.sectors;
+    this.heights = data.centre.map((_, k) => {
+      const view = new DataView(bin, data.byteOffset + k * count * 2, count * 2);
+      return Float64Array.from({ length: count }, (__, i) => view.getInt16(i * 2, true) * data.step);
+    });
+  }
+
+  /** a ring of the grid at the fractional sector whose weights are in wt; before the centre the first ring half a turn on, past the last one its slope goes on */
+  private ring(values: Float64Array, k: number, j: number) {
+    const { rings, sectors } = this.data;
+    const turn = k < 0 ? sectors / 2 : 0;
+    const row = k < 0 ? -k : Math.min(k, rings);
+    let out = 0;
+    for (let d = 0; d < 4; d++) {
+      const column = (((j + d - 1 + turn) % sectors) + sectors) % sectors;
+      const value = values[row * sectors + column];
+      out += this.wt[d] * (k > rings ? 2 * value - values[(rings - 1) * sectors + column] : value);
+    }
+    return out;
+  }
+
+  /** Height of the skin over the plane of state k at the distance rho (mm) and the heading theta. */
+  height(k: number, rho: number, theta: number) {
+    const { rings, sectors, reach, radius } = this.data;
+    const values = this.heights[k];
+    const x = (rho / (reach * radius[k])) * rings;
+    const at = Math.min(x, rings);
+    const i = Math.min(Math.floor(at), rings - 1);
+    const turn = (theta / (2 * Math.PI)) * sectors;
+    const y = ((turn % sectors) + sectors) % sectors;
+    const j = Math.min(Math.floor(y), sectors - 1);
+    catmullRom(at - i, this.wr);
+    catmullRom(y - j, this.wt);
+    let out = 0;
+    for (let a = 0; a < 4; a++) out += this.wr[a] * this.ring(values, i + a - 1, j);
+    if (x > rings) out += (x - rings) * (this.ring(values, rings, j) - this.ring(values, rings - 1, j));
+    return out;
+  }
+
+  /** The skin of state k at the distance rho from the centre (local mm), into out. */
+  private surface(k: number, rho: number, theta: number, out: number[]) {
+    const z = this.height(k, rho, theta);
+    const flat = sqrt(max(rho * rho - z * z, 0));
+    out[0] = flat * cos(theta);
+    out[1] = flat * sin(theta);
+    out[2] = z;
+    return out;
+  }
+
+  /** Its outward normal there, into out. */
+  private normal(k: number, rho: number, theta: number, out: number[]) {
+    const r = max(rho, NORMAL_STEP);
+    const turn = NORMAL_STEP / r;
+    const [a, b, c, d] = this.corners;
+    this.surface(k, r + NORMAL_STEP, theta, a);
+    this.surface(k, r - NORMAL_STEP, theta, b);
+    this.surface(k, r, theta + turn, c);
+    this.surface(k, r, theta - turn, d);
+    const [ux, uy, uz, vx, vy, vz] = [a[0] - b[0], a[1] - b[1], a[2] - b[2], c[0] - d[0], c[1] - d[1], c[2] - d[2]];
+    out[0] = uy * vz - uz * vy;
+    out[1] = uz * vx - ux * vz;
+    out[2] = ux * vy - uy * vx;
+    const length = hypot(out[0], out[1], out[2]);
+    for (let i = 0; i < 3; i++) out[i] /= length;
+    return out;
+  }
+
+  /** The displacements (model units, one array per state) that the map of the breast gives to rest-pose points of the ducts,
+   *  changed in place: near the nipple they go with it. */
+  gather(positions: ArrayLike<number>, deltas: Float32Array[], unitsPerMm: number) {
+    const [[cx, cy, cz], [near, far]] = [this.data.centre[0], this.data.gathered];
+    const found: number[] = [];
+    const share: number[] = [];
+    for (let i = 0; i < positions.length / 3; i++) {
+      const away = hypot(positions[i * 3] / unitsPerMm - cx, positions[i * 3 + 1] / unitsPerMm - cy, positions[i * 3 + 2] / unitsPerMm - cz);
+      const t = min(max((away - near) / (far - near), 0), 1);
+      if (t >= 1) continue;
+      found.push(i);
+      share.push(1 - t * t * (3 - 2 * t));
+    }
+    const own = this.displacements(found.flatMap((i) => [positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]]), "nipple", unitsPerMm);
+    deltas.forEach((frame, k) => found.forEach((i, n) => {
+      for (let c = 0; c < 3; c++) frame[i * 3 + c] += share[n] * (own[k][n * 3 + c] - frame[i * 3 + c]);
+    }));
+  }
+
+  /** Displacements (model units) of rest-pose points of a part in every state. */
+  displacements(positions: ArrayLike<number>, part: NacPart, unitsPerMm: number): Float32Array[] {
+    const { centre, axes, radius, scale } = this.data;
+    const count = Math.floor(positions.length / 3);
+    const out = centre.slice(1).map(() => new Float32Array(count * 3));
+    const [c0, a0] = [centre[0], axes[0]];
+    const [place, n] = [[0, 0, 0], [0, 0, 1]];
+    for (let i = 0; i < count; i++) {
+      const dx = positions[i * 3] / unitsPerMm - c0[0];
+      const dy = positions[i * 3 + 1] / unitsPerMm - c0[1];
+      const dz = positions[i * 3 + 2] / unitsPerMm - c0[2];
+      const x = dx * a0[0] + dy * a0[1] + dz * a0[2];
+      const y = dx * a0[3] + dy * a0[4] + dz * a0[5];
+      const z = dx * a0[6] + dy * a0[7] + dz * a0[8];
+      // the point of the skin it belongs to (distance to the centre and heading) and its height over it
+      let [rho, theta, above] = [hypot(x, y), atan2(y, x), 0];
+      if (part === "nipple") {
+        const flat = rho;
+        for (let round = 0; round < 4; round++) rho = sqrt(flat * flat + this.height(0, rho, theta) ** 2);
+        above = z - this.height(0, rho, theta);
+      } else {
+        let [fx, fy] = [x, y];
+        rho = hypot(x, y, z);
+        for (let round = 0; round < PLATE_ROUNDS; round++) {
+          theta = atan2(fy, fx);
+          rho = sqrt(fx * fx + fy * fy + this.height(0, rho, theta) ** 2);
+          this.normal(0, rho, theta, n);
+          this.surface(0, rho, theta, place);
+          above = (x - place[0]) * n[0] + (y - place[1]) * n[1] + (z - place[2]) * n[2];
+          [fx, fy] = [x - above * n[0], y - above * n[1]];
+        }
+      }
+      for (let k = 1; k < centre.length; k++) {
+        if (part === "nipple") {
+          const grown = scale[k] / scale[0];
+          this.surface(k, rho * grown, theta, place);
+          place[2] += above * grown;
+        } else {
+          const r = (rho * radius[k]) / radius[0];
+          this.normal(k, r, theta, n);
+          this.surface(k, r, theta, place);
+          for (let c = 0; c < 3; c++) place[c] += above * n[c];
+        }
+        for (let c = 0; c < 3; c++) out[k - 1][i * 3 + c] = (centre[k][c] + place[0] * axes[k][c] + place[1] * axes[k][3 + c] + place[2] * axes[k][6 + c]) * unitsPerMm - positions[i * 3 + c];
+      }
+    }
+    return out;
+  }
 }

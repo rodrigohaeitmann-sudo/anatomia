@@ -1,39 +1,24 @@
 "use client";
 
-import { Bone, Crosshair, Download, GraduationCap, Map as MapIcon, PenLine, Radar, Ruler, Spline, Waypoints } from "lucide-react";
-import { references } from "@/data/literature";
-import { boneFit, layerLandmarks, perforatorZones, skinMarkings } from "@/lib/anatomyLayers";
+import { Bone, Crosshair, Hand, Map as MapIcon, Pencil, PenLine, Radar, Ruler, Spline, Waypoints } from "lucide-react";
+import type { ViewerController } from "@/components/app/useViewerController";
+import { onGroupKeys } from "@/components/ui/focus";
 import { proximityRamp } from "@/components/viewer/HybridModel";
 import { landmarkColors } from "@/components/viewer/StudyLayers";
+import { references } from "@/data/literature";
+import { boneFit, layerLandmarks, perforatorZones, skinMarkings } from "@/lib/anatomyLayers";
 import { modelStructures } from "@/lib/modelConfig";
-import type { ReviewStore } from "@/lib/review";
 import type { StudyState } from "@/lib/viewerTypes";
 
-export type QuizState = {
-  targetId: string | null;
-  guess: [number, number, number] | null;
-  errorMm: number | null;
-  session: number[];
-};
-
 const structureLabel = new Map(modelStructures.map((item) => [item.id, item.label]));
+/** landmarks by bone, in the order of the model, for the list of cards */
+const landmarkGroups = [...new Set(layerLandmarks.map((item) => (item.category === "costela" ? "Costelas" : item.category === "hilo" ? "Hilos neurovasculares" : item.bone)))].map((bone) => ({
+  bone,
+  items: layerLandmarks.filter((item) => (item.category === "costela" ? "Costelas" : item.category === "hilo" ? "Hilos neurovasculares" : item.bone) === bone),
+}));
 const proximityTargets = modelStructures.filter((item) => item.group === "Nervos" || item.group === "Vasos");
 
-type Props = {
-  study: StudyState;
-  onStudy: (next: StudyState) => void;
-  onSkeleton: () => void;
-  rulerPoints: [number, number, number][];
-  rulerMm: number | null;
-  onClearRuler: () => void;
-  quiz: QuizState | null;
-  quizPool: number;
-  onQuizStart: () => void;
-  onQuizNext: () => void;
-  onQuizStop: () => void;
-  review: ReviewStore;
-  onExportReview: () => void;
-};
+const sectionTitle = "text-[11.5px] font-semibold uppercase tracking-[1.5px]";
 
 function Toggle({ on, onClick, icon: Icon, title, text }: { on: boolean; onClick: () => void; icon: typeof Bone; title: string; text: string }) {
   return (
@@ -52,16 +37,63 @@ function Toggle({ on, onClick, icon: Icon, title, text }: { on: boolean; onClick
   );
 }
 
-/** "Estudo" tab: bony landmarks, attachments, fibres, skin marking, perforator zones and tools. */
-export function StudyPanel({ study, onStudy, onSkeleton, rulerPoints, rulerMm, onClearRuler, quiz, quizPool, onQuizStart, onQuizNext, onQuizStop, review, onExportReview }: Props) {
-  const set = (patch: Partial<StudyState>) => onStudy({ ...study, ...patch });
-  const reviewed = Object.values(review);
-  const target = quiz?.targetId ? layerLandmarks.find((item) => item.id === quiz.targetId) : null;
-  const mean = quiz?.session.length ? quiz.session.reduce((a, b) => a + b, 0) / quiz.session.length : null;
-  const sectionTitle = "text-[11.5px] font-semibold uppercase tracking-[1.5px]";
+/** Panel "Estudo": tools that work on the model, bony landmarks, attachments, fibres, marking and zones. */
+export function StudyPanel({ ctl }: { ctl: ViewerController }) {
+  const { study } = ctl;
+  const set = (patch: Partial<StudyState>) => ctl.chooseStudy({ ...study, ...patch });
+  const reviewed = Object.values(ctl.review.landmarks);
 
   return (
     <div className="space-y-4">
+      <section className="space-y-2">
+        <h3 className={`${sectionTitle} text-muted`}>Ferramentas</h3>
+        <Toggle on={study.palpate} onClick={() => set({ palpate: !study.palpate })} icon={Hand} title="Palpar" text="Toque a pele para saber o que há sob o dedo: osso e profundidade, marco mais próximo, altura da coluna e camadas." />
+        <Toggle on={study.ruler} onClick={() => set({ ruler: !study.ruler })} icon={Ruler} title="Régua" text="Toque dois pontos do modelo, que está em escala real. Eles acompanham a forma da mama e a posição do braço." />
+        {study.ruler && (
+          <div role="radiogroup" aria-label="Como a régua mede" onKeyDown={onGroupKeys} className="flex gap-1 rounded-xl bg-surface-alt p-1 text-[13px]">
+            {[
+              { onSkin: true, label: "Ao longo da pele" },
+              { onSkin: false, label: "Em linha reta" },
+            ].map(({ onSkin, label }) => (
+              <button key={label} type="button" role="radio" aria-checked={study.rulerOnSkin === onSkin} tabIndex={study.rulerOnSkin === onSkin ? 0 : -1} onClick={() => set({ rulerOnSkin: onSkin })} className={`flex-1 rounded-lg px-2 py-1.5 ${study.rulerOnSkin === onSkin ? "bg-ink font-semibold text-on-ink" : "font-medium text-ink-2"}`}>
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+        <Toggle on={ctl.drawing !== null} onClick={() => (ctl.drawing ? ctl.leaveTools() : ctl.startDrawing(null))} icon={Pencil} title="Desenhar na pele" text="Trace à vontade e leia o comprimento, ou escolha uma linha ou a marcação da cirurgia e veja o desvio em mm." />
+        <div className="rounded-2xl border border-line bg-surface p-2.5">
+          <p className="flex items-center gap-2 text-sm font-semibold text-ink">
+            <Radar size={16} /> Mapa de distância
+          </p>
+          <p className="mt-0.5 text-xs text-muted">Colore músculos, gordura e ossos pela distância até a estrutura escolhida. Também disponível na ficha de nervos e vasos.</p>
+          <select
+            aria-label="Estrutura do mapa de distância"
+            value={study.proximity?.[0] ?? ""}
+            onChange={(event) => set({ proximity: event.target.value ? [event.target.value] : null })}
+            className="mt-2 w-full rounded-xl border border-line bg-surface p-2 text-sm text-ink"
+          >
+            <option value="">Desligado</option>
+            {proximityTargets.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+          {study.proximity && (
+            <div className="mt-2 flex flex-wrap gap-2 text-[11px] text-ink-2">
+              {proximityRamp.map((step) => (
+                <span key={step.label} className="flex items-center gap-1">
+                  <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: step.color }} />
+                  {step.label}
+                </span>
+              ))}
+              <span className="text-muted">até {study.proximity.map((id) => structureLabel.get(id)).join(", ")}</span>
+            </div>
+          )}
+        </div>
+      </section>
+
       <section className="space-y-2">
         <h3 className={`${sectionTitle} text-muted`}>Camadas</h3>
         <Toggle on={study.landmarks} onClick={() => set({ landmarks: !study.landmarks })} icon={Bone} title="Marcos ósseos" text={`${layerLandmarks.length} pontos nomeados: tubérculos, cristas, ângulos, costelas e hilos. Toque num ponto para a ficha.`} />
@@ -80,9 +112,25 @@ export function StudyPanel({ study, onStudy, onSkeleton, rulerPoints, rulerMm, o
             ))}
           </p>
         )}
-        <button onClick={onSkeleton} className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-xs font-semibold text-ink hover:bg-surface-alt">
+        <button onClick={ctl.showSkeleton} className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-xs font-semibold text-ink hover:bg-surface-alt">
           Mostrar só os ossos (com marcos e fixações)
         </button>
+        <label className="block text-xs text-muted">
+          Ficha de um marco: nomes, como achar, por que importa e medidas
+          <select value="" onChange={(event) => event.target.value && ctl.openLandmark(event.target.value)} className="mt-1 w-full rounded-xl border border-line bg-surface p-2 text-sm text-ink">
+            <option value="">Escolher pelo nome…</option>
+            {landmarkGroups.map((group) => (
+              <optgroup key={group.bone} label={group.bone}>
+                {group.items.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                    {item.palpable ? " (palpável)" : ""}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </label>
         <Toggle
           on={study.attachments === "all"}
           onClick={() => set({ attachments: study.attachments === "all" ? "selected" : "all" })}
@@ -117,107 +165,22 @@ export function StudyPanel({ study, onStudy, onSkeleton, rulerPoints, rulerMm, o
               </span>
               <span className="mt-1 block text-xs leading-snug text-muted">{zone.note}</span>
               {zone.emphasisLabel && <span className="mt-1 block text-xs font-semibold text-ink-2">Faixa mais intensa: {zone.emphasisLabel}</span>}
-              <span className="mt-1 block text-[11px] text-faint">{zone.refs.map((id) => references[id]?.label).join(" · ")} (resumo)</span>
+              <span className="mt-1 block text-[11px] text-muted">{zone.refs.map((id) => references[id]?.label).join(" · ")} (resumo)</span>
             </button>
           );
         })}
       </section>
 
       <section className="space-y-2">
-        <h3 className={`${sectionTitle} text-muted`}>Ferramentas</h3>
-        <Toggle on={study.ruler} onClick={() => set({ ruler: !study.ruler })} icon={Ruler} title="Régua" text="Toque dois pontos no modelo para medir a distância em linha reta (mm). O modelo está em escala real." />
-        {study.ruler && (
-          <div className="flex items-center justify-between rounded-xl bg-surface-alt px-3 py-2 text-sm text-ink">
-            <span>{rulerPoints.length === 0 ? "Toque o primeiro ponto" : rulerPoints.length === 1 ? "Toque o segundo ponto" : `${rulerMm?.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mm`}</span>
-            {rulerPoints.length > 0 && (
-              <button onClick={onClearRuler} className="text-xs font-semibold text-ink">
-                Limpar
-              </button>
-            )}
-          </div>
-        )}
-        <div className="rounded-2xl border border-line bg-surface p-2.5">
-          <p className="flex items-center gap-2 text-sm font-semibold text-ink">
-            <Radar size={16} /> Mapa de distância
-          </p>
-          <p className="mt-0.5 text-xs text-muted">Colore músculos, gordura e ossos pela distância até a estrutura escolhida. Também disponível na ficha de nervos e vasos.</p>
-          <select
-            value={study.proximity?.[0] ?? ""}
-            onChange={(event) => set({ proximity: event.target.value ? [event.target.value] : null })}
-            className="mt-2 w-full rounded-xl border border-line bg-surface p-2 text-sm text-ink"
-          >
-            <option value="">Desligado</option>
-            {proximityTargets.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.label}
-              </option>
-            ))}
-          </select>
-          {study.proximity && (
-            <div className="mt-2 flex flex-wrap gap-2 text-[11px] text-ink-2">
-              {proximityRamp.map((step) => (
-                <span key={step.label} className="flex items-center gap-1">
-                  <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: step.color }} />
-                  {step.label}
-                </span>
-              ))}
-              <span className="text-faint">até {study.proximity.map((id) => structureLabel.get(id)).join(", ")}</span>
-            </div>
-          )}
-        </div>
-        <div className="rounded-2xl border border-line bg-surface p-2.5">
-          <p className="flex items-center gap-2 text-sm font-semibold text-ink">
-            <GraduationCap size={16} /> Autoavaliação: encontre o marco
-          </p>
-          {!quiz ? (
-            <>
-              <p className="mt-0.5 text-xs text-muted">O app pede um marco e você toca onde acha que ele está. O erro é medido em mm sobre o modelo. Os marcos com maior erro voltam primeiro.</p>
-              <button onClick={onQuizStart} disabled={!quizPool} className="mt-2 w-full rounded-xl bg-ink px-3 py-2 text-sm font-semibold text-on-ink disabled:opacity-40">
-                {quizPool ? `Começar (${quizPool} marcos visíveis)` : "Mostre os ossos para começar"}
-              </button>
-            </>
-          ) : (
-            <div className="mt-2 space-y-2 text-sm text-ink">
-              <p>
-                {target ? (
-                  <>
-                    Toque: <strong className="text-amber-deep">{target.name}</strong> <span className="text-muted">({target.bone})</span>
-                  </>
-                ) : (
-                  "Sem marcos visíveis."
-                )}
-              </p>
-              {quiz.errorMm !== null && (
-                <p className="rounded-lg bg-surface-alt px-2 py-1">
-                  Erro: <strong>{quiz.errorMm.toLocaleString("pt-BR", { maximumFractionDigits: 0 })} mm</strong>
-                  {mean !== null && <span className="text-muted"> · média da sessão {mean.toLocaleString("pt-BR", { maximumFractionDigits: 0 })} mm ({quiz.session.length})</span>}
-                </p>
-              )}
-              <div className="flex gap-2">
-                <button onClick={onQuizNext} className="flex-1 rounded-xl bg-ink px-3 py-2 text-sm font-semibold text-on-ink">
-                  {quiz.errorMm === null ? "Pular" : "Próximo"}
-                </button>
-                <button onClick={onQuizStop} className="rounded-xl bg-surface-alt px-3 py-2 text-sm font-semibold text-ink">
-                  Encerrar
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-      </section>
-
-      <section className="space-y-2">
         <h3 className={`${sectionTitle} text-muted`}>Revisão do especialista</h3>
-        <p className="text-xs text-muted">Na ficha de cada marco: confirmar, ajustar a posição (toque no osso) ou marcar como incorreto. Fica salvo neste aparelho; exporte para incorporar ao modelo.</p>
+        <p className="text-xs text-muted">Na ficha de cada marco: confirmar, ajustar a posição (toque no osso) ou marcar como incorreto. Fica salvo neste aparelho.</p>
         <div className="flex items-center justify-between rounded-xl bg-surface-alt px-3 py-2 text-sm text-ink">
           <span>
             {reviewed.length} revisado(s) · {reviewed.filter((item) => item.status === "confirmado").length} confirmados · {reviewed.filter((item) => item.status === "ajustado").length} ajustados ·{" "}
             {reviewed.filter((item) => item.status === "incorreto").length} incorretos
           </span>
         </div>
-        <button onClick={onExportReview} disabled={!reviewed.length} className="flex w-full items-center justify-center gap-2 rounded-xl bg-ink px-3 py-2 text-sm font-semibold text-on-ink disabled:opacity-40">
-          <Download size={16} /> Exportar revisão (JSON)
-        </button>
+        <p className="text-xs text-muted">Para rever também as vistas dos packs, use a ferramenta Revisão. O arquivo com tudo se exporta em Ajustes, Revisão.</p>
       </section>
 
       <section className="space-y-1 rounded-2xl border border-line p-2.5 text-xs text-muted">
@@ -237,25 +200,6 @@ export function StudyPanel({ study, onStudy, onSkeleton, rulerPoints, rulerMm, o
           <Waypoints size={13} className="mt-0.5 shrink-0" /> Limites: o esqueleto e os músculos são de um homem (BodyParts3D), deformados para o corpo da mulher de quem vêm a pele e a mama (Visible Human); úmero e clavícula têm malha de baixa resolução, que suaviza cristas e tubérculos.
         </p>
       </section>
-    </div>
-  );
-}
-
-/** Banner over the model for modes that need taps on it (quiz, adjusting a landmark, placing a note). */
-export function FloatingPrompt({ top, title, detail, actions, className = "left-3 right-3" }: { top: number; title: React.ReactNode; detail?: React.ReactNode; actions: { label: string; onPress: () => void; primary?: boolean }[]; className?: string }) {
-  return (
-    <div className={`glass absolute z-30 rounded-[20px] border border-line p-2.5 pl-3.5 shadow-menu ${className}`} style={{ top }} role="status">
-      <div className="flex items-center gap-2">
-        <div className="min-w-0 flex-1 text-sm leading-snug text-ink">
-          <p className="font-semibold">{title}</p>
-          {detail && <p className="text-xs text-muted">{detail}</p>}
-        </div>
-        {actions.map((action) => (
-          <button key={action.label} type="button" onClick={action.onPress} className={`shrink-0 rounded-xl px-3 py-2 text-xs font-semibold ${action.primary ? "bg-ink text-on-ink" : "bg-surface-alt text-ink"}`}>
-            {action.label}
-          </button>
-        ))}
-      </div>
     </div>
   );
 }

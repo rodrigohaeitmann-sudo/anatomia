@@ -232,9 +232,13 @@ export const anatomyDetails: Record<string, AnatomyDetail> = {
     summary: "Músculos profundos do outro lado (cintura escapular, braço, serráteis, parede abdominal e pescoço), para orientação e simetria. São a imagem espelhada dos músculos do lado operado, com menos detalhe.",
   },
   "pectoral-fascia": {
-    summary: "Fáscia peitoral (sobre o peitoral maior) e fáscia clavipeitoral (entre subclávio e peitoral menor, continuando como ligamento suspensor da axila).",
-    landmarks: ["A clavipeitoral é perfurada pela veia cefálica, artéria toracoacromial e nervo peitoral lateral"],
-    surgical: ["A glândula mamária repousa sobre a fáscia peitoral, separada pelo espaço retromamário", "Mastectomia retira a fáscia peitoral junto com a peça em muitos protocolos"],
+    summary: "Fáscia que recobre a face anterior do peitoral maior. Presa à clavícula e ao esterno, continua lateralmente com a fáscia axilar.",
+    surgical: ["A glândula mamária repousa sobre ela, separada pelo espaço retromamário", "Muitos protocolos de mastectomia a retiram junto com a peça"],
+  },
+  "clavipectoral-fascia": {
+    summary: "Fáscia atrás do peitoral maior: envolve o subclávio, desce até o peitoral menor, envolve-o e continua até a fáscia axilar como ligamento suspensor da axila.",
+    landmarks: ["Entre o subclávio e o peitoral menor é perfurada pela veia cefálica, pela artéria toracoacromial e pelo nervo peitoral lateral"],
+    surgical: ["Parede posterior do espaço de Rotter, com o peitoral menor", "Aberta junto à borda lateral do peitoral menor, dá acesso à axila e à veia axilar"],
   },
   "thoracolumbar-fascia": {
     summary: "Fáscia toracolombar com lâminas anterior, média e posterior; a lâmina posterior dá origem à aponeurose do GD.",
@@ -353,7 +357,14 @@ export const anatomyDetails: Record<string, AnatomyDetail> = {
   "axillary-lymph-nodes": {
     summary: "Linfonodos axilares (grupos anterior/peitoral, posterior/subescapular, lateral/umeral, central e apical), interpeitorais (Rotter) e paraesternais.",
     drainage: "Recebem ~75% da drenagem linfática da mama; os paraesternais drenam os quadrantes mediais.",
-    landmarks: ["Níveis de Berg: I lateral, II posterior e III medial ao peitoral menor"],
+    landmarks: [
+      "Anterior: ao longo dos vasos torácicos laterais, na borda do peitoral menor",
+      "Posterior: ao longo dos vasos subescapulares e toracodorsais, sobre a parede posterior",
+      "Lateral: atrás e medial à veia axilar, junto ao braço",
+      "Central: na gordura atrás do peitoral menor; recebe os três anteriores",
+      "Apical: ao longo da veia axilar, medial ao peitoral menor, até a primeira costela",
+      "Níveis de Berg: I lateral, II posterior e III medial ao peitoral menor",
+    ],
     surgical: ["Linfonodo sentinela geralmente no nível I (grupo anterior)", "Linfadenectomia clássica: níveis I e II, abaixo da veia axilar, preservando toracodorsal e torácico longo"],
   },
   skin: {
@@ -385,9 +396,17 @@ export const anatomyDetails: Record<string, AnatomyDetail> = {
     surgical: ["Seu estiramento contribui para a ptose", "Retração por tumor produz a depressão cutânea (sinal da covinha)"],
   },
   "nipple-areola": {
-    summary: "Complexo areolopapilar: mamilo, aréola e tubérculos de Montgomery.",
+    summary: "Complexo areolopapilar: mamilo, aréola e tubérculos de Montgomery. Na pele, a aréola é um círculo pintado em volta do mamilo; por baixo fica a placa de derme e músculo liso, visível nas vistas sem pele e nos cortes.",
     innervation: "Principalmente o ramo cutâneo lateral do 4º nervo intercostal.",
-    landmarks: ["Geralmente no 4º espaço intercostal, na linha hemiclavicular (varia com a ptose)"],
+    landmarks: [
+      "Geralmente no 4º espaço intercostal, na linha hemiclavicular (varia com a ptose)",
+      "Neste modelo, em repouso: 5º espaço, a 11 cm da linha mediana. É a posição da mama real da doadora",
+      "Com a forma da mama, o complexo muda de lugar e a aréola alarga; o mamilo quase não muda de tamanho",
+    ],
+    surgical: [
+      "Os tubérculos de Montgomery são glândulas areolares: o relevo e o pigmento deles ajudam a reconhecer a borda real da aréola antes de marcar",
+      "A borda da aréola é marcada com a pele esticada pelo areolótomo: solta, a aréola retrai",
+    ],
   },
   // Estruturas esquemáticas (scripts/hybrid/build_breast_anatomy.py): traçadas pela literatura sobre marcos das malhas reais.
   "internal-thoracic-perforators": {

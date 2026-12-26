@@ -3,10 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import { stretchSummary } from "@/lib/armPoseSummary";
 import { armPoseById, armPoses } from "@/lib/armPoses";
-import { breastStateById, breastStates, habitusOf, measurementsOf } from "@/lib/breastStates";
+import { atLevel, betweenNipples, breastChoices, breastShort, breastStateById, habitusOf, measurementsOf } from "@/lib/breastStates";
 import { modelStructures } from "@/lib/modelConfig";
 import { deleteNote } from "@/lib/store";
 import { hiddenByLayer } from "@/lib/viewerTypes";
+import { onGroupKeys } from "@/components/ui/focus";
 import { Icon } from "@/components/ui/Icon";
 import { Btn, cx, Lbl, Pick, Stat, Switch, toneOfGroup } from "@/components/ui/kit";
 import { layerGroups, type LayerPreset, type ViewerController } from "./useViewerController";
@@ -14,9 +15,8 @@ import { layerGroups, type LayerPreset, type ViewerController } from "./useViewe
 const cm = (mm: number) => (mm / 10).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(Math.round(n))}`;
 
-/** Measurements of the operated breast in a state, as measured on the deformed model (build_breast.py). */
-export function breastStats(state: string | null) {
-  const m = measurementsOf(state);
+/** Measurements of the operated breast, as measured on the deformed model (build_breast.py) or on the result of an operation (build_mammaplasty_steps.py). */
+export function breastStats(m: { nippleToFoldMm: number; notchToNippleMm: number; nippleToFoldSkinMm: number; volumeMl: number }) {
   return [
     { label: "Mamilo × sulco", value: signed(m.nippleToFoldMm), unit: "mm" },
     { label: "Fúrcula–mamilo", value: cm(m.notchToNippleMm), unit: "cm" },
@@ -25,17 +25,19 @@ export function breastStats(state: string | null) {
   ];
 }
 
-/** Short name of a breast state ("Sem ptose", "Ptose II") and of an arm position ("Anatômica", "Abdução 90°"). */
-export const breastShort = (id: string | null) => (id ? breastStateById.get(id)?.short ?? id : "Sem ptose");
-export const poseShort = (id: string | null) => (id ? armPoseById.get(id)?.short ?? id : "Anatômica");
+/** The same with the two distances across the chest: what the tape is laid for before a mammaplasty. */
+const allStats = (state: string | null) => {
+  const [nipple, notch, fold, volume] = breastStats(measurementsOf(state));
+  return [nipple, notch, fold, { label: "Linha média–mamilo", value: cm(measurementsOf(state).nippleToMidlineMm), unit: "cm" }, { label: "Mamilo–mamilo", value: cm(betweenNipples(state)), unit: "cm" }, volume];
+};
 
 // ---- Forma da mama ---------------------------------------------------------------------------------------
 
-export function ShapePanel({ ctl, columns = 3 }: { ctl: ViewerController; columns?: 2 | 3 | 4 }) {
+export function ShapePanel({ ctl, columns = 3 }: { ctl: ViewerController; columns?: 2 | 3 }) {
   const state = ctl.breast;
   const active = state ? breastStateById.get(state) : undefined;
   const settled = ctl.breastSettled === state;
-  const stats = breastStats(settled ? state : ctl.breastSettled);
+  const stats = allStats(settled ? state : ctl.breastSettled);
   const measured = measurementsOf(settled ? state : ctl.breastSettled);
   const regnault = measured.regnault;
   // what a reduction to the breast this state aims at would remove: the hypertrophy grade (Berrocal Revueltas)
@@ -46,30 +48,23 @@ export function ShapePanel({ ctl, columns = 3 }: { ctl: ViewerController; column
   return (
     <div className="flex flex-col gap-3.5">
       <div className="flex flex-wrap gap-2">
-        <Pick size="s" on={state === null} disabled={Boolean(ctl.breastLock) && state !== null} onClick={() => ctl.chooseBreast(null)}>
-          Sem ptose
-        </Pick>
-        {breastStates.map((item) => (
-          <Pick key={item.id} size="s" on={state === item.id} disabled={Boolean(ctl.breastLock) && state !== item.id} onClick={() => ctl.chooseBreast(item.id)} title={item.label}>
-            {item.short.replace(/^Ptose /, "Grau ")}
+        {breastChoices.map((id) => (
+          <Pick key={id ?? "exame"} size="s" on={state === id} disabled={Boolean(ctl.breastLock) && state !== id} onClick={() => ctl.chooseBreast(id)} title={id ? breastStateById.get(id)?.label : "Mama do modelo, sem ptose"}>
+            {breastShort(id).replace(/^Ptose /, "Grau ")}
           </Pick>
         ))}
       </div>
       {ctl.breastLock && <p className="rounded-2xl bg-rose-bg px-3.5 py-2.5 text-[13px] font-medium leading-snug text-rose-deep">{ctl.breastLock}</p>}
-      <div className={cx("grid gap-x-3 gap-y-3 rounded-2xl bg-surface-alt px-3.5 py-3", columns === 4 ? "grid-cols-4" : columns === 2 ? "grid-cols-2" : "grid-cols-3")}>
-        {(columns === 3 ? stats.slice(0, 3) : stats).map((item) => (
+      <div className={cx("grid gap-x-3 gap-y-3 rounded-2xl bg-surface-alt px-3.5 py-3", columns === 2 ? "grid-cols-2" : "grid-cols-3")}>
+        {stats.map((item) => (
           <Stat key={item.label} label={item.label} value={item.value} unit={item.unit} size={20} />
         ))}
       </div>
       <p className="text-[13.5px] leading-normal text-ink-2">
         {!settled && <span className="font-semibold text-ink">Ajustando a forma… </span>}
-        {active ? active.description : "Mama como no exame de origem (Visible Human Female): mamilo acima do sulco inframamário."}
-        {columns === 3 && (
-          <span className="text-muted">
-            {" "}
-            Volume ≈ {stats[3].value} mL · Regnault: {regnault}.
-          </span>
-        )}
+        {active ? active.description : "Mama como no exame de origem (Visible Human Female): mamilo acima do sulco inframamário. É mais baixa e lateral que a descrita nos livros: compare com a Referência."}
+        {!active?.shift && measured.nippleLevel && measured.foldLevel && <span> No tórax, o mamilo fica na altura {atLevel(measured.nippleLevel, "d")} e o sulco, na altura {atLevel(measured.foldLevel, "d")}.</span>}
+        <span className="text-muted"> Regnault: {regnault}. Fúrcula–mamilo e mamilo–sulco ao longo da pele; as outras distâncias, em linha reta.</span>
         {reduction && <span className="text-muted"> {reduction}</span>}
         {habitusText && <span className="text-muted"> {habitusText}</span>}
       </p>
@@ -84,18 +79,18 @@ const poseTiles = [{ id: null as string | null, degrees: "0°", name: "Anatômic
 /** First sentences of a description, as short facts. */
 const facts = (text: string, count: number) =>
   text
-    .split(/(?<=\.)\s+/)
-    .map((item) => item.trim().replace(/\.$/, ""))
+    .split(/\.(?:\s+|$)/)
+    .map((item) => item.trim())
     .filter(Boolean)
     .slice(0, count);
 
-export function ArmPanel({ ctl, factCount = 2 }: { ctl: ViewerController; factCount?: number }) {
+export function ArmPanel({ ctl, factCount = 2, columns = 4 }: { ctl: ViewerController; factCount?: number; columns?: 2 | 4 }) {
   const pose = ctl.armPose;
   const active = pose ? armPoseById.get(pose) : undefined;
   const summary = ctl.poseSettled && ctl.poseSettled === pose ? stretchSummary(ctl.poseSettled, 4) : [];
   return (
     <div className="flex flex-col gap-3.5">
-      <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-label="Posição do braço">
+      <div className={cx("grid gap-2", columns === 2 ? "grid-cols-2" : "grid-cols-4")} role="radiogroup" aria-label="Posição do braço" onKeyDown={onGroupKeys}>
         {poseTiles.map((tile) => {
           const on = tile.id === pose;
           return (
@@ -104,6 +99,7 @@ export function ArmPanel({ ctl, factCount = 2 }: { ctl: ViewerController; factCo
               type="button"
               role="radio"
               aria-checked={on}
+              tabIndex={on ? 0 : -1}
               onClick={() => ctl.choosePose(tile.id)}
               className={cx("rounded-2xl px-1.5 py-3 text-center transition-colors", on ? "bg-ink text-on-ink" : "border border-line-soft bg-surface-alt text-ink active:bg-warm")}
             >
@@ -135,7 +131,7 @@ export function ArmPanel({ ctl, factCount = 2 }: { ctl: ViewerController; factCo
           ))}
         </p>
       )}
-      {active && <p className="text-[12px] leading-snug text-faint">Pele, músculos, vasos e nervos acompanham a posição. É um modelo geométrico: vasos e nervos aparecem mais esticados do que ficariam, porque no corpo eles deslizam.</p>}
+      {active && <p className="text-[12px] leading-snug text-muted">Pele, músculos, vasos e nervos acompanham a posição. É um modelo geométrico, sem força nem contração, e ainda não foi conferido com imagem de um braço levantado.</p>}
     </div>
   );
 }
@@ -152,7 +148,7 @@ export function LayersPanel({ ctl, onStructures }: { ctl: ViewerController; onSt
   const hidden = hiddenByLayer(ctl.dissection.layer);
   return (
     <div className="flex flex-col gap-3">
-      <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1">
+      <div className="flex flex-wrap gap-2">
         {presets.map((preset) => (
           <Pick key={preset.id} size="s" onClick={() => ctl.applyPreset(preset.id)}>
             {preset.label}
@@ -200,6 +196,21 @@ export function LayersPanel({ ctl, onStructures }: { ctl: ViewerController; onSt
   );
 }
 
+/** While a tool waits for a tap on the model, its panel keeps out of the way: what to do and the way back, nothing else. */
+export function TapPrompt({ text, back, onBack }: { text: string; back: string; onBack: () => void }) {
+  return (
+    <div className="flex items-center gap-2.5 rounded-2xl bg-rose-bg px-3.5 py-2.5 text-[13.5px] leading-snug text-rose-deep">
+      <Icon name="pin" size={18} />
+      <span className="flex-1" role="status">
+        {text}
+      </span>
+      <button type="button" onClick={onBack} className="shrink-0 font-semibold text-ink underline underline-offset-2">
+        {back}
+      </button>
+    </div>
+  );
+}
+
 // ---- Anotar ----------------------------------------------------------------------------------------------
 
 export function NotePanel({ ctl }: { ctl: ViewerController }) {
@@ -208,7 +219,8 @@ export function NotePanel({ ctl }: { ctl: ViewerController }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   useEffect(() => setConfirmDelete(false), [draft?.id]);
   if (!draft) return null;
-  const pointMode = draft.awaitingPoint || Boolean(draft.point);
+  if (draft.awaitingPoint) return <TapPrompt text="Toque no modelo para marcar o ponto da nota." back={draft.point ? "Voltar" : "Sem ponto"} onBack={() => ctl.setDraft({ ...draft, awaitingPoint: false })} />;
+  const pointMode = Boolean(draft.point);
   const structureLabel = draft.structure ? modelStructures.find((item) => item.id === draft.structure)?.label : null;
   return (
     <div className="flex flex-col gap-3">
@@ -229,15 +241,13 @@ export function NotePanel({ ctl }: { ctl: ViewerController }) {
           </button>
         ))}
       </div>
-      {pointMode && (
-        <div className={cx("flex items-center gap-2.5 rounded-2xl px-3.5 py-2.5 text-[13.5px] leading-snug", draft.awaitingPoint ? "bg-rose-bg text-rose-deep" : "bg-surface-alt text-ink-2")}>
+      {draft.point && (
+        <div className="flex items-center gap-2.5 rounded-2xl bg-surface-alt px-3.5 py-2.5 text-[13.5px] leading-snug text-ink-2">
           <Icon name="pin" size={18} />
-          <span className="flex-1">{draft.awaitingPoint ? "Toque no modelo para marcar o ponto da nota." : `Ponto marcado${structureLabel ? ` em ${structureLabel}` : ""}.`}</span>
-          {!draft.awaitingPoint && (
-            <button type="button" onClick={() => ctl.setDraft({ ...draft, awaitingPoint: true })} className="shrink-0 font-semibold text-ink underline underline-offset-2">
-              Mudar
-            </button>
-          )}
+          <span className="flex-1">{`Ponto marcado${structureLabel ? ` em ${structureLabel}` : ""}.`}</span>
+          <button type="button" onClick={() => ctl.setDraft({ ...draft, awaitingPoint: true })} className="shrink-0 font-semibold text-ink underline underline-offset-2">
+            Mudar
+          </button>
         </div>
       )}
       <textarea
@@ -270,7 +280,7 @@ export function NotePanel({ ctl }: { ctl: ViewerController }) {
         <Btn variant="ghost" className="h-[50px] text-[15px]" onClick={ctl.cancelNote}>
           Cancelar
         </Btn>
-        <Btn className="h-[50px] text-[15px]" disabled={!draft.text.trim() || draft.awaitingPoint} onClick={ctl.saveNote}>
+        <Btn className="h-[50px] text-[15px]" disabled={!draft.text.trim()} onClick={ctl.saveNote}>
           {draft.id ? "Salvar" : "Salvar nota"}
         </Btn>
       </div>
@@ -292,11 +302,19 @@ export function toolMeta(ctl: ViewerController): { eyebrow: string; title: strin
     case "note":
       return { eyebrow: "Anotação pessoal", title: ctl.draft?.id ? "Editar nota" : "Nova nota nesta vista" };
     case "study":
-      return { eyebrow: "Estudo", title: "Marcos, régua e autoavaliação" };
+      return { eyebrow: "Estudo", title: "Palpar, medir e marcar" };
+    case "quiz":
+      return { eyebrow: "Autoavaliação", title: ctl.free ? "Modelo completo" : ctl.pack.title };
     case "dissection":
       return { eyebrow: "Dissecção", title: "Planos e espaços" };
     case "structures":
       return { eyebrow: "Camadas", title: "Estruturas", action: { label: "Redefinir", run: ctl.showViewStructures } };
+    case "compare":
+      return { eyebrow: "Lado a lado", title: "Comparar" };
+    case "ar":
+      return { eyebrow: "Sobre a mesa", title: "Realidade aumentada" };
+    case "review":
+      return { eyebrow: "Revisão por especialista", title: ctl.finding ? (ctl.finding.id ? "Editar achado" : "Novo achado") : ctl.view.title };
     default:
       return null;
   }

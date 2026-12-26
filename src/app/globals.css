@@ -23,6 +23,22 @@ body {
 button {
   -webkit-tap-highlight-color: transparent;
 }
+/* where the keyboard is: one ring for the whole app */
+:where(button, a, [role="slider"], [role="tab"], [role="radio"], select, summary):focus-visible {
+  outline: 2px solid #8a5864;
+  outline-offset: 2px;
+}
+/* who asks the device for less motion */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}
 .viewer-shell canvas {
   touch-action: none;
 }

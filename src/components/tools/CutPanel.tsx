@@ -37,7 +37,8 @@ export function CutPanel({ cut, onChange, report, selected, onSelect }: Props) {
         <>
           <label className="block text-xs text-ink-2">
             Posição do plano
-            <input type="range" min={0} max={1} step={0.002} value={cut.position} onChange={(event) => onChange({ ...cut, position: Number(event.target.value), absolute: null })} className="mt-2 h-8 w-full accent-[#221C20]" />
+            {/* (the plane of a view is given as a place of the model: the slider starts from there) */}
+            <input type="range" min={0} max={1} step={0.002} value={cut.absolute == null ? cut.position : report?.at ?? cut.position} onChange={(event) => onChange({ ...cut, position: Number(event.target.value), absolute: null })} className="mt-2 h-8 w-full accent-[#221C20]" />
           </label>
           <div className="flex flex-wrap gap-2">
             <button className={`${button} border-line bg-surface text-ink-2`} onClick={() => onChange({ ...cut, flip: !cut.flip })}>

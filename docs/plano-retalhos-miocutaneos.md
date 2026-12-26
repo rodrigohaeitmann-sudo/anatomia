@@ -188,7 +188,7 @@ As variantes (poupadora de pele, poupadora do complexo areolopapilar, reconstru�
 - **Leito.** A pele cai na parede pós-mastectomia: R = parede + 6 mm onde estava o monte, com transição suave até a pele intacta nas bordas.
   - Mantém o subcutâneo do esterno e do abdome.
   - Fica abaixo da superfície de base da mama: o coxim retromamário sai com a peça. É a concavidade típica da parede pós-mastectomia.
-- **Fechamento sem reconstrução.** As bordas da elipse vão à linha média dela por um mapa harmônico de valor médio (`mr.mean_value_solve`, o mesmo do fechamento da mamoplastia). O resultado é uma cicatriz transversa e um tórax plano.
+- **Fechamento sem reconstrução.** As bordas da elipse vão à linha média dela por um mapa harmônico de valor médio (`mr.mean_value_solve`, o mesmo do fechamento da mamoplastia). A pele fechada é esticada sobre o leito (média de 8 mm, também além dos limites da dissecção): sem isso ela herdava a dobra do sulco antigo e aparecia serrilhada ao deslizar por cima dele. O resultado é uma cicatriz transversa e um tórax plano.
 
 ### 3.3 Grande dorsal
 
@@ -202,7 +202,8 @@ As variantes (poupadora de pele, poupadora do complexo areolopapilar, reconstru�
 - **Quadros do músculo:**
   - repouso;
   - liberado (cortado das origens e solto, poucos mm acima do leito);
-  - rebatido em volta de uma linha distal ao hilo (dobra com raio de 20 mm, como uma página), mostrando a face profunda com o pedículo;
+  - erguido pela ponta distal, uns 80° em volta de uma linha logo antes do hilo, mostrando a face profunda com o pedículo (passo 4);
+  - rebatido em volta de uma linha distal ao hilo (dobra com raio de 20 mm, como uma página), já a caminho do túnel;
   - trânsito pelo túnel, em quadros intermediários: a rotação avança enquanto o retalho se recolhe em direção ao pivô, como quando é puxado pelo túnel, e a altura é limitada ao subcutâneo da axila, para passar sob a pele;
   - deitado na parede anterior;
   - sobre o implante;
@@ -217,7 +218,7 @@ As variantes (poupadora de pele, poupadora do complexo areolopapilar, reconstru�
 - **Vasos e nervo.**
   - A linha central dos vasos e do nervo toracodorsais é extraída das malhas reais.
   - O trecho intramuscular segue o músculo.
-  - O trecho livre, da origem ao hilo, é refeito em cada quadro: uma curva de Hermite com a tangente da origem fixa e a do hilo vinda do músculo.
+  - O trecho livre, da origem ao hilo, segue o trajeto do modelo enquanto o músculo está no dorso. Do túnel em diante é refeito em cada quadro: uma curva de Hermite com a tangente da origem fixa e a do hilo vinda do músculo. A veia corre ao lado da artéria, no plano do músculo.
   - Os ramos descendente e transverso são traçados na face profunda (camada esquemática, a partir de Tobin 1981).
   - O ramo do serrátil e a secção do nervo aparecem no quadro do pedículo.
   - A conferência mede o comprimento do pedículo em cada quadro: a distância da origem ao hilo nunca deve passar do comprimento livre.
@@ -266,6 +267,11 @@ As variantes (poupadora de pele, poupadora do complexo areolopapilar, reconstru�
 - **Pedículo do grande dorsal.** A distância da origem ao hilo, em todos os quadros, é ≤ 1,01 × o comprimento livre.
 - **Malhas de pele.** Triângulos invertidos em relação ao repouso, pela direção para fora do tronco, ≤ 1% de cada malha nos quadros em que a pele está deitada no corpo (os retalhos erguidos e as peças em movimento não entram).
 - **Encaixe da ilha.** No resultado, a borda da ilha fica a ≤ 2 mm da borda do defeito (p95).
+- **Caminho.** Do túnel ao resultado, em todos os quadros, inclusive os intermediários, nenhum tecido do retalho sai da pele posta sobre ele (1,5 mm de tolerância).
+- **Malhas inteiras.** Nenhum triângulo de pele, gordura, músculo, fáscia ou vaso estica mais de 6 vezes; a pele não tem lascas (altura menor que 0,1 mm) nem mais de 13 cm de vincos acima de 45° quando está deitada no corpo.
+- **Ilha, implante, umbigo e bainha.** A ilha do dorso fica a 2 cm ou mais da linha média e sobre o músculo; o músculo cobre o implante (até 3% descoberto) e não é atravessado por ele; a abertura do umbigo é um anel em volta dele (± 0,5 mm); a bainha aberta não fica sobre o músculo.
+- **Vasos sob o músculo.** Artéria, veia e nervo correm na face profunda do músculo do retalho: até 30 mm² à mostra através dele em cada quadro, vistos por trás enquanto está no dorso e de frente na mama (no TRAM, sempre de frente).
+- **Pedículo à vista.** No passo que mostra o pedículo toracodorsal, pelo menos 70% da artéria e da veia, com os seus ramos, são vistos de onde o app olha.
 - **Tecido.** No resultado, nenhum vértice da gordura, do músculo ou do implante fica mais de 1,5 mm fora da pele da mama, e o implante não entra mais de 2 mm na parede.
   - O reto do TRAM, dobrado sobre o rebordo, levanta a pele: ele é conferido contra a pele como posta sobre ele (inserção, fechamento e resultado), e contra a pele do tronco onde nenhuma pele da sequência o cobre.
 - **Volumes e comprimentos.** São gravados com os dados e mostrados nos textos.
@@ -334,7 +340,7 @@ Os triângulos invertidos que sobram ficam nas pontas dos fechamentos e, no dors
 - **Parede abdominal.** Os retos, os oblíquos e os vasos epigástricos vêm de corpos masculinos e ficavam cerca de 10 cm atrás da pele feminina. Um campo radial suave os traz para a frente, deixando 31 a 40 mm de subcutâneo (`CONFORM` em `build_flap_sources.py`).
 - **Reto do TRAM.** O trecho entre o rebordo e a ilha (148 mm) é mais longo que o caminho até a loja. No modelo, ele fica no leito, dobra-se e volta por cima com meia torção, estreitando-se como um feixe. A pele do epigástrio e a da mama são postas sobre a dobra: é o abaulamento epigástrico do TRAM pediculado. O plano previa só a rotação no plano, que esticava as faces do músculo.
 - **Vasos epigástricos.** São tubos refeitos em cada quadro ao longo da linha central das malhas do BodyParts3D. As malhas inteiras rasgavam na dobra do músculo.
-- **Leito do reto.** Foram acrescentadas a bainha posterior, acima da linha arqueada, e a fáscia transversal, abaixo dela. O oblíquo externo do BodyParts3D segue sobre o reto como aponeurose; nos passos do TRAM ele é cortado na linha semilunar, e a aponeurose é a bainha anterior desenhada. Sem isso, o leito aparecia vermelho, como se ainda tivesse músculo.
+- **Leito do reto.** Foram acrescentadas a bainha posterior, acima da linha arqueada, e a fáscia transversal, abaixo dela. O oblíquo externo do BodyParts3D segue sobre o reto como aponeurose; nos passos do TRAM ele é cortado na linha semilunar, dos dois lados, e a aponeurose é a bainha anterior desenhada, que desce até a linha alba. Sem isso, o leito aparecia vermelho, como se ainda tivesse músculo, e do lado não operado o reto aparecia ao lado da linha média.
 - **Fechamento do abdome.** É feito coluna a coluna: o retalho superior estica até a incisão suprapúbica. O mapa harmônico de valor médio do plano invertia 763 triângulos; restam 12 lascas.
 - **Volume do TRAM.** Com 4,5 cm de gordura, as zonas I a III somam mais de 3 vezes a mama. O texto diz isso. No modelo, elas são comprimidas no envelope em vez de aparadas.
 - **Pele invertida.** O plano pedia nenhum triângulo invertido. Sobram até 0,85% por malha, nas pontas dos fechamentos, e a conferência só olha os quadros em que a pele está deitada no corpo.
@@ -357,6 +363,49 @@ O modelo foi refeito: ossos, músculos, vasos e nervos tomaram a forma do corpo 
 - **Grande dorsal na região lombar.** O músculo não atravessa mais a pele; o recolhimento nos passos caiu de 20,7 mm para 0,3 mm.
 - **Altura do fuso.** Passou de 3,5 para 5 cm abaixo da ponta da escápula. Mais alto, a ponta lateral da ilha encostava na linha onde começa a pele do braço, que agora existe. O fuso chega à mama inclinado 79° e gira 65° sobre o músculo na inserção.
 - **Medidas da conferência** (`npm run check:flaps`): pedículo sem estiramento (×1,0); borda da ilha à borda do defeito, p95 de 1,6 mm no grande dorsal e 1,1 mm no TRAM; pele invertida de até 0,60% (dorso).
+
+### 7.3 Retalhos refeitos (dezembro de 2026)
+
+O que segue substitui o que está acima sobre a passagem pelos túneis, o reto do TRAM e o implante:
+
+- **Malhas.** As linhas do desenho (ilha, limites do descolamento, zonas) cruzavam-se a menos de 1 mm umas das outras e a triangulação deixava lascas que rasgavam quando a pele se movia. Agora são unidas numa grade de 0,4 mm antes de triangular.
+- **Peles sobre o retalho.** A pele descolada assenta sobre o tecido como um pano, e não célula a célula. O tecido, por sua vez, é comprimido para caber sob ela: no túnel, na loja e no epigástrio, em todos os quadros.
+- **Grande dorsal no túnel.** O retalho passa deitado sobre si mesmo e se desenrola na loja; antes ficava em pé no meio do caminho e saía da pele em até 11 cm por um instante da animação.
+- **Implante.** É uma cúpula lisa e redonda sob o espaço do envelope (206 mL). O músculo assenta sobre ela sem entrar no canto da borda e a cobre por inteiro. No passo do implante, o músculo e a ilha ficam transparentes para ele aparecer.
+- **Tamanho das ilhas.** O desenho é feito num plano que mede o arco da parede. A pele fica por fora dela: no dorso o fuso saía 22% mais longo que o defeito e passava 2 cm da linha média; no abdome, 36%. Agora as duas ilhas têm o tamanho do defeito medido sobre a pele de cada lugar (17,7 × 6,1 cm).
+- **Lugar do fuso.** O centro fica 6,6 cm abaixo da ponta da escápula, perto da altura do sulco inframamário, que é a da faixa do sutiã. A ponta medial fica a 3 cm da linha média e a lateral, 1,5 cm atrás da borda anterior do músculo. O fuso chega à mama inclinado 87° e gira 73° sobre o músculo na inserção.
+- **Mastectomia.** A elipse passou de 18,9 para 17,7 cm. A aréola aparece desde a marcação. A pele fechada se comporta como um tecido esticado sobre a parede: cobre as concavidades estreitas em vez de entrar nelas e sai da mama em rampa, sem degrau sob a clavícula nem franja no antigo sulco.
+- **Bordas da pele operada.** O tronco era aberto por uma linha simplificada que passava até 11 mm da borda da peça de pele do dorso e do abdome (12% do contorno), e por essas frestas se via o que estava atrás: eram os riscos no flanco e na região lombar. A linha agora segue a borda por dentro, a 0,6 mm ou mais. A depressão da área doadora do dorso também perdeu o degrau que tinha na borda.
+- **Reto do TRAM.** O trecho entre o rebordo e o retalho não dobra mais sobre si mesmo com meia torção: ele se enrola num feixe com um terço da largura e faz a curva no plano, a mais aberta que o comprimento permite, acompanhando o giro do retalho desde o primeiro quadro. Seccionado embaixo, encurta até 25% do comprimento. Nenhuma face estica mais de 3 vezes; antes chegava a 20.
+- **Bainha anterior.** Abre em duas folhas a partir de uma fenda. Antes as folhas estavam presas uma à outra e uma camada branca cobria o leito e o músculo.
+- **Elipse do abdome.** As pontas são afiladas, como se marca, para o fechamento não fazer degrau. O retalho superior inteiro sobe no descolamento; metade dele ficava presa na linha média.
+- **Umbigo.** A abertura é cortada na posição que, depois do fechamento, forma um anel de 14 mm em volta dele.
+- **Conferência** (`npm run check:flaps`), além do que já havia: nenhum tecido do retalho fora da pele em nenhum quadro, do túnel ao resultado; nenhum triângulo esticado mais de 6 vezes; sem lascas nem vincos na pele deitada no corpo; implante coberto pelo músculo; ilha do dorso fora da linha média e sobre o músculo; anel do umbigo; bainha fora do leito; abertura do tronco sempre dentro da peça de pele que a preenche, com a borda da peça rente ao tronco e sem degrau. A versão anterior falha em todas elas (135 falhas).
+
+### 7.4 Medidas do modelo atual (24/12/2026)
+
+Depois de as fáscias, os vasos do tórax e o alto da mama serem refeitos ([plano de revisão dos modelos](plano-revisao-modelos.md), seção 11), as três sequências foram reconstruídas. Estes são os números gravados em `src/data/reconstructionSteps.json` e substituem os da seção 6:
+
+| Medida | Valor |
+|---|---|
+| Elipse da mastectomia | 17,7 × 6,1 cm, inclinada 14° para a axila; 78 cm² de pele |
+| Mama retirada | 450 mL, com a fáscia do peitoral maior; retalhos com 6 mm de subcutâneo; cicatriz de 14,6 cm sem reconstrução |
+| Fuso do dorso | 17,7 × 6,1 cm, 6,6 cm abaixo da ponta da escápula e a 3,0 cm da linha média |
+| Rotação do grande dorsal | 92° até a loja; o fuso chega inclinado 88° e gira 74° sobre o músculo |
+| Pedículo toracodorsal | 98 mm livres, sem estiramento (×1,0) |
+| Músculo levado | 67% do grande dorsal: 518 cm², 298 mL, 5,7 mm de espessura média |
+| Implante e gordura sob a ilha | 206 mL e 23 mm |
+| Cicatriz do dorso | 19,6 cm, horizontal |
+| Lente do TRAM | 37,2 × 14,0 cm, com 5,7 cm de gordura |
+| Retalho do TRAM | 1.399 mL: zona I 635, zona II 635, zona III 54 (mais a ponta de 10, aparada) e zona IV 65 mL, descartada; restam 1.324 mL |
+| Reto entre o rebordo e a ilha | 148 mm; transposição de 180°; avanço do retalho abdominal superior de 14,0 cm |
+
+### 7.5 Vasos dos retalhos e rótulos dos passos (25/12/2026)
+
+- **Pedículo toracodorsal no passo 4.** A câmera olhava o músculo rebatido pelo lado de fora: via-se menos de 10% da artéria, e nem o hilo nem o ramo transverso. Agora o músculo é erguido pela ponta distal e visto por trás e por baixo, pela face profunda: aparecem 78% da artéria e 75% da veia, o hilo, os ramos descendente e transverso, o nervo seccionado e o coto do ramo do serrátil. A primeira metade do pedículo continua coberta, porque passa à frente do tendão e do redondo maior.
+- **Veia toracodorsal.** Era a artéria deslocada 3 mm para a frente: na mama, saía em riscos azuis através do músculo (84 mm²). Agora corre ao lado da artéria, no plano do músculo, e nenhum vaso do pedículo aparece através dele (até 5 mm²).
+- **Reto do TRAM na inserção.** A malha do reto tinha as faces viradas para dentro, e a frente do músculo era tomada pela face profunda. Na mama ele virava uma folha de menos de 1 mm (91 mL, dos 271 que tem no abdome), e os vasos epigástricos inferiores ficavam à frente dela (267 mm² da artéria e 357 da veia, escondidos pela gordura). Agora ele conserva 198 mL sob a gordura, com os vasos por baixo.
+- **Rótulos.** O app segue o vértice em que o rótulo é posto no primeiro quadro. Nestas três sequências o ponto era dado onde a peça está no passo mostrado, e o rótulo caía num vértice qualquer, em geral na borda dela. Agora os pontos são os do primeiro quadro, as câmeras têm os seus, e `npm run check:views` confere que cada ponto está na sua peça. O "retalho abdominal superior" do TRAM apontava para o umbigo, o centro da pele em volta do defeito; agora aponta para a pele descolada, 5,5 cm acima da borda da ilha. O passo do túnel ganhou os nomes do que fica no leito do reto: a bainha posterior e, abaixo da linha arqueada, a fáscia transversal.
 
 ## 8. Referências
 

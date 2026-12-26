@@ -3,13 +3,17 @@
 import { useState } from "react";
 import { anatomyDetails, type AnatomyDetail } from "@/data/anatomyDetails";
 import { literatureByStructure, references } from "@/data/literature";
+import { structureNames } from "@/data/nomenclature";
 import { partDetails, regionDetail } from "@/data/partDetails";
 import { manipulations } from "@/data/surgicalSpaces";
 import { attachmentsFor, attachmentsNear, boneFit, fibreStructures, kindLabel, landmarkById, partById, partsOf } from "@/lib/anatomyLayers";
 import { allPacks, viewsOfStructure } from "@/lib/catalog";
+import { landmarkDetail, landmarkFacts, landmarkMeasure, landmarkReference } from "@/lib/landmarkCards";
 import { modelMeshes, modelStructures } from "@/lib/modelConfig";
-import { reviewTone, type ReviewStatus } from "@/lib/review";
+import { sourcesOf } from "@/lib/modelSources";
+import { reviewLandmark, reviewTone, type ReviewStatus } from "@/lib/review";
 import { Icon, type IconName } from "@/components/ui/Icon";
+import { onGroupKeys } from "@/components/ui/focus";
 import { Circ, cx, Lbl, Range, toneOfGroup } from "@/components/ui/kit";
 import { mm } from "@/components/viewer/shared";
 import type { ViewerController } from "./useViewerController";
@@ -62,10 +66,35 @@ function References({ ids }: { ids: string[] }) {
   );
 }
 
+function SourceLink({ label, url }: { label: string; url?: string }) {
+  if (!url) return <>{label}</>;
+  return (
+    <a href={url} target="_blank" rel="noreferrer" className="underline decoration-line decoration-dotted underline-offset-2 hover:text-ink">
+      {label}
+    </a>
+  );
+}
+
+/** Sources of the text or of a check in the card of a landmark. */
+function LandmarkSources({ ids }: { ids: string[] }) {
+  const sources = ids.map((id) => ({ id, ...landmarkReference(id) })).filter((item) => item.label);
+  if (!sources.length) return null;
+  return (
+    <span className="mt-1 block text-[11.5px] text-muted">
+      {sources.map((item, index) => (
+        <span key={item.id}>
+          {index > 0 ? " · " : ""}
+          <SourceLink label={item.label!} url={item.url} />
+        </span>
+      ))}
+    </span>
+  );
+}
+
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="flex flex-col gap-2">
-      <Lbl>{title}</Lbl>
+      <Lbl as="h3">{title}</Lbl>
       {children}
     </section>
   );
@@ -94,8 +123,8 @@ function ToggleChip({ on, onClick, children }: { on: boolean; onClick: () => voi
 
 type Variant = "sheet" | "panel";
 
-/** Header shared by the structure and landmark cards. */
-function CardHeader({ color, eyebrow, title, subtitle, onClose, onFocus }: { color: string; eyebrow: string; title: string; subtitle?: string; onClose: () => void; onFocus?: () => void }) {
+/** Header shared by the structure and landmark cards: the name, and under it the Latin and the English one. */
+function CardHeader({ color, eyebrow, title, names, onClose, onFocus }: { color: string; eyebrow: string; title: string; names?: { latin?: string; english: string }; onClose: () => void; onFocus?: () => void }) {
   return (
     <div className="flex items-start gap-3">
       <div className="min-w-0 flex-1">
@@ -104,7 +133,19 @@ function CardHeader({ color, eyebrow, title, subtitle, onClose, onFocus }: { col
           <Lbl className="truncate">{eyebrow}</Lbl>
         </div>
         <h2 className="mt-1.5 text-[26px] font-semibold leading-tight tracking-[-0.7px] text-ink">{title}</h2>
-        {subtitle && <p className="mt-0.5 text-sm text-muted">{subtitle}</p>}
+        {names && (
+          <p className="mt-1 text-[13px] leading-snug text-muted">
+            {names.latin && (
+              <>
+                <i lang="la" title="Terminologia Anatomica">
+                  {names.latin}
+                </i>
+                {" · "}
+              </>
+            )}
+            <span lang="en">{names.english}</span>
+          </p>
+        )}
       </div>
       {onFocus && <Circ icon="focus" size={40} iconSize={19} onClick={onFocus} label="Enquadrar no modelo" />}
       <Circ icon="x" size={40} iconSize={18} onClick={onClose} label="Fechar ficha" />
@@ -145,7 +186,7 @@ export function StructureCard({ ctl, variant = "sheet" }: { ctl: ViewerControlle
 
   return (
     <article className="flex flex-col">
-      <CardHeader color={toneOfGroup(info?.group)} eyebrow={partInfo ? info?.label ?? "" : info?.group ?? "Estrutura"} title={partInfo ? partTitle(partInfo.label) : info?.label ?? structure} onClose={ctl.deselect} onFocus={() => ctl.focusStructure(structure)} />
+      <CardHeader color={toneOfGroup(info?.group)} eyebrow={partInfo ? info?.label ?? "" : info?.group ?? "Estrutura"} title={partInfo ? partTitle(partInfo.label) : info?.label ?? structure} names={partInfo ? undefined : structureNames[structure]} onClose={ctl.deselect} onFocus={() => ctl.focusStructure(structure)} />
       <div className={cx("flex gap-2", variant === "sheet" ? "pt-4" : "pt-4")}>
         {actions.map((action, index) =>
           variant === "sheet" ? (
@@ -187,13 +228,16 @@ export function StructureCard({ ctl, variant = "sheet" }: { ctl: ViewerControlle
           )}
         </p>
       )}
-      <div className="mt-4 flex gap-[22px] border-b border-line-soft" role="tablist">
+      <div className="mt-4 flex gap-[22px] border-b border-line-soft" role="tablist" aria-label="Partes da ficha" onKeyDown={onGroupKeys}>
         {tabs.map((item) => (
           <button
             key={item.id}
             type="button"
             role="tab"
+            id={`ficha-${item.id}`}
             aria-selected={tab === item.id}
+            aria-controls="ficha-parte"
+            tabIndex={tab === item.id ? 0 : -1}
             onClick={() => setTab(item.id)}
             className={cx("-mb-px border-b-2 pb-3 pt-2.5 text-[15px] font-semibold transition-colors", tab === item.id ? "border-ink text-ink" : "border-transparent text-muted")}
           >
@@ -201,7 +245,7 @@ export function StructureCard({ ctl, variant = "sheet" }: { ctl: ViewerControlle
           </button>
         ))}
       </div>
-      <div className="flex flex-col gap-[18px] pt-4">
+      <div id="ficha-parte" role="tabpanel" aria-labelledby={`ficha-${tab}`} className="flex flex-col gap-[18px] pt-4">
         {tab === "resumo" && (
           <>
             {detail ? <p className="text-[14.5px] leading-normal text-ink-2">{detail.summary}</p> : <p className="text-sm text-muted">Sem ficha descritiva para esta estrutura.</p>}
@@ -253,12 +297,12 @@ export function StructureCard({ ctl, variant = "sheet" }: { ctl: ViewerControlle
                   </ToggleChip>
                 )}
                 {fibreStructures.has(structure) && (
-                  <ToggleChip on={fibresShown} onClick={() => ctl.setStudy({ ...ctl.study, fibres: fibresShown ? "off" : "selected" })}>
+                  <ToggleChip on={fibresShown} onClick={() => ctl.chooseStudy({ ...ctl.study, fibres: fibresShown ? "off" : "selected" })}>
                     Direção das fibras
                   </ToggleChip>
                 )}
                 {info && proximityGroups.has(info.group) && (
-                  <ToggleChip on={proximityShown} onClick={() => ctl.setStudy({ ...ctl.study, proximity: proximityShown ? null : [structure] })}>
+                  <ToggleChip on={proximityShown} onClick={() => ctl.chooseStudy({ ...ctl.study, proximity: proximityShown ? null : [structure] })}>
                     Mapa de distância
                   </ToggleChip>
                 )}
@@ -304,7 +348,7 @@ export function StructureCard({ ctl, variant = "sheet" }: { ctl: ViewerControlle
                       return (
                         <li key={`${packId}/${viewIndex}`}>
                           <button type="button" onClick={() => ctl.openGuided(packId, viewIndex)} className="flex w-full items-center gap-2 border-t border-line-soft py-2 text-left">
-                            <Icon name="flow" size={16} color="#8C8389" />
+                            <Icon name="flow" size={16} color="#6D646A" />
                             <span className="min-w-0 flex-1 truncate">
                               <span className="font-semibold text-ink">{entry.pack.views[viewIndex].title}</span> <span className="text-muted">· {entry.pack.title}</span>
                             </span>
@@ -360,8 +404,17 @@ export function StructureCard({ ctl, variant = "sheet" }: { ctl: ViewerControlle
                 ))}
               </Section>
             ) : null}
+            <Section title="Fonte e licença">
+              <ul className="flex flex-col gap-1.5 text-[13px] leading-snug text-ink-2">
+                {sourcesOf(meshes).map(({ source, meshes: count }) => (
+                  <li key={source.id}>
+                    <SourceLink label={source.name} url={source.url} /> · {count} {count === 1 ? "malha" : "malhas"} · <SourceLink label={source.license} url={source.licenseUrl} />
+                  </li>
+                ))}
+              </ul>
+            </Section>
             <details className="text-[12.5px] text-muted">
-              <summary className="cursor-pointer font-semibold text-ink-2">Fonte das malhas ({meshes.length})</summary>
+              <summary className="cursor-pointer font-semibold text-ink-2">Malhas ({meshes.length})</summary>
               <ul className="mt-1.5 flex flex-col gap-0.5">
                 {meshes.map((mesh) => (
                   <li key={mesh.name}>
@@ -384,17 +437,20 @@ const categoryLabel = { osseo: "Marco ósseo", costela: "Costela", hilo: "Hilo n
 const structureLabel = new Map(modelStructures.map((item) => [item.id, item.label]));
 const statusText: Record<ReviewStatus, string> = { ajustado: "Posição ajustada", confirmado: "Confirmado", incorreto: "Marcado como incorreto" };
 
-/** Card of a bony landmark or computed hilum: nearby attachments, provenance and specialist review. */
+/** Card of a bony landmark or computed hilum: names, how to find it, why it matters, what is measured on the model against
+ * the literature, nearby attachments, provenance and specialist review. */
 export function LandmarkCard({ ctl }: { ctl: ViewerController }) {
   const id = ctl.selectedLandmark;
-  const review = id ? ctl.review.store[id] : undefined;
+  const review = id ? ctl.review.landmarks[id] : undefined;
   const [comment, setComment] = useState(review?.comment ?? "");
   const item = id ? landmarkById.get(id) : undefined;
   if (!id || !item) return null;
   const near = item.category === "hilo" ? [] : attachmentsNear(item, mm);
+  const detail = landmarkDetail(id);
+  const checks = landmarkMeasure(id)?.checks ?? [];
   const fit = boneFit[item.bone];
   const adjusting = ctl.adjusting === id;
-  const setStatus = (status: ReviewStatus) => ctl.review.update(id, { status, comment: comment || undefined });
+  const setStatus = (status: ReviewStatus) => reviewLandmark(id, { status, comment: comment || undefined });
   const chip = "rounded-full border border-line bg-surface px-3.5 py-2 text-[13.5px] font-semibold text-ink active:bg-surface-alt";
   return (
     <article className="flex flex-col gap-4">
@@ -402,11 +458,60 @@ export function LandmarkCard({ ctl }: { ctl: ViewerController }) {
         color="#9C6E2E"
         eyebrow={`${categoryLabel[item.category]} · ${item.bone}`}
         title={item.name}
-        subtitle={item.palpable ? "Palpável" : undefined}
+        names={detail}
         onClose={() => ctl.setSelectedLandmark(null)}
-        onFocus={() => ctl.setFocusPoint(review?.point ?? item.point, item.structure)}
+        onFocus={() => ctl.focusLandmark(id)}
       />
       {item.note && <p className="text-[14.5px] leading-normal text-ink-2">{item.note}</p>}
+      {detail && (
+        <Section title={item.palpable ? "Como achar · palpável" : "Como achar"}>
+          <p className="text-[14.5px] leading-normal text-ink">{detail.find}</p>
+        </Section>
+      )}
+      {detail && (
+        <Section title="Por que importa">
+          <div>
+            <p className="text-[14.5px] leading-normal text-ink">{detail.matters}</p>
+            <LandmarkSources ids={detail.refs} />
+          </div>
+        </Section>
+      )}
+      <Section title="No modelo">
+        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-[13.5px]">
+          {landmarkFacts(id).map((fact) => (
+            <div key={fact.label} className="contents">
+              <dt className="font-semibold text-muted">{fact.label}</dt>
+              <dd className="text-ink">{fact.value}</dd>
+            </div>
+          ))}
+        </dl>
+      </Section>
+      {checks.length > 0 && (
+        <Section title="Modelo × literatura">
+          <ul className="flex flex-col gap-2">
+            {checks.map((row) => (
+              <li key={row.item} className="rounded-2xl bg-surface-alt px-3.5 py-3 text-[13.5px] text-ink">
+                <p className="flex items-start gap-2 text-[12.5px] font-semibold text-ink-2">
+                  <span className="min-w-0 flex-1">{row.item}</span>
+                  <span className={cx("shrink-0 rounded-full px-2 py-0.5 text-[11px]", row.ok ? "bg-sage-tint text-sage-deep" : "bg-amber-tint text-amber-deep")}>{row.ok ? "na faixa" : "fora da faixa"}</span>
+                </p>
+                <div className="mt-1.5 grid grid-cols-2 gap-3">
+                  <span>
+                    <span className="block text-[10.5px] font-semibold uppercase tracking-[0.6px] text-muted">Modelo</span>
+                    {row.measured}
+                  </span>
+                  <span>
+                    <span className="block text-[10.5px] font-semibold uppercase tracking-[0.6px] text-muted">{row.refs.length ? "Literatura" : "Faixa aceita"}</span>
+                    {row.norm}
+                  </span>
+                </div>
+                {row.note && <p className="mt-1.5 text-xs text-muted">{row.note}</p>}
+                <LandmarkSources ids={row.refs} />
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
       {near.length > 0 && (
         <Section title="Fixações musculares próximas">
           <ul className="flex flex-col gap-1.5">
@@ -456,7 +561,7 @@ export function LandmarkCard({ ctl }: { ctl: ViewerController }) {
             Incorreto
           </button>
           {review && (
-            <button type="button" className={chip} onClick={() => ctl.review.update(id, null)}>
+            <button type="button" className={chip} onClick={() => reviewLandmark(id, null)}>
               Limpar
             </button>
           )}
@@ -464,7 +569,7 @@ export function LandmarkCard({ ctl }: { ctl: ViewerController }) {
         <textarea
           value={comment}
           onChange={(event) => setComment(event.target.value)}
-          onBlur={() => review && ctl.review.update(id, { comment: comment || undefined })}
+          onBlur={() => review && reviewLandmark(id, { comment: comment || undefined })}
           placeholder="Comentário (opcional)"
           rows={2}
           className="w-full resize-none rounded-2xl border border-line bg-surface px-3.5 py-2.5 text-sm text-ink outline-none placeholder:text-muted focus:border-ink"

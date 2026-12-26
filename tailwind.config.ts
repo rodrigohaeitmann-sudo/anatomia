@@ -1,7 +1,9 @@
 import type { Config } from "tailwindcss";
 
 /**
- * MamaFlow tokens (same palette as the MamaFlow app): sand paper, white surfaces, ink text, rose accent.
+ * MamaFlow tokens (same palette as the MamaFlow app): sand paper, white surfaces, ink text, rose accent. `muted` and
+ * `rose-deep` are a little darker than there: text in them reads at 4.5:1 or more on every surface of the app.
+ * `faint` is for icons that decorate, never for text.
  * Semantic colours (sage, amber, danger) keep fixed meanings across the app.
  */
 const config: Config = {
@@ -21,10 +23,10 @@ const config: Config = {
         warm: "#F4E9DB",
         ink: { DEFAULT: "#221C20", 2: "#5A5057" },
         "on-ink": "#FCF9F6",
-        muted: "#8C8389",
+        muted: "#6D646A",
         faint: "#B6ADB1",
         line: { DEFAULT: "#E3D8CB", soft: "#EFE7DC" },
-        rose: { DEFAULT: "#B68690", deep: "#8E5C68", tint: "#F4E1E5", bg: "#F8E7E9" },
+        rose: { DEFAULT: "#B68690", deep: "#8A5864", tint: "#F4E1E5", bg: "#F8E7E9" },
         sage: { DEFAULT: "#5C8473", deep: "#3F5E51", tint: "#DDE7E0" },
         amber: { DEFAULT: "#9C6E2E", deep: "#6F4D1E", tint: "#EFDFC4" },
         danger: { DEFAULT: "#A4453E", deep: "#7E332E", tint: "#F0DAD7" },

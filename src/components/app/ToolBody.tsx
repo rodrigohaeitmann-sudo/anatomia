@@ -3,7 +3,11 @@
 import { StructureToggleList } from "@/components/StructureToggleList";
 import { CutPanel } from "@/components/tools/CutPanel";
 import { DissectionPanel } from "@/components/tools/DissectionPanel";
+import { PracticePanel } from "@/components/tools/PracticePanel";
 import { StudyPanel } from "@/components/tools/StudyPanel";
+import { ArPanel } from "./ArPanel";
+import { ComparePanel } from "./ComparePanel";
+import { ReviewPanel } from "./ReviewPanel";
 import { ArmPanel, LayersPanel, NotePanel, ShapePanel } from "./ToolPanels";
 import type { ViewerController } from "./useViewerController";
 
@@ -17,31 +21,23 @@ export function ToolBody({ ctl, wide = false }: { ctl: ViewerController; wide?: 
     case "shape":
       return <ShapePanel ctl={ctl} columns={wide ? 2 : 3} />;
     case "arm":
-      return <ArmPanel ctl={ctl} factCount={wide ? 3 : 2} />;
+      return <ArmPanel ctl={ctl} factCount={wide ? 3 : 2} columns={wide ? 2 : 4} />;
     case "note":
       return <NotePanel ctl={ctl} />;
     case "study":
-      return (
-        <StudyPanel
-          study={ctl.study}
-          onStudy={ctl.setStudy}
-          onSkeleton={ctl.showSkeleton}
-          rulerPoints={ctl.rulerPoints}
-          rulerMm={ctl.rulerMm}
-          onClearRuler={ctl.clearRuler}
-          quiz={ctl.quiz}
-          quizPool={ctl.quizPool}
-          onQuizStart={ctl.startQuiz}
-          onQuizNext={ctl.nextQuiz}
-          onQuizStop={ctl.stopQuiz}
-          review={ctl.review.store}
-          onExportReview={ctl.exportReview}
-        />
-      );
+      return <StudyPanel ctl={ctl} />;
+    case "quiz":
+      return <PracticePanel ctl={ctl} />;
     case "dissection":
       return <DissectionPanel dissection={ctl.dissection} onChange={ctl.setDissection} />;
     case "structures":
       return <StructureToggleList visibility={ctl.visibility} onToggle={ctl.toggleStructure} embedded steps={ctl.stepStructures} allow={ctl.allowed} />;
+    case "compare":
+      return <ComparePanel ctl={ctl} />;
+    case "ar":
+      return <ArPanel ctl={ctl} />;
+    case "review":
+      return <ReviewPanel ctl={ctl} />;
     default:
       return null;
   }

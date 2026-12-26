@@ -18,9 +18,9 @@ import {
   type Zone,
 } from "@/lib/anatomyLayers";
 import { attachmentBody, deltaUnit, fibreRange, loadFibreOffsets } from "@/lib/armPoses";
-import type { PinStore } from "@/lib/pinStore";
-import { useProbe } from "./Guides";
-import { isMesh, mm, recordFor } from "./shared";
+import type { AnnotationEntry } from "@/lib/annotations";
+import type { Landmark } from "@/lib/modelConfig";
+import { beforeSkin, isMesh, mm, recordFor } from "./shared";
 
 // Overlays for the study layers. Everything is positioned in model space (inside the rotated group),
 // from data computed offline on the model's own meshes; nothing anatomical is modelled here.
@@ -40,7 +40,7 @@ export function useLayerBuffers(enabled: boolean) {
   return buffers;
 }
 
-function Tag({ position, children, tone = "slate" }: { position: THREE.Vector3Tuple; children: React.ReactNode; tone?: "slate" | "amber" | "sky" }) {
+export function Tag({ position, children, tone = "slate" }: { position: THREE.Vector3Tuple; children: React.ReactNode; tone?: "slate" | "amber" | "sky" }) {
   const border = tone === "amber" ? "border-[#9C6E2E]/50" : tone === "sky" ? "border-[#221C20]/40" : "border-[#E3D8CB]";
   return (
     <Html position={position} className="pointer-events-none" zIndexRange={[25, 0]}>
@@ -156,7 +156,7 @@ export function AttachmentAreas({ items, buffers, planes, mats = null, onPick }:
 }
 
 // ---- fibre directions -----------------------------------------------------------------------------
-export function FibreLines({ items, buffers, pose = null }: { items: LayerFibre[]; buffers: LayerBuffers | null; pose?: string | null }) {
+export function FibreLines({ items, buffers, planes, pose = null }: { items: LayerFibre[]; buffers: LayerBuffers | null; planes: THREE.Plane[]; pose?: string | null }) {
   // in an arm pose the fibres ride on the deformed muscles (offsets computed offline from the pose deltas)
   const [offsets, setOffsets] = useState<{ pose: string; data: Int16Array } | null>(null);
   useEffect(() => {
@@ -201,7 +201,7 @@ export function FibreLines({ items, buffers, pose = null }: { items: LayerFibre[
   return (
     <group>
       {sets.map((entry) => (
-        <Line key={entry.id} points={entry.points} segments color="#fff1f2" lineWidth={1.4} transparent opacity={0.9} renderOrder={2} raycast={() => undefined} />
+        <Line key={entry.id} points={entry.points} segments color="#fff1f2" lineWidth={1.4} transparent opacity={0.9} clippingPlanes={planes} renderOrder={2} raycast={() => undefined} />
       ))}
     </group>
   );
@@ -209,7 +209,7 @@ export function FibreLines({ items, buffers, pose = null }: { items: LayerFibre[
 
 // ---- computed region (serratus digitation / pectoralis minor slip) ---------------------------------
 /** Highlights one region of a partitioned muscle: an overlay mesh attached to the muscle's own mesh. */
-export function RegionHighlight({ root, structure, labelIndex, buffers }: { root: THREE.Object3D | null; structure: string; labelIndex: number; buffers: LayerBuffers | null }) {
+export function RegionHighlight({ root, structure, labelIndex, buffers, planes }: { root: THREE.Object3D | null; structure: string; labelIndex: number; buffers: LayerBuffers | null; planes: THREE.Plane[] }) {
   const invalidate = useThree((state) => state.invalidate);
   useEffect(() => {
     if (!root || !buffers) return;
@@ -218,7 +218,7 @@ export function RegionHighlight({ root, structure, labelIndex, buffers }: { root
     root.updateMatrixWorld(true);
     const toModel = root.matrixWorld.clone().invert();
     const added: THREE.Mesh[] = [];
-    const material = new THREE.MeshBasicMaterial({ color: "#fbbf24", transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, side: THREE.DoubleSide });
+    const material = new THREE.MeshBasicMaterial({ color: "#fbbf24", transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, side: THREE.DoubleSide, clippingPlanes: planes });
     root.traverse((object) => {
       if (!isMesh(object) || recordFor(object)?.structure !== structure) return;
       const geometry = object.geometry;
@@ -262,34 +262,11 @@ export function RegionHighlight({ root, structure, labelIndex, buffers }: { root
       material.dispose();
       invalidate();
     };
-  }, [root, structure, labelIndex, buffers, invalidate]);
+  }, [root, structure, labelIndex, buffers, planes, invalidate]);
   return null;
 }
 
 // ---- ruler ----------------------------------------------------------------------------------------
-export function Ruler({ points }: { points: [number, number, number][] }) {
-  if (!points.length) return null;
-  const [a, b] = points;
-  const distance = b ? new THREE.Vector3(...a).distanceTo(new THREE.Vector3(...b)) / mm : null;
-  const middle: THREE.Vector3Tuple | null = b ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2] : null;
-  return (
-    <group>
-      {points.map((p, index) => (
-        <mesh key={index} position={p} renderOrder={21}>
-          <sphereGeometry args={[2.2 * mm, 14, 10]} />
-          <meshBasicMaterial color="#38bdf8" depthTest={false} />
-        </mesh>
-      ))}
-      {b && <Line points={[a, b]} color="#38bdf8" lineWidth={2.5} depthTest={false} renderOrder={21} />}
-      {middle && distance !== null && (
-        <Tag position={middle} tone="sky">
-          {distance.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mm
-        </Tag>
-      )}
-    </group>
-  );
-}
-
 // ---- skin markings and perforator zones ----------------------------------------------------------
 function stripGeometry(left: [number, number, number][], right: [number, number, number][]) {
   const positions: number[] = [];
@@ -327,37 +304,47 @@ const markingShort: Record<string, string> = {
   "pt-escapula.angulo-inferior": "Âng. inferior",
 };
 
-/** Small caption beside a marking (no box, so lines and points stay readable); none when its point is behind something. */
-function MarkLabel({ position, text, color, store, id }: { position: THREE.Vector3Tuple; text: string; color: string; store: PinStore; id: string }) {
-  if (useProbe(store, `mark:${id}`, position) !== "front") return null;
-  return (
-    <Html position={position} className="pointer-events-none" zIndexRange={[24, 0]}>
-      <span className="ml-1.5 -translate-y-1/2 whitespace-nowrap rounded bg-white/85 px-1 text-[10px] font-semibold leading-tight shadow-sm" style={{ color, display: "inline-block" }}>
-        {text}
-      </span>
-    </Html>
-  );
+/** Where the name of a line may stand, along it: the overlay takes the first place that is seen. */
+const NAME_AT = [0.12, 0.4, 0.68, 0.94];
+
+/** The names of what is drawn on the skin, for the overlay of the pins, which keeps them from lying over each other. */
+export function skinMarkNames(markings: Marking[], zones: Zone[]): { entry: AnnotationEntry; point: Landmark }[] {
+  const named = (id: string, text: string, color: string, points: Landmark[]) =>
+    points.map((point, index) => ({ entry: { key: `mark:${id}:${index}`, number: 0, text, color, kind: "mark" as const, group: id }, point }));
+  return [
+    ...zones.flatMap((zone) => {
+      const { left, right } = zone.strip;
+      const across = (share: number) => Math.min(Math.round(share * (left.length - 1)), right.length - 1);
+      return named(zone.id, zone.label.split(" (")[1]?.replace(")", "") ?? zone.label, zone.color, [0.5, 0.2, 0.8].map((share) => centre([left[across(share)], right[across(share)]])));
+    }),
+    ...markings.flatMap((item) =>
+      named(item.id, markingShort[item.id] ?? item.label, item.color, item.kind === "line" ? NAME_AT.map((share) => item.points[Math.floor(item.points.length * share)]) : [item.points[0]]),
+    ),
+  ];
 }
 
-export function SkinMarkings({ markings, showLabels, store }: { markings: Marking[]; showLabels: boolean; store: PinStore }) {
+/** Lines and points of the skin: a light edge round each keeps it readable over the skin and over the muscles. */
+export function SkinMarkings({ markings, planes }: { markings: Marking[]; planes: THREE.Plane[] }) {
   return (
     <group>
       {markings.map((item) => {
-        const text = markingShort[item.id] ?? item.label;
         if (item.kind === "line")
           return item.points.length > 1 ? (
             <group key={item.id}>
-              <Line points={item.points} color={item.color} lineWidth={2.2} dashed dashSize={5 * mm} gapSize={3 * mm} renderOrder={6} raycast={() => undefined} />
-              {showLabels && <MarkLabel position={item.points[Math.floor(item.points.length * 0.12)]} text={text} color={item.color} store={store} id={item.id} />}
+              <Line points={item.points} color="#FFFFFF" lineWidth={4.6} transparent opacity={0.85} clippingPlanes={planes} renderOrder={6} raycast={() => undefined} />
+              <Line points={item.points} color={item.color} lineWidth={2.4} dashed dashSize={5 * mm} gapSize={3 * mm} clippingPlanes={planes} renderOrder={6.5} raycast={() => undefined} {...beforeSkin} />
             </group>
           ) : null;
         return (
-          <group key={item.id}>
-            <mesh position={item.points[0]} renderOrder={6} raycast={() => undefined}>
-              <sphereGeometry args={[2.4 * mm, 14, 10]} />
-              <meshBasicMaterial color={item.color} />
+          <group key={item.id} position={item.points[0]}>
+            <mesh renderOrder={6} raycast={() => undefined}>
+              <sphereGeometry args={[2.9 * mm, 14, 10]} />
+              <meshBasicMaterial color="#FFFFFF" side={THREE.BackSide} clippingPlanes={planes} />
             </mesh>
-            {showLabels && <MarkLabel position={item.points[0]} text={text} color={item.color} store={store} id={item.id} />}
+            <mesh renderOrder={6.5} raycast={() => undefined}>
+              <sphereGeometry args={[2.3 * mm, 14, 10]} />
+              <meshBasicMaterial color={item.color} clippingPlanes={planes} />
+            </mesh>
           </group>
         );
       })}
@@ -365,7 +352,7 @@ export function SkinMarkings({ markings, showLabels, store }: { markings: Markin
   );
 }
 
-export function PerforatorZones({ zones, store }: { zones: Zone[]; store: PinStore }) {
+export function PerforatorZones({ zones, planes }: { zones: Zone[]; planes: THREE.Plane[] }) {
   const built = useMemo(
     () =>
       zones.map((zone) => ({
@@ -381,14 +368,13 @@ export function PerforatorZones({ zones, store }: { zones: Zone[]; store: PinSto
       {built.map(({ zone, main, emphasis }) => (
         <group key={zone.id}>
           <mesh geometry={main} renderOrder={7} raycast={() => undefined}>
-            <meshBasicMaterial color={zone.color} transparent opacity={0.32} depthWrite={false} side={THREE.DoubleSide} />
+            <meshBasicMaterial color={zone.color} transparent opacity={0.32} depthWrite={false} side={THREE.DoubleSide} clippingPlanes={planes} />
           </mesh>
           {emphasis && (
             <mesh geometry={emphasis} renderOrder={8} raycast={() => undefined}>
-              <meshBasicMaterial color={zone.color} transparent opacity={0.6} depthWrite={false} side={THREE.DoubleSide} />
+              <meshBasicMaterial color={zone.color} transparent opacity={0.6} depthWrite={false} side={THREE.DoubleSide} clippingPlanes={planes} />
             </mesh>
           )}
-          <MarkLabel position={centre([...zone.strip.left, ...zone.strip.right])} text={zone.label.split(" (")[1]?.replace(")", "") ?? zone.label} color={zone.color} store={store} id={zone.id} />
         </group>
       ))}
     </group>

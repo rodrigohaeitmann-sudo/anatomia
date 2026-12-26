@@ -9,7 +9,7 @@ const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 
 export const metadata: Metadata = {
   title: "MamaFlow Anatomia",
-  description: "Atlas 3D de anatomia e cirurgia mamária: packs guiados, modelo livre, forma da mama, posição do braço, anotações e modo aula.",
+  description: "Atlas 3D de anatomia e cirurgia da mama para estudo e ensino médico: vistas guiadas, modelo livre, forma da mama, posição do braço, operações passo a passo, anotações e modo aula.",
   manifest: `${basePath}/manifest.webmanifest`,
   applicationName: "MamaFlow Anatomia",
   icons: {

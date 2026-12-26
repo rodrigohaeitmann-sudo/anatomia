@@ -10,6 +10,10 @@ export type AppNav = {
   openPack: (packId: string) => void;
   openView: (packId: string, index: number, state?: { breast: string | null; pose: string | null }, replace?: boolean) => void;
   openFree: (structure?: string | null) => void;
+  /** the viewer of a pack with its self-assessment open */
+  practice: (packId: string) => void;
+  /** a view (null: the whole model) with the tool of the specialist review open */
+  review: (packId: string | null, index?: number, state?: { breast: string | null; pose: string | null }) => void;
   continueLast: (present?: boolean) => void;
   openNote: (note: Note) => void;
   presenting: boolean;

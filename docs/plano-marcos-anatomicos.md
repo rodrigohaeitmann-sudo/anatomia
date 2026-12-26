@@ -24,7 +24,7 @@ Esses apps são feitos para ensino geral. Aqui o foco é a cirurgia da mama e da
 | Áreas de origem/inserção sobre os ossos (55) | ✅ | ficha do músculo → "Ver fixações"; aba Estudo → todas as áreas |
 | Porções musculares selecionáveis | ✅ | toque no músculo; ficha → Porções |
 | Ficha "Modelo × literatura" e variações | ✅ | ficha do peitoral maior, grande dorsal, pedículo/nervo toracodorsal, intercostobraquial, vasos intercostais e torácicos internos |
-| Revisão do especialista (confirmar/ajustar/incorreto, exportar JSON) | ✅ | ficha do marco; aba Estudo → Revisão |
+| Revisão do especialista (confirmar/ajustar/incorreto, exportar JSON) | ✅ | ficha do marco; ferramenta Revisão do visualizador, vista a vista; Ajustes → Revisão |
 
 ### Fase 2: calculado sobre as malhas (implementada)
 
@@ -68,8 +68,9 @@ Esses apps são feitos para ensino geral. Aqui o foco é a cirurgia da mama e da
 ## Como revisar
 
 1. Abra a ficha de um marco (toque no ponto) → Confirmar, Ajustar posição (toque no osso) ou Incorreto, com comentário.
-2. Na aba Estudo → Revisão → Exportar revisão (JSON).
-3. Envie o arquivo: as correções entram no build (`scripts/hybrid/build_anatomy_layers.py`) e passam a valer para todos.
+2. Para o resto do modelo, use a ferramenta Revisão: em cada vista, marque-a como conferida ou anote o que está errado, com um toque no lugar. Cada achado tem um estado (aberto, corrigido, mantido como está) e uma resposta.
+3. Em Ajustes → Revisão, Exportar (JSON). Importar o arquivo de outra pessoa junta as duas revisões, sem apagar nada.
+4. Envie o arquivo: as correções entram no build (`scripts/hybrid/build_anatomy_layers.py`) e passam a valer para todos.
 
 ## Reprodução
 

@@ -5,7 +5,7 @@
  * the shape of the breast, not the operation: in the steps they would stay where tissue was removed, so they are not
  * shown there (and not listed).
  */
-import { breastMeshSides } from "@/lib/breastStates";
+import { breastMeshSides, nacMeshes } from "@/lib/breastStates";
 import { stepReplacesOf } from "@/lib/mammaplastySteps";
 import { modelMeshes, modelStructures } from "@/lib/modelConfig";
 
@@ -14,6 +14,7 @@ const structureOf = new Map(modelMeshes.map((mesh) => [mesh.name, mesh.structure
 /** Structures of the operated breast as scanned and the schematic layer. */
 const breastAsScanned = new Set<string>([
   ...[...breastMeshSides].filter(([, sides]) => sides.includes("op") && sides.length === 1).map(([name]) => structureOf.get(name) ?? ""),
+  ...[...nacMeshes].filter(([, mesh]) => mesh.side === "op").map(([name]) => structureOf.get(name) ?? ""),
   ...modelStructures.filter((structure) => structure.schematic).map((structure) => structure.id),
 ]);
 breastAsScanned.delete("");

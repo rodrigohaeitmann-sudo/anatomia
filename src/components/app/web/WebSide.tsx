@@ -1,5 +1,6 @@
 "use client";
 
+import { shortName } from "@/data/packs";
 import { packEntry } from "@/lib/catalog";
 import { useProgress } from "@/lib/store";
 import { Icon, type IconName } from "@/components/ui/Icon";
@@ -59,7 +60,7 @@ export function WebSide({ nav, collapsed = false, onSearch }: { nav: AppNav; col
   }
   return (
     <nav aria-label="Navegação principal" className="flex w-[256px] shrink-0 flex-col gap-1 border-r border-line bg-surface px-3.5 pb-4 pt-5">
-      <button type="button" onClick={() => nav.go({ name: "home" })} className="px-2 pb-5 text-left" aria-label="Início">
+      <button type="button" onClick={() => nav.go({ name: "home" })} className="px-2 pb-5 text-left" title="Início">
         <Brand size={18} />
       </button>
       <button type="button" onClick={onSearch} className="mb-3.5 flex h-10 items-center gap-2.5 rounded-xl border border-line px-3 text-sm text-muted hover:bg-surface-alt">
@@ -78,9 +79,9 @@ export function WebSide({ nav, collapsed = false, onSearch }: { nav: AppNav; col
             if (!entry) return null;
             const seen = progress.visited[packId]?.length ?? 0;
             return (
-              <button key={packId} type="button" onClick={() => nav.openPack(packId)} className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm text-ink-2 hover:bg-surface-alt">
+              <button key={packId} type="button" title={entry.pack.title} onClick={() => nav.openPack(packId)} className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm text-ink-2 hover:bg-surface-alt">
                 <span className="h-[7px] w-[7px] shrink-0 rounded-full bg-rose" />
-                <span className="min-w-0 flex-1 truncate">{entry.pack.title}</span>
+                <span className="min-w-0 flex-1 truncate">{[entry.pack.short?.detail, shortName(entry.pack).title].filter(Boolean).join(" · ")}</span>
                 <span className="text-xs text-muted">
                   {seen}/{entry.pack.views.length}
                 </span>
@@ -98,7 +99,7 @@ export function WebSide({ nav, collapsed = false, onSearch }: { nav: AppNav; col
           <span className="block text-sm font-semibold">Ajustes</span>
           <span className="block truncate text-xs text-muted">Salvo neste aparelho</span>
         </span>
-        <Icon name="more" size={18} color="#8C8389" />
+        <Icon name="more" size={18} color="#6D646A" />
       </button>
     </nav>
   );

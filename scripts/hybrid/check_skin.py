@@ -203,8 +203,8 @@ def main() -> None:
         if value["moved"]:
             failures.append(f"{value['moved']} vértices do abdome movidos pela mama em {sid}")
     for dirname, entry in report["facets"].items():
-        g4 = entry[STATE_IDS[-1]]
-        print(f"{dirname}: {entry['vertices']} vértices, aresta em repouso {entry['restEdgeMedianMm']} mm (p95 {entry['restEdgeP95Mm']}); {STATE_IDS[-1]}: p95 {g4['edgeP95Mm']} mm, máx {g4['edgeMaxMm']} mm, estiramento ×{g4['stretchMax']}")
+        g4 = entry["g4"]
+        print(f"{dirname}: {entry['vertices']} vértices, aresta em repouso {entry['restEdgeMedianMm']} mm (p95 {entry['restEdgeP95Mm']}); g4: p95 {g4['edgeP95Mm']} mm, máx {g4['edgeMaxMm']} mm, estiramento ×{g4['stretchMax']}")
     for dirname, loops in report["borders"].items():
         for loop in loops:
             print(f"{dirname}: borda de {loop['vertices']} vértices em {loop['centreMm']}: ×{loop['lengthRatio']} do contorno liso, dente p95 {loop['sawtoothP95Mm']} mm (máx {loop['sawtoothMaxMm']})")

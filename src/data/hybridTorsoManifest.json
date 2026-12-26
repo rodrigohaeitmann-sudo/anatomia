@@ -31,7 +31,16 @@
       "method": "radial basis displacement field from control points, joint-to-joint map of the arm (body_fit.py)",
       "controls": 682
     },
+    "loosePiecesDropped": 501,
     "localCorrections": {
+      "aortaOnItsSide": {
+        "swapped": [
+          "bp43_FJ1975",
+          "bp43_FJ1961",
+          "bp43_FJ1985",
+          "bp43_FJ1994"
+        ]
+      },
       "companionVeins": {
         "internalThoracicMm": 168,
         "medialToArteryMm": 5.2
@@ -44,17 +53,44 @@
         "behindCartilageMm": 10.3
       },
       "pectoralOrigin": {
-        "forwardMm": 10.7
+        "forwardMm": 10.5
+      },
+      "interpectoral": {
+        "forwardMm": 7.9,
+        "roomMm": 3.4
+      },
+      "clavicularOrigin": {
+        "overMm": 0.6,
+        "vertices": {
+          "Clavicular part of left deltoid": 265,
+          "Clavicular part of left pectoralis major": 107
+        }
+      },
+      "pectoralFascia": {
+        "addedCm2": 17.7,
+        "addedFaces": 191
       },
       "latissimusCrest": {
-        "moveMm": 22.5
+        "moveMm": 21.7
       },
       "thoracodorsal": {
         "arteryEndMm": 3.8,
         "veinMm": 55.3
       },
+      "serratusPosterior": {
+        "inMm": 11.7,
+        "verticesOutside": [
+          894,
+          0
+        ]
+      },
+      "intercostalNerves": {
+        "loweredMm": [
+          7.1,
+          19.7
+        ]
+      },
       "longThoracic": {
-        "moveMm": 57.8,
         "behindMidAxillaryLineMm": 6.0
       },
       "coracobrachialis": {
@@ -71,6 +107,113 @@
         "entryHeight": 1282,
         "fromCoracoidMm": 56.0
       },
+      "intercostobrachial": {
+        "lengthMm": 289
+      },
+      "vesselsAndNerves": {
+        "tubes": 108,
+        "moved": 80,
+        "largestMoveMm": 27.1,
+        "insideBeforeMm": 8100,
+        "insideAfterMm": 28,
+        "deepestAfterMm": 4.3
+      },
+      "lymphNodes": {
+        "nodes": 38,
+        "movedMm": 10.5,
+        "insideMm": {
+          "apical": 3.1,
+          "central": 2.2,
+          "lateral": 0.1,
+          "posterior": 0.0,
+          "anterior": 0.9,
+          "Left interpectoral nodes": 0.0,
+          "Left parasternal nodes": 0.0
+        },
+        "levels": {
+          "anterior": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "posterior": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "lateral": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "central": [
+            2,
+            2,
+            2,
+            2
+          ],
+          "apical": [
+            3,
+            3,
+            3,
+            3,
+            3
+          ]
+        }
+      },
+      "longestGrowth": {
+        "name": "Left subclavian vein",
+        "mm": 6.9
+      },
+      "fasciae": {
+        "Left investing abdominal fascia": {
+          "movedMm": 21.8,
+          "meanMm": 3.9
+        },
+        "Right investing abdominal fascia": {
+          "movedMm": 22.0,
+          "meanMm": 3.9
+        },
+        "Left deltoid fascia": {
+          "movedMm": 9.9,
+          "meanMm": 3.6
+        },
+        "Right deltoid fascia": {
+          "movedMm": 9.9,
+          "meanMm": 3.6
+        },
+        "Left pectoral fascia": {
+          "movedMm": 10.3,
+          "meanMm": 2.5
+        },
+        "Right pectoral fascia": {
+          "movedMm": 10.5,
+          "meanMm": 2.5
+        },
+        "Left clavipectoral fascia": {
+          "movedMm": 40.7,
+          "meanMm": 8.0
+        },
+        "Right clavipectoral fascia": {
+          "movedMm": 40.6,
+          "meanMm": 7.9
+        },
+        "Posterior layer of left thoracolumbar fascia": {
+          "movedMm": 6.9,
+          "meanMm": 1.6
+        },
+        "Posterior layer of right thoracolumbar fascia": {
+          "movedMm": 6.9,
+          "meanMm": 1.5
+        }
+      },
       "skinClearance": {
         "largestPushMm": 4.2,
         "meshes": {
@@ -79,36 +222,42 @@
           "Transverse part of left trapezius": 3.2,
           "Left ulnar nerve": 2.6,
           "Left musculocutaneous nerve": 0.4,
+          "Left second intercostobrachial nerve": 3.0,
           "Left radial nerve": 3.3,
           "Left latissimus dorsi": 0.1,
+          "Left clavipectoral fascia": 1.7,
+          "Left investing abdominal fascia": 0.3,
+          "Right investing abdominal fascia": 0.5,
           "Left ulna": 1.6,
           "Right cephalic vein": 0.5,
           "Right basilic vein": 2.0,
           "Right radial nerve": 4.2,
           "Right ulnar nerve": 1.7,
-          "Right latissimus dorsi": 0.4,
+          "Right second intercostobrachial nerve": 3.7,
+          "Right latissimus dorsi": 0.5,
+          "Right clavipectoral fascia": 2.3,
           "Right ulna": 2.5
         }
       }
     },
     "breastConformation": {
       "left": {
-        "minDepthRatio": 0.539,
-        "maxPosteriorAdvanceMm": 12.4,
-        "columnsCompressedPct": 49.2,
-        "chestWallPointsInsideFatBefore": 1336,
-        "chestWallPointsInsideFatAfter": 204
+        "minDepthRatio": 0.534,
+        "maxPosteriorAdvanceMm": 13.2,
+        "columnsCompressedPct": 47.7,
+        "chestWallPointsInsideFatBefore": 1341,
+        "chestWallPointsInsideFatAfter": 137
       },
       "right": {
-        "minDepthRatio": 0.386,
-        "maxPosteriorAdvanceMm": 16.4,
-        "columnsCompressedPct": 50.5,
-        "chestWallPointsInsideFatBefore": 1952,
-        "chestWallPointsInsideFatAfter": 45
+        "minDepthRatio": 0.387,
+        "maxPosteriorAdvanceMm": 16.5,
+        "columnsCompressedPct": 49.7,
+        "chestWallPointsInsideFatBefore": 1955,
+        "chestWallPointsInsideFatAfter": 39
       }
     }
   },
-  "totalTriangles": 2276406,
+  "totalTriangles": 2233126,
   "landmarks": {
     "frame": "viewer (frame.py): y cranial, z anterior; operative side presented as right, at negative x",
     "nipple": [
@@ -119,7 +268,7 @@
     "breastCenter": [
       -0.3936,
       0.003,
-      0.6237
+      0.6244
     ],
     "breastBounds": {
       "min": [
@@ -136,23 +285,23 @@
     "inframammaryFold": [
       -0.3552,
       -0.4519,
-      0.5832
+      0.5834
     ],
     "latissimusCenter": [
-      -0.356,
-      -0.4863,
-      -0.6813
+      -0.3562,
+      -0.4866,
+      -0.6815
     ],
     "latissimusBounds": {
       "min": [
         -0.9942,
-        -2.1338,
+        -2.1327,
         -1.104
       ],
       "max": [
         0.2965,
         0.7028,
-        -0.3145
+        -0.3201
       ]
     },
     "latissimusAnteriorBorder": [
@@ -168,9 +317,9 @@
       ]
     ],
     "latissimusInferior": [
-      0.2408,
-      -2.1338,
-      -0.5615
+      0.2399,
+      -2.1327,
+      -0.5614
     ],
     "scapulaInferiorAngle": [
       -0.4387,
@@ -188,29 +337,64 @@
       -0.2783
     ],
     "thoracodorsalArteryOrigin": [
-      -0.6187,
-      0.6556,
-      -0.3454
+      -0.6188,
+      0.6586,
+      -0.3414
     ],
     "thoracodorsalArteryDistal": [
-      -0.7366,
-      0.0909,
-      -0.5406
+      -0.7413,
+      0.0926,
+      -0.5403
     ],
     "thoracodorsalNerveDistal": [
-      -0.4693,
-      -0.8244,
-      -0.5837
+      -0.4623,
+      -0.8063,
+      -0.5856
     ],
     "axillaryArteryCenter": [
-      -0.5576,
-      0.83,
-      -0.3013
+      -0.5539,
+      0.8259,
+      -0.3206
     ],
     "skinPaddleCenter": [
       -0.6913,
       -0.387,
       -0.86
+    ],
+    "nodesAnterior": [
+      -0.6145,
+      0.3115,
+      -0.0781
+    ],
+    "nodesPosterior": [
+      -0.662,
+      0.518,
+      -0.3313
+    ],
+    "nodesLateral": [
+      -0.6743,
+      0.6428,
+      -0.3252
+    ],
+    "nodesCentral": [
+      -0.4973,
+      0.6907,
+      -0.3973
+    ],
+    "nodesApical": [
+      -0.395,
+      0.8969,
+      -0.2523
+    ],
+    "nodesInterpectoral": [
+      -0.4816,
+      0.5438,
+      0.029
+    ],
+    "nodesParasternal": [
+      0.037,
+      0.3374,
+      0.2455
     ],
     "unitsPerMm": 0.006953
   },
@@ -268,7 +452,7 @@
       "labelAnchor": [
         -0.4129,
         -0.0735,
-        0.7081
+        0.7089
       ],
       "meshNames": [
         "hra_VH_F_main_lactiferous_sinuses_L",
@@ -281,9 +465,9 @@
       "group": "Mama",
       "visible": true,
       "labelAnchor": [
-        -0.3793,
-        0.0014,
-        0.6295
+        -0.379,
+        -0.003,
+        0.6292
       ],
       "meshNames": [
         "hra_VH_F_fat_L"
@@ -307,14 +491,13 @@
       "group": "Mama",
       "visible": true,
       "labelAnchor": [
-        -0.4742,
-        -0.0806,
-        0.9309
+        -0.4693,
+        -0.0927,
+        0.9181
       ],
       "meshNames": [
         "hra_VH_F_areola_L",
-        "hra_VH_F_nipple_L",
-        "hra_VH_F_areolar_tubercles_L"
+        "hra_VH_F_nipple_L"
       ]
     },
     "contralateral-breast": {
@@ -322,9 +505,9 @@
       "group": "Mama",
       "visible": true,
       "labelAnchor": [
-        1.0249,
-        -0.0565,
-        0.7261
+        0.9877,
+        -0.0572,
+        0.7086
       ],
       "meshNames": [
         "hra_VH_F_suspensory_ligaments_R",
@@ -333,7 +516,6 @@
         "hra_VH_F_main_lactiferous_sinuses_R",
         "hra_VH_F_areola_R",
         "hra_VH_F_nipple_R",
-        "hra_VH_F_areolar_tubercles_R",
         "hra_VH_F_fat_R"
       ]
     },
@@ -370,7 +552,7 @@
       "labelAnchor": [
         -0.3528,
         0.405,
-        0.1238
+        0.1415
       ],
       "meshNames": [
         "bp43_FJ1464M",
@@ -409,9 +591,9 @@
       "group": "Músculos",
       "visible": false,
       "labelAnchor": [
-        0.0005,
-        0.8219,
-        -1.0219
+        0.0326,
+        0.7966,
+        -1.0186
       ],
       "meshNames": [
         "bp43_FJ1520M",
@@ -516,9 +698,9 @@
       "group": "Músculos",
       "visible": false,
       "labelAnchor": [
-        -0.9958,
-        0.8397,
-        -0.5752
+        -1.0184,
+        0.8723,
+        -0.327
       ],
       "meshNames": [
         "bp43_FJ1468M",
@@ -531,9 +713,9 @@
       "group": "Músculos",
       "visible": false,
       "labelAnchor": [
-        -1.0924,
-        0.098,
-        -0.2069
+        -1.094,
+        0.086,
+        -0.201
       ],
       "meshNames": [
         "bp43_FJ1512M",
@@ -632,9 +814,9 @@
       "group": "Músculos",
       "visible": false,
       "labelAnchor": [
-        -0.1025,
-        -0.5512,
-        -0.8802
+        -0.1863,
+        -0.508,
+        -0.8552
       ],
       "meshNames": [
         "bp43_FJ1541M",
@@ -680,9 +862,9 @@
       "group": "Músculos",
       "visible": false,
       "labelAnchor": [
-        1.0865,
-        -0.462,
-        -0.6223
+        1.2102,
+        -0.5174,
+        -0.2368
       ],
       "meshNames": [
         "mirror_bp43_FJ1452M",
@@ -700,9 +882,9 @@
       "group": "Músculos",
       "visible": false,
       "labelAnchor": [
-        1.0988,
-        -0.3668,
-        -0.274
+        1.1163,
+        -0.3007,
+        -0.2309
       ],
       "meshNames": [
         "mirror_bp43_FJ1459M",
@@ -732,16 +914,28 @@
       ]
     },
     "pectoral-fascia": {
-      "label": "Fáscias peitoral e clavipeitoral",
+      "label": "Fáscia peitoral",
       "group": "Fáscias",
       "visible": false,
       "labelAnchor": [
-        -0.2981,
-        0.5204,
-        0.0819
+        -0.3289,
+        0.5295,
+        0.3056
       ],
       "meshNames": [
-        "za_Pectoral_fascial",
+        "za_Pectoral_fascial"
+      ]
+    },
+    "clavipectoral-fascia": {
+      "label": "Fáscia clavipeitoral",
+      "group": "Fáscias",
+      "visible": false,
+      "labelAnchor": [
+        -0.5688,
+        0.5314,
+        -0.1316
+      ],
+      "meshNames": [
         "za_Clavipectoral_fascial"
       ]
     },
@@ -750,9 +944,9 @@
       "group": "Fáscias",
       "visible": false,
       "labelAnchor": [
-        -0.0153,
-        -1.4161,
-        -0.6043
+        0.0817,
+        -1.469,
+        -0.6243
       ],
       "meshNames": [
         "za_Anterior_layer_of_thoracolumbar_fascial",
@@ -765,9 +959,9 @@
       "group": "Fáscias",
       "visible": false,
       "labelAnchor": [
-        -0.9832,
-        0.7317,
-        -0.4573
+        -1.1459,
+        0.8653,
+        -0.6238
       ],
       "meshNames": [
         "za_Deltoid_fascial"
@@ -778,9 +972,9 @@
       "group": "Fáscias",
       "visible": false,
       "labelAnchor": [
-        0.2903,
-        -1.4162,
-        -0.7022
+        0.2904,
+        -1.2121,
+        -0.7326
       ],
       "meshNames": [
         "bp43_FJ7211",
@@ -795,9 +989,9 @@
       "group": "Fáscias",
       "visible": false,
       "labelAnchor": [
-        1.1761,
-        0.4488,
-        -0.1508
+        1.098,
+        0.2832,
+        -0.0331
       ],
       "meshNames": [
         "mirror_za_Pectoral_fascial",
@@ -813,9 +1007,9 @@
       "group": "Vasos",
       "visible": false,
       "labelAnchor": [
-        -0.617,
-        0.8328,
-        -0.2274
+        -0.5695,
+        0.8212,
+        -0.2985
       ],
       "meshNames": [
         "bp43_FJ2217",
@@ -827,9 +1021,9 @@
       "group": "Vasos",
       "visible": false,
       "labelAnchor": [
-        -0.1017,
-        1.0921,
-        -0.2015
+        -0.0974,
+        1.0886,
+        -0.2057
       ],
       "meshNames": [
         "bp43_FJ3479",
@@ -841,18 +1035,14 @@
       "group": "Vasos",
       "visible": false,
       "labelAnchor": [
-        0.9456,
-        0.8729,
-        -0.1924
+        -0.4185,
+        0.7757,
+        -0.1352
       ],
       "meshNames": [
-        "bp43_FJ2361",
         "bp43_FJ2330",
-        "bp43_FJ2263",
         "bp43_FJ2211",
-        "bp43_FJ2282",
         "bp43_FJ2230",
-        "bp43_FJ2304",
         "bp43_FJ2252"
       ]
     },
@@ -861,9 +1051,9 @@
       "group": "Vasos",
       "visible": false,
       "labelAnchor": [
-        -0.5743,
-        0.2308,
-        -0.0429
+        -0.588,
+        0.2231,
+        -0.0368
       ],
       "meshNames": [
         "bp43_FJ2233",
@@ -875,9 +1065,9 @@
       "group": "Vasos",
       "visible": false,
       "labelAnchor": [
-        -0.6841,
-        0.7327,
-        -0.3629
+        -0.6979,
+        0.7202,
+        -0.3994
       ],
       "meshNames": [
         "bp43_FJ2222",
@@ -891,9 +1081,9 @@
       "group": "Vasos",
       "visible": true,
       "labelAnchor": [
-        -0.6559,
-        0.4427,
-        -0.4337
+        -0.666,
+        0.4457,
+        -0.4348
       ],
       "meshNames": [
         "bp43_FJ2253",
@@ -905,9 +1095,9 @@
       "group": "Vasos",
       "visible": false,
       "labelAnchor": [
-        -0.9085,
-        0.7273,
-        -0.2719
+        -0.8543,
+        0.7418,
+        -0.3178
       ],
       "meshNames": [
         "bp43_FJ2212",
@@ -921,9 +1111,9 @@
       "group": "Vasos",
       "visible": false,
       "labelAnchor": [
-        -1.2171,
-        -0.438,
-        -0.1861
+        -1.2165,
+        -0.4281,
+        -0.1896
       ],
       "meshNames": [
         "bp43_FJ2220",
@@ -938,9 +1128,9 @@
       "group": "Vasos",
       "visible": false,
       "labelAnchor": [
-        -0.0538,
-        -0.2138,
-        0.3678
+        -0.0486,
+        -0.21,
+        0.3432
       ],
       "meshNames": [
         "bp43_FJ1972",
@@ -956,9 +1146,9 @@
       "group": "Vasos",
       "visible": false,
       "labelAnchor": [
-        0.1139,
-        -0.1826,
-        -0.4092
+        0.2872,
+        -0.188,
+        -0.3669
       ],
       "meshNames": [
         "bp43_FJ1994",
@@ -982,9 +1172,9 @@
       "group": "Vasos",
       "visible": false,
       "labelAnchor": [
-        -0.316,
-        1.0089,
-        -0.7391
+        -0.3112,
+        1.0057,
+        -0.7319
       ],
       "meshNames": [
         "bp43_FJ2232",
@@ -999,9 +1189,9 @@
       "group": "Vasos",
       "visible": false,
       "labelAnchor": [
-        0.0065,
-        -1.7638,
-        0.479
+        0.0072,
+        -1.7634,
+        0.4768
       ],
       "meshNames": [
         "bp43_FJ3511",
@@ -1026,9 +1216,9 @@
       "group": "Vasos",
       "visible": false,
       "labelAnchor": [
-        1.5253,
-        0.0515,
-        -0.2701
+        1.26,
+        0.0205,
+        -0.0382
       ],
       "meshNames": [
         "mirror_bp43_FJ2220",
@@ -1037,6 +1227,7 @@
         "mirror_bp43_FJ1972",
         "mirror_bp43_FJ2233",
         "mirror_bp43_FJ2219",
+        "mirror_bp43_FJ2330",
         "mirror_bp43_FJ2212",
         "mirror_bp43_FJ1988",
         "mirror_bp43_FJ2213",
@@ -1054,15 +1245,18 @@
         "mirror_bp43_FJ1973",
         "mirror_bp43_FJ1977",
         "mirror_bp43_FJ1987",
+        "mirror_bp43_FJ2211",
         "mirror_bp43_FJ2239",
         "mirror_bp43_FJ2222",
         "mirror_bp43_FJ2246",
+        "mirror_bp43_FJ2230",
         "mirror_bp43_FJ1986",
         "mirror_bp43_FJ2221",
         "mirror_bp43_FJ2240",
         "mirror_bp43_FJ2256",
         "mirror_bp43_FJ3479",
         "mirror_bp43_FJ2247",
+        "mirror_bp43_FJ2252",
         "mirror_bp43_FJ3486",
         "mirror_bp43_FJ2257",
         "mirror_bp43_FJ1970",
@@ -1083,9 +1277,9 @@
       "group": "Nervos",
       "visible": true,
       "labelAnchor": [
-        -0.5583,
-        -0.2709,
-        -0.7376
+        -0.5825,
+        -0.2285,
+        -0.7353
       ],
       "meshNames": [
         "bp43_FJ4256"
@@ -1096,9 +1290,9 @@
       "group": "Nervos",
       "visible": false,
       "labelAnchor": [
-        -0.4516,
-        0.7438,
-        -0.3096
+        -0.5586,
+        0.6085,
+        -0.3485
       ],
       "meshNames": [
         "bp43_FJ4222"
@@ -1109,9 +1303,9 @@
       "group": "Nervos",
       "visible": false,
       "labelAnchor": [
-        -0.3278,
-        0.4436,
-        0.0904
+        -0.3339,
+        0.4482,
+        0.0917
       ],
       "meshNames": [
         "bp43_FJ4223",
@@ -1123,9 +1317,9 @@
       "group": "Nervos",
       "visible": false,
       "labelAnchor": [
-        -0.834,
-        0.5489,
-        -0.3643
+        -0.8447,
+        -0.0381,
+        -0.3404
       ],
       "meshNames": [
         "bp43_FJ4185"
@@ -1136,9 +1330,9 @@
       "group": "Nervos",
       "visible": false,
       "labelAnchor": [
-        -0.5635,
-        -0.0581,
-        -0.1143
+        -0.6103,
+        -0.154,
+        -0.1574
       ],
       "meshNames": [
         "bp43_FJ4197",
@@ -1165,8 +1359,8 @@
       "visible": false,
       "labelAnchor": [
         -0.229,
-        1.1819,
-        -0.4834
+        1.1846,
+        -0.485
       ],
       "meshNames": [
         "bp43_FJ4264",
@@ -1191,9 +1385,9 @@
       "group": "Nervos",
       "visible": false,
       "labelAnchor": [
-        -1.1157,
-        -0.3272,
-        -0.2263
+        -1.3524,
+        -0.2976,
+        -0.2318
       ],
       "meshNames": [
         "bp43_FJ4240",
@@ -1210,9 +1404,9 @@
       "group": "Nervos",
       "visible": false,
       "labelAnchor": [
-        1.1066,
-        0.2031,
-        -0.1838
+        1.1526,
+        0.1489,
+        -0.2614
       ],
       "meshNames": [
         "mirror_bp43_FJ4240",
@@ -1265,9 +1459,9 @@
       "group": "Linfáticos",
       "visible": false,
       "labelAnchor": [
-        -0.499,
-        0.4708,
-        -0.0769
+        -0.5074,
+        0.5797,
+        -0.0057
       ],
       "meshNames": [
         "za_Anterior_axillary_nodesl",
@@ -1433,7 +1627,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA13337",
       "sourceId": "FJ1452M",
-      "triangles": 44730
+      "triangles": 44684
     },
     {
       "name": "bp43_FJ1451M",
@@ -1444,7 +1638,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA9756",
       "sourceId": "FJ1451M",
-      "triangles": 29678
+      "triangles": 29498
     },
     {
       "name": "bp43_FJ1451",
@@ -1455,7 +1649,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA9756",
       "sourceId": "FJ1451",
-      "triangles": 29678
+      "triangles": 29502
     },
     {
       "name": "bp43_FJ1455M",
@@ -1466,7 +1660,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA9757",
       "sourceId": "FJ1455M",
-      "triangles": 26950
+      "triangles": 26918
     },
     {
       "name": "bp43_FJ1455",
@@ -1477,7 +1671,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA9757",
       "sourceId": "FJ1455",
-      "triangles": 26950
+      "triangles": 26918
     },
     {
       "name": "bp43_FJ1454M",
@@ -1488,7 +1682,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA9758",
       "sourceId": "FJ1454M",
-      "triangles": 26164
+      "triangles": 26110
     },
     {
       "name": "bp43_FJ1454",
@@ -1499,7 +1693,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA9758",
       "sourceId": "FJ1454",
-      "triangles": 26164
+      "triangles": 26110
     },
     {
       "name": "bp43_FJ1459M",
@@ -1510,7 +1704,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA13399",
       "sourceId": "FJ1459M",
-      "triangles": 24606
+      "triangles": 24604
     },
     {
       "name": "bp43_FJ1994",
@@ -1520,8 +1714,9 @@
       "sourceName": "Set of anterior intercostal veins",
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA70839",
-      "sourceId": "FJ1994",
-      "triangles": 38814
+      "sourceId": "FJ1985",
+      "derived": "Conjuntos dos dois lados trocados, cada um em espelho: o modelo mostra a fonte espelhada, e quem cruza a coluna, vindo da aorta, são as artérias do lado direito.",
+      "triangles": 37864
     },
     {
       "name": "bp43_FJ1961",
@@ -1531,8 +1726,9 @@
       "sourceName": "Set of posterior intercostal arteries",
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA63822",
-      "sourceId": "FJ1961",
-      "triangles": 37964
+      "sourceId": "FJ1975",
+      "derived": "Conjuntos dos dois lados trocados, cada um em espelho: o modelo mostra a fonte espelhada, e quem cruza a coluna, vindo da aorta, são as artérias do lado direito.",
+      "triangles": 35040
     },
     {
       "name": "bp43_FJ1985",
@@ -1542,8 +1738,9 @@
       "sourceName": "Set of anterior intercostal veins",
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA70839",
-      "sourceId": "FJ1985",
-      "triangles": 37874
+      "sourceId": "FJ1994",
+      "derived": "Conjuntos dos dois lados trocados, cada um em espelho: o modelo mostra a fonte espelhada, e quem cruza a coluna, vindo da aorta, são as artérias do lado direito.",
+      "triangles": 38814
     },
     {
       "name": "bp43_FJ1975",
@@ -1553,8 +1750,9 @@
       "sourceName": "Set of posterior intercostal arteries",
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA63822",
-      "sourceId": "FJ1975",
-      "triangles": 35050
+      "sourceId": "FJ1961",
+      "derived": "Conjuntos dos dois lados trocados, cada um em espelho: o modelo mostra a fonte espelhada, e quem cruza a coluna, vindo da aorta, são as artérias do lado direito.",
+      "triangles": 37964
     },
     {
       "name": "bp43_FJ3279",
@@ -1587,6 +1785,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA13326",
       "sourceId": "FJ2220",
+      "derived": "Trajeto levado ao sulco deltopeitoral (na fonte a veia atravessa o peitoral maior).",
       "triangles": 22874
     },
     {
@@ -1598,6 +1797,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA22910",
       "sourceId": "FJ2218",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 18338
     },
     {
@@ -1609,7 +1809,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA13406",
       "sourceId": "FJ1541M",
-      "triangles": 13164
+      "triangles": 13162
     },
     {
       "name": "bp43_FJ3636",
@@ -1620,6 +1820,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA14735",
       "sourceId": "FJ3636",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 12498
     },
     {
@@ -1642,7 +1843,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA33583",
       "sourceId": "FJ1520M",
-      "triangles": 10530
+      "triangles": 10426
     },
     {
       "name": "bp43_FJ3233",
@@ -1719,7 +1920,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA13376",
       "sourceId": "FJ1456M",
-      "triangles": 9468
+      "triangles": 9278
     },
     {
       "name": "bp43_FJ1456",
@@ -1730,7 +1931,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA13375",
       "sourceId": "FJ1456",
-      "triangles": 9468
+      "triangles": 9278
     },
     {
       "name": "bp43_FJ1542M",
@@ -1741,7 +1942,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA13404",
       "sourceId": "FJ1542M",
-      "triangles": 9066
+      "triangles": 9004
     },
     {
       "name": "bp43_FJ3635",
@@ -1752,6 +1953,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA15370",
       "sourceId": "FJ3635",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 8920
     },
     {
@@ -1862,7 +2064,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA13382",
       "sourceId": "FJ1536M",
-      "triangles": 7202
+      "triangles": 7184
     },
     {
       "name": "bp43_FJ1464M",
@@ -1873,7 +2075,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA79980",
       "sourceId": "FJ1464M",
-      "triangles": 7114
+      "triangles": 7102
     },
     {
       "name": "bp43_FJ1464",
@@ -1884,7 +2086,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA79979",
       "sourceId": "FJ1464",
-      "triangles": 7114
+      "triangles": 7102
     },
     {
       "name": "bp43_FJ1521M",
@@ -1972,7 +2174,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA32541",
       "sourceId": "FJ1532M",
-      "triangles": 3394
+      "triangles": 3390
     },
     {
       "name": "bp43_FJ3178",
@@ -1983,7 +2185,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA7487",
       "sourceId": "FJ3178",
-      "triangles": 4646
+      "triangles": 4624
     },
     {
       "name": "bp43_FJ2232",
@@ -1994,6 +2196,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA10552",
       "sourceId": "FJ2232",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 4532
     },
     {
@@ -2005,7 +2208,8 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA37071",
       "sourceId": "FJ4240",
-      "triangles": 4474
+      "derived": "Trajeto levado para a frente do redondo maior e do grande dorsal e sob a borda inferior dos seus tendões (na fonte o nervo os atravessa).",
+      "triangles": 4472
     },
     {
       "name": "bp43_FJ1554M",
@@ -2016,7 +2220,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA33585",
       "sourceId": "FJ1554M",
-      "triangles": 4460
+      "triangles": 4394
     },
     {
       "name": "bp43_FJ4258",
@@ -2027,6 +2231,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA37321",
       "sourceId": "FJ4258",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 4406
     },
     {
@@ -2038,7 +2243,8 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA37068",
       "sourceId": "FJ4224",
-      "triangles": 4372
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
+      "triangles": 4058
     },
     {
       "name": "bp43_FJ3262",
@@ -2060,6 +2266,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA76304",
       "sourceId": "FJ1972",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 3642
     },
     {
@@ -2071,6 +2278,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA71212",
       "sourceId": "FJ2233",
+      "derived": "Trajeto levado à borda lateral do peitoral menor.",
       "triangles": 3640
     },
     {
@@ -2082,18 +2290,8 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA22692",
       "sourceId": "FJ2219",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 3470
-    },
-    {
-      "name": "bp43_FJ2361",
-      "structure": "thoracoacromial-vessels",
-      "tissue": "artery",
-      "source": "BodyParts3D 4.3",
-      "sourceName": "Pectoral branch of right thoraco-acromial artery",
-      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
-      "fma": "FMA23063",
-      "sourceId": "FJ2361",
-      "triangles": 3400
     },
     {
       "name": "bp43_FJ2330",
@@ -2104,6 +2302,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA23064",
       "sourceId": "FJ2330",
+      "derived": "Trajeto levado ao plano entre os dois peitorais (na fonte o ramo atravessa o peitoral menor).",
       "triangles": 3376
     },
     {
@@ -2137,6 +2336,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA22683",
       "sourceId": "FJ2212",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 3272
     },
     {
@@ -2160,6 +2360,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA4786",
       "sourceId": "FJ1988",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 3236
     },
     {
@@ -2182,6 +2383,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA77955",
       "sourceId": "FJ2213",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 3040
     },
     {
@@ -2293,7 +2495,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA37698",
       "sourceId": "FJ1477M",
-      "triangles": 2606
+      "triangles": 2602
     },
     {
       "name": "bp43_FJ3175",
@@ -2326,6 +2528,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA4077",
       "sourceId": "FJ1979",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 2564
     },
     {
@@ -2359,7 +2562,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA8248",
       "sourceId": "FJ3345",
-      "triangles": 2450
+      "triangles": 2444
     },
     {
       "name": "bp43_FJ3174",
@@ -2381,6 +2584,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA22676",
       "sourceId": "FJ1976",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 2350
     },
     {
@@ -2414,6 +2618,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA65295",
       "sourceId": "FJ4223",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 2300
     },
     {
@@ -2436,6 +2641,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA4083",
       "sourceId": "FJ1971",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 2270
     },
     {
@@ -2491,7 +2697,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA13384",
       "sourceId": "FJ1537M",
-      "triangles": 2206
+      "triangles": 2204
     },
     {
       "name": "bp43_FJ2217",
@@ -2502,6 +2708,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA13331",
       "sourceId": "FJ2217",
+      "derived": "Trajeto recuado para trás do tendão do peitoral menor (na fonte a veia passa à frente dele).",
       "triangles": 2110
     },
     {
@@ -2513,6 +2720,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA66322",
       "sourceId": "FJ2253",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 2104
     },
     {
@@ -2535,6 +2743,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA65292",
       "sourceId": "FJ4256",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 2068
     },
     {
@@ -2568,6 +2777,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA50860",
       "sourceId": "FJ2250",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 1974
     },
     {
@@ -2590,6 +2800,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA10681",
       "sourceId": "FJ2251",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 1928
     },
     {
@@ -2601,7 +2812,8 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA24105",
       "sourceId": "FJ4264",
-      "triangles": 1794
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
+      "triangles": 1776
     },
     {
       "name": "bp43_FJ1513M",
@@ -2612,7 +2824,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA34685",
       "sourceId": "FJ1513M",
-      "triangles": 1900
+      "triangles": 1858
     },
     {
       "name": "bp43_FJ1512M",
@@ -2623,7 +2835,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA37685",
       "sourceId": "FJ1512M",
-      "triangles": 1856
+      "triangles": 1842
     },
     {
       "name": "bp43_FJ1447M",
@@ -2634,7 +2846,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA34691",
       "sourceId": "FJ1447M",
-      "triangles": 1846
+      "triangles": 1808
     },
     {
       "name": "bp43_FJ1447",
@@ -2645,7 +2857,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA34690",
       "sourceId": "FJ1447",
-      "triangles": 1846
+      "triangles": 1808
     },
     {
       "name": "bp43_FJ2216",
@@ -2656,6 +2868,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA22656",
       "sourceId": "FJ2216",
+      "derived": "Trajeto recuado para trás do tendão do peitoral menor (na fonte a veia passa à frente dele).",
       "triangles": 1800
     },
     {
@@ -2667,7 +2880,8 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA45241",
       "sourceId": "FJ4275",
-      "triangles": 1708
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
+      "triangles": 1700
     },
     {
       "name": "bp43_FJ3158",
@@ -2689,6 +2903,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA65416",
       "sourceId": "FJ4244",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 1680
     },
     {
@@ -2734,7 +2949,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA13411",
       "sourceId": "FJ1460M",
-      "triangles": 1640
+      "triangles": 1628
     },
     {
       "name": "bp43_FJ1479M",
@@ -2745,7 +2960,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA37700",
       "sourceId": "FJ1479M",
-      "triangles": 1588
+      "triangles": 1586
     },
     {
       "name": "bp43_FJ4185",
@@ -2756,7 +2971,8 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA65908",
       "sourceId": "FJ4185",
-      "triangles": 1568
+      "derived": "Trajeto refeito: sai do 2º espaço intercostal, cruza a axila abaixo da veia axilar e termina sob a pele medial do braço (na fonte ele passa atrás da veia e entra no bíceps).",
+      "triangles": 3888
     },
     {
       "name": "bp43_FJ4222",
@@ -2767,8 +2983,8 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA79667",
       "sourceId": "FJ4222",
-      "derived": "Trajeto recuado para a linha axilar média, sobre o serrátil (na fonte ele desce à frente dos vasos torácicos laterais).",
-      "triangles": 1560
+      "derived": "Trajeto refeito: atrás do plexo e dos vasos e pela linha axilar média, sobre o serrátil (na fonte ele desce à frente deles).",
+      "triangles": 3360
     },
     {
       "name": "bp43_FJ3343",
@@ -2779,7 +2995,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA8194",
       "sourceId": "FJ3343",
-      "triangles": 1546
+      "triangles": 1534
     },
     {
       "name": "bp43_FJ1973",
@@ -2801,7 +3017,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA45875",
       "sourceId": "FJ1446M",
-      "triangles": 1536
+      "triangles": 1532
     },
     {
       "name": "bp43_FJ1446",
@@ -2812,7 +3028,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA45874",
       "sourceId": "FJ1446",
-      "triangles": 1536
+      "triangles": 1532
     },
     {
       "name": "bp43_FJ3254",
@@ -2834,7 +3050,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA37687",
       "sourceId": "FJ1478M",
-      "triangles": 1426
+      "triangles": 1416
     },
     {
       "name": "bp43_FJ3667M",
@@ -2867,6 +3083,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA4654",
       "sourceId": "FJ1977",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 1334
     },
     {
@@ -2878,7 +3095,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA34683",
       "sourceId": "FJ1467M",
-      "triangles": 1300
+      "triangles": 1294
     },
     {
       "name": "bp43_FJ4197",
@@ -2889,6 +3106,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA6752",
       "sourceId": "FJ4197",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 1188
     },
     {
@@ -2944,6 +3162,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA45243",
       "sourceId": "FJ4280",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 1130
     },
     {
@@ -2977,18 +3196,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA32552",
       "sourceId": "FJ1507M",
-      "triangles": 1042
-    },
-    {
-      "name": "bp43_FJ2263",
-      "structure": "thoracoacromial-vessels",
-      "tissue": "artery",
-      "source": "BodyParts3D 4.3",
-      "sourceName": "Acromial branch of right thoraco-acromial artery",
-      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
-      "fma": "FMA23068",
-      "sourceId": "FJ2263",
-      "triangles": 996
+      "triangles": 1016
     },
     {
       "name": "bp43_FJ1987",
@@ -2999,6 +3207,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA4951",
       "sourceId": "FJ1987",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 978
     },
     {
@@ -3010,6 +3219,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA23069",
       "sourceId": "FJ2211",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 974
     },
     {
@@ -3043,6 +3253,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA7013",
       "sourceId": "FJ4266",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 956
     },
     {
@@ -3054,6 +3265,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA77950",
       "sourceId": "FJ2222",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 950
     },
     {
@@ -3076,6 +3288,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA65306",
       "sourceId": "FJ4242",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 916
     },
     {
@@ -3087,7 +3300,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA32545",
       "sourceId": "FJ1506M",
-      "triangles": 878
+      "triangles": 854
     },
     {
       "name": "bp43_FJ1500M",
@@ -3109,7 +3322,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA37696",
       "sourceId": "FJ1480M",
-      "triangles": 832
+      "triangles": 830
     },
     {
       "name": "bp43_FJ4213",
@@ -3123,17 +3336,6 @@
       "triangles": 824
     },
     {
-      "name": "bp43_FJ2282",
-      "structure": "thoracoacromial-vessels",
-      "tissue": "artery",
-      "source": "BodyParts3D 4.3",
-      "sourceName": "Deltoid branch of right thoraco-acromial artery",
-      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
-      "fma": "FMA23072",
-      "sourceId": "FJ2282",
-      "triangles": 812
-    },
-    {
       "name": "bp43_FJ2246",
       "structure": "subscapular-vessels",
       "tissue": "artery",
@@ -3142,6 +3344,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA66551",
       "sourceId": "FJ2246",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 790
     },
     {
@@ -3153,6 +3356,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA23073",
       "sourceId": "FJ2230",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 788
     },
     {
@@ -3164,6 +3368,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA4797",
       "sourceId": "FJ1986",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 786
     },
     {
@@ -3197,6 +3402,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA23181",
       "sourceId": "FJ2221",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 762
     },
     {
@@ -3252,7 +3458,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA7886",
       "sourceId": "FJ3335",
-      "triangles": 658
+      "triangles": 656
     },
     {
       "name": "bp43_FJ3337",
@@ -3285,6 +3491,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA69319",
       "sourceId": "FJ3479",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 646
     },
     {
@@ -3351,6 +3558,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA23115",
       "sourceId": "FJ2247",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 520
     },
     {
@@ -3373,18 +3581,8 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA79671",
       "sourceId": "FJ4241",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 488
-    },
-    {
-      "name": "bp43_FJ2304",
-      "structure": "thoracoacromial-vessels",
-      "tissue": "artery",
-      "source": "BodyParts3D 4.3",
-      "sourceName": "Trunk of right thoraco-acromial artery",
-      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
-      "fma": "FMA66563",
-      "sourceId": "FJ2304",
-      "triangles": 472
     },
     {
       "name": "bp43_FJ2252",
@@ -3395,6 +3593,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA66564",
       "sourceId": "FJ2252",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 468
     },
     {
@@ -3417,7 +3616,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA37666",
       "sourceId": "FJ1488M",
-      "triangles": 444
+      "triangles": 440
     },
     {
       "name": "bp43_FJ3486",
@@ -3428,6 +3627,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA4763",
       "sourceId": "FJ3486",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 434
     },
     {
@@ -3439,6 +3639,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA65362",
       "sourceId": "FJ4290",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 428
     },
     {
@@ -3461,6 +3662,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA65366",
       "sourceId": "FJ4276",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 350
     },
     {
@@ -3472,6 +3674,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA45239",
       "sourceId": "FJ4274",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 348
     },
     {
@@ -3483,6 +3686,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA7023",
       "sourceId": "FJ4245",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 344
     },
     {
@@ -3494,7 +3698,8 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA65364",
       "sourceId": "FJ4273",
-      "triangles": 330
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
+      "triangles": 314
     },
     {
       "name": "bp43_FJ1970",
@@ -3615,6 +3820,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA20689",
       "sourceId": "FJ3511",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 6824
     },
     {
@@ -3626,6 +3832,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA21164",
       "sourceId": "FJ3512",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 7466
     },
     {
@@ -3637,6 +3844,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA20736",
       "sourceId": "FJ3529",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 2622
     },
     {
@@ -3648,6 +3856,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA44341",
       "sourceId": "FJ2122",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 1470
     },
     {
@@ -3659,6 +3868,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA69391",
       "sourceId": "FJ3466",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 462
     },
     {
@@ -3670,6 +3880,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA18886",
       "sourceId": "FJ3484",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 670
     },
     {
@@ -3714,6 +3925,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA20688",
       "sourceId": "FJ3604",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 6888
     },
     {
@@ -3725,6 +3937,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA21163",
       "sourceId": "FJ3605",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 7790
     },
     {
@@ -3736,6 +3949,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA3988",
       "sourceId": "FJ1936",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 2252
     },
     {
@@ -3759,6 +3973,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA69390",
       "sourceId": "FJ3567",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 396
     },
     {
@@ -3770,6 +3985,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA18885",
       "sourceId": "FJ3568",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 724
     },
     {
@@ -3803,7 +4019,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "fma": "FMA13359",
       "sourceId": "FMA13359",
-      "triangles": 56846
+      "triangles": 56806
     },
     {
       "name": "za_Pectoral_fascial",
@@ -3812,16 +4028,18 @@
       "source": "Z-Anatomy",
       "sourceName": "Left pectoral fascia",
       "license": "CC BY-SA 4.0",
-      "triangles": 2709
+      "derived": "Lâmina assentada de novo sobre os músculos que cobre (na fonte ela acompanha os músculos de outro corpo).",
+      "triangles": 5877
     },
     {
       "name": "za_Clavipectoral_fascial",
-      "structure": "pectoral-fascia",
+      "structure": "clavipectoral-fascia",
       "tissue": "fascia",
       "source": "Z-Anatomy",
       "sourceName": "Left clavipectoral fascia",
       "license": "CC BY-SA 4.0",
-      "triangles": 1280
+      "derived": "Lâmina assentada de novo sobre os músculos que cobre (na fonte ela acompanha os músculos de outro corpo).",
+      "triangles": 5267
     },
     {
       "name": "za_Anterior_layer_of_thoracolumbar_fascial",
@@ -3848,7 +4066,8 @@
       "source": "Z-Anatomy",
       "sourceName": "Posterior layer of left thoracolumbar fascia",
       "license": "CC BY-SA 4.0",
-      "triangles": 313
+      "derived": "Lâmina assentada de novo sobre os músculos que cobre (na fonte ela acompanha os músculos de outro corpo).",
+      "triangles": 3695
     },
     {
       "name": "za_Deltoid_fascial",
@@ -3857,7 +4076,8 @@
       "source": "Z-Anatomy",
       "sourceName": "Left deltoid fascia",
       "license": "CC BY-SA 4.0",
-      "triangles": 3541
+      "derived": "Lâmina assentada de novo sobre os músculos que cobre (na fonte ela acompanha os músculos de outro corpo).",
+      "triangles": 4897
     },
     {
       "name": "za_Anterior_axillary_nodesl",
@@ -3866,7 +4086,8 @@
       "source": "Z-Anatomy",
       "sourceName": "Left anterior axillary nodes",
       "license": "CC BY-SA 4.0",
-      "triangles": 1008
+      "derived": "Linfonodos refeitos ao longo dos vasos que cada grupo acompanha (na fonte, os grupos axilares não ficam onde o nome diz). Tamanho e número são de desenho.",
+      "triangles": 1260
     },
     {
       "name": "za_Posterior_axillary_nodesl",
@@ -3875,7 +4096,8 @@
       "source": "Z-Anatomy",
       "sourceName": "Left posterior axillary nodes",
       "license": "CC BY-SA 4.0",
-      "triangles": 1008
+      "derived": "Linfonodos refeitos ao longo dos vasos que cada grupo acompanha (na fonte, os grupos axilares não ficam onde o nome diz). Tamanho e número são de desenho.",
+      "triangles": 1512
     },
     {
       "name": "za_Lateral_axillary_nodesl",
@@ -3884,7 +4106,8 @@
       "source": "Z-Anatomy",
       "sourceName": "Left lateral axillary nodes",
       "license": "CC BY-SA 4.0",
-      "triangles": 336
+      "derived": "Linfonodos refeitos ao longo dos vasos que cada grupo acompanha (na fonte, os grupos axilares não ficam onde o nome diz). Tamanho e número são de desenho.",
+      "triangles": 1260
     },
     {
       "name": "za_Central_axillary_nodesl",
@@ -3893,7 +4116,8 @@
       "source": "Z-Anatomy",
       "sourceName": "Left central axillary nodes",
       "license": "CC BY-SA 4.0",
-      "triangles": 336
+      "derived": "Linfonodos refeitos ao longo dos vasos que cada grupo acompanha (na fonte, os grupos axilares não ficam onde o nome diz). Tamanho e número são de desenho.",
+      "triangles": 1008
     },
     {
       "name": "za_Apical_axillary_nodesl",
@@ -3902,7 +4126,8 @@
       "source": "Z-Anatomy",
       "sourceName": "Left apical axillary nodes",
       "license": "CC BY-SA 4.0",
-      "triangles": 336
+      "derived": "Linfonodos refeitos ao longo dos vasos que cada grupo acompanha (na fonte, os grupos axilares não ficam onde o nome diz). Tamanho e número são de desenho.",
+      "triangles": 1260
     },
     {
       "name": "za_Interpectoral_nodesl",
@@ -3911,7 +4136,8 @@
       "source": "Z-Anatomy",
       "sourceName": "Left interpectoral nodes",
       "license": "CC BY-SA 4.0",
-      "triangles": 840
+      "derived": "Linfonodos refeitos ao longo dos vasos que cada grupo acompanha (na fonte, os grupos axilares não ficam onde o nome diz). Tamanho e número são de desenho.",
+      "triangles": 1260
     },
     {
       "name": "za_Parasternal_nodesl",
@@ -3920,7 +4146,8 @@
       "source": "Z-Anatomy",
       "sourceName": "Left parasternal nodes",
       "license": "CC BY-SA 4.0",
-      "triangles": 1344
+      "derived": "Linfonodos refeitos ao longo dos vasos que cada grupo acompanha (na fonte, os grupos axilares não ficam onde o nome diz). Tamanho e número são de desenho.",
+      "triangles": 2016
     },
     {
       "name": "za_Lateral_pectoral_nervel",
@@ -3929,6 +4156,7 @@
       "source": "Z-Anatomy",
       "sourceName": "Left lateral pectoral nerve",
       "license": "CC BY-SA 4.0",
+      "derived": "Trajeto levado ao plano entre os dois peitorais (na fonte o nervo corre à frente do peitoral maior).",
       "triangles": 7200
     },
     {
@@ -4001,7 +4229,8 @@
       "source": "Z-Anatomy",
       "sourceName": "Left investing abdominal fascia",
       "license": "CC BY-SA 4.0",
-      "triangles": 11106
+      "derived": "Lâmina assentada de novo sobre os músculos que cobre (na fonte ela acompanha os músculos de outro corpo).",
+      "triangles": 25910
     },
     {
       "name": "za_Investing_abdominal_fasciar",
@@ -4010,7 +4239,8 @@
       "source": "Z-Anatomy",
       "sourceName": "Right investing abdominal fascia",
       "license": "CC BY-SA 4.0",
-      "triangles": 11106
+      "derived": "Lâmina assentada de novo sobre os músculos que cobre (na fonte ela acompanha os músculos de outro corpo).",
+      "triangles": 25902
     },
     {
       "name": "za_Sternocleidomastoid_musclel",
@@ -4091,7 +4321,8 @@
       "source": "Z-Anatomy",
       "sourceName": "Trunk of left third intercostal nerve",
       "license": "CC BY-SA 4.0",
-      "triangles": 4032
+      "derived": "Trajeto levado ao sulco da sua costela, abaixo da artéria intercostal (na fonte, com outras costelas, ele corria pela borda superior).",
+      "triangles": 2544
     },
     {
       "name": "za_Intercostal_nerve_4l",
@@ -4100,7 +4331,8 @@
       "source": "Z-Anatomy",
       "sourceName": "Trunk of left fourth intercostal nerve",
       "license": "CC BY-SA 4.0",
-      "triangles": 4896
+      "derived": "Trajeto levado ao sulco da sua costela, abaixo da artéria intercostal (na fonte, com outras costelas, ele corria pela borda superior).",
+      "triangles": 2952
     },
     {
       "name": "za_Intercostal_nerve_5l",
@@ -4109,7 +4341,8 @@
       "source": "Z-Anatomy",
       "sourceName": "Trunk of left fifth intercostal nerve",
       "license": "CC BY-SA 4.0",
-      "triangles": 4896
+      "derived": "Trajeto levado ao sulco da sua costela, abaixo da artéria intercostal (na fonte, com outras costelas, ele corria pela borda superior).",
+      "triangles": 3336
     },
     {
       "name": "za_Intercostal_nerve_6l",
@@ -4118,7 +4351,8 @@
       "source": "Z-Anatomy",
       "sourceName": "Trunk of left sixth intercostal nerve",
       "license": "CC BY-SA 4.0",
-      "triangles": 4608
+      "derived": "Trajeto levado ao sulco da sua costela, abaixo da artéria intercostal (na fonte, com outras costelas, ele corria pela borda superior).",
+      "triangles": 3456
     },
     {
       "name": "za_Intercostal_nerve_7l",
@@ -4127,7 +4361,8 @@
       "source": "Z-Anatomy",
       "sourceName": "Trunk of left seventh intercostal nerve",
       "license": "CC BY-SA 4.0",
-      "triangles": 4608
+      "derived": "Trajeto levado ao sulco da sua costela, abaixo da artéria intercostal (na fonte, com outras costelas, ele corria pela borda superior).",
+      "triangles": 3816
     },
     {
       "name": "za_Intercostal_nerve_8l",
@@ -4136,7 +4371,8 @@
       "source": "Z-Anatomy",
       "sourceName": "Trunk of left eighth intercostal nerve",
       "license": "CC BY-SA 4.0",
-      "triangles": 4896
+      "derived": "Trajeto levado ao sulco da sua costela, abaixo da artéria intercostal (na fonte, com outras costelas, ele corria pela borda superior).",
+      "triangles": 3744
     },
     {
       "name": "za_Intercostal_nerve_9l",
@@ -4145,7 +4381,8 @@
       "source": "Z-Anatomy",
       "sourceName": "Trunk of left ninth intercostal nerve",
       "license": "CC BY-SA 4.0",
-      "triangles": 5472
+      "derived": "Trajeto levado ao sulco da sua costela, abaixo da artéria intercostal (na fonte, com outras costelas, ele corria pela borda superior).",
+      "triangles": 3672
     },
     {
       "name": "za_Intercostal_nerve_10l",
@@ -4154,7 +4391,8 @@
       "source": "Z-Anatomy",
       "sourceName": "Trunk of left tenth intercostal nerve",
       "license": "CC BY-SA 4.0",
-      "triangles": 5472
+      "derived": "Trajeto levado ao sulco da sua costela, abaixo da artéria intercostal (na fonte, com outras costelas, ele corria pela borda superior).",
+      "triangles": 3648
     },
     {
       "name": "za_Intercostal_nerve_11l",
@@ -4163,7 +4401,8 @@
       "source": "Z-Anatomy",
       "sourceName": "Trunk of left eleventh intercostal nerve",
       "license": "CC BY-SA 4.0",
-      "triangles": 5184
+      "derived": "Trajeto levado ao sulco da sua costela, abaixo da artéria intercostal (na fonte, com outras costelas, ele corria pela borda superior).",
+      "triangles": 3480
     },
     {
       "name": "za_Suprascapular_nervel",
@@ -4172,6 +4411,7 @@
       "source": "Z-Anatomy",
       "sourceName": "Left suprascapular nerve",
       "license": "CC BY-SA 4.0",
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 4896
     },
     {
@@ -4181,6 +4421,7 @@
       "source": "Z-Anatomy",
       "sourceName": "Left axillary nerve",
       "license": "CC BY-SA 4.0",
+      "derived": "Trajeto levado para a frente do subescapular e sob a sua borda inferior (na fonte o nervo atravessa o músculo).",
       "triangles": 1152
     },
     {
@@ -4190,6 +4431,7 @@
       "source": "Z-Anatomy",
       "sourceName": "Muscular branches of left axillary nerve",
       "license": "CC BY-SA 4.0",
+      "derived": "Trajeto levado para a frente do subescapular e sob a sua borda inferior (na fonte o nervo atravessa o músculo).",
       "triangles": 1152
     },
     {
@@ -4211,7 +4453,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 11406
+      "triangles": 11394
     },
     {
       "name": "mirror_bp43_FJ1459M",
@@ -4222,7 +4464,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 4182
+      "triangles": 6274
     },
     {
       "name": "mirror_bp43_FJ2220",
@@ -4233,6 +4475,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
+      "derived": "Trajeto levado ao sulco deltopeitoral (na fonte a veia atravessa o peitoral maior).",
       "triangles": 6862
     },
     {
@@ -4244,6 +4487,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 5500
     },
     {
@@ -4266,7 +4510,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 9062
+      "triangles": 1772
     },
     {
       "name": "mirror_bp43_FJ1542M",
@@ -4277,7 +4521,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 1540
+      "triangles": 1530
     },
     {
       "name": "mirror_bp43_FJ1536M",
@@ -4288,7 +4532,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 1224
+      "triangles": 1220
     },
     {
       "name": "mirror_bp43_FJ1521M",
@@ -4299,7 +4543,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 926
+      "triangles": 928
     },
     {
       "name": "mirror_bp43_FJ1532M",
@@ -4321,6 +4565,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 1358
     },
     {
@@ -4332,6 +4577,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
+      "derived": "Trajeto levado para a frente do redondo maior e do grande dorsal e sob a borda inferior dos seus tendões (na fonte o nervo os atravessa).",
       "triangles": 1788
     },
     {
@@ -4343,7 +4589,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 1136
+      "triangles": 1120
     },
     {
       "name": "mirror_bp43_FJ4258",
@@ -4354,6 +4600,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 1762
     },
     {
@@ -4365,7 +4612,8 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 1748
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
+      "triangles": 1622
     },
     {
       "name": "mirror_bp43_FJ3262",
@@ -4387,6 +4635,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 1092
     },
     {
@@ -4398,6 +4647,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
+      "derived": "Trajeto levado à borda lateral do peitoral menor.",
       "triangles": 1092
     },
     {
@@ -4409,7 +4659,20 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 1040
+    },
+    {
+      "name": "mirror_bp43_FJ2330",
+      "structure": "contralateral-vessels",
+      "tissue": "artery",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Pectoral branch of right thoraco-acromial artery",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "derived": "Trajeto levado ao plano entre os dois peitorais (na fonte o ramo atravessa o peitoral menor).",
+      "triangles": 1012
     },
     {
       "name": "mirror_bp43_FJ2212",
@@ -4420,6 +4683,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 980
     },
     {
@@ -4443,6 +4707,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 970
     },
     {
@@ -4454,6 +4719,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 912
     },
     {
@@ -4498,6 +4764,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 768
     },
     {
@@ -4520,6 +4787,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 704
     },
     {
@@ -4531,6 +4799,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 920
     },
     {
@@ -4542,7 +4811,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 1264
+      "triangles": 1898
     },
     {
       "name": "mirror_bp43_FJ1537M",
@@ -4564,6 +4833,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
+      "derived": "Trajeto recuado para trás do tendão do peitoral menor (na fonte a veia passa à frente dele).",
       "triangles": 632
     },
     {
@@ -4575,6 +4845,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 630
     },
     {
@@ -4597,6 +4868,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 826
     },
     {
@@ -4608,6 +4880,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 592
     },
     {
@@ -4619,6 +4892,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 578
     },
     {
@@ -4630,7 +4904,8 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 814
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
+      "triangles": 800
     },
     {
       "name": "mirror_bp43_FJ1513M",
@@ -4641,7 +4916,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 726
+      "triangles": 710
     },
     {
       "name": "mirror_bp43_FJ1512M",
@@ -4652,7 +4927,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 1064
+      "triangles": 1056
     },
     {
       "name": "mirror_bp43_FJ2216",
@@ -4663,6 +4938,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
+      "derived": "Trajeto recuado para trás do tendão do peitoral menor (na fonte a veia passa à frente dele).",
       "triangles": 540
     },
     {
@@ -4674,7 +4950,8 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 682
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
+      "triangles": 680
     },
     {
       "name": "mirror_bp43_FJ4244",
@@ -4685,6 +4962,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 690
     },
     {
@@ -4708,7 +4986,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 278
+      "triangles": 276
     },
     {
       "name": "mirror_bp43_FJ1479M",
@@ -4730,7 +5008,8 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 626
+      "derived": "Trajeto refeito: sai do 2º espaço intercostal, cruza a axila abaixo da veia axilar e termina sob a pele medial do braço (na fonte ele passa atrás da veia e entra no bíceps).",
+      "triangles": 1554
     },
     {
       "name": "mirror_bp43_FJ4222",
@@ -4741,8 +5020,8 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
-      "derived": "Trajeto recuado para a linha axilar média, sobre o serrátil (na fonte ele desce à frente dos vasos torácicos laterais).",
-      "triangles": 624
+      "derived": "Trajeto refeito: atrás do plexo e dos vasos e pela linha axilar média, sobre o serrátil (na fonte ele desce à frente deles).",
+      "triangles": 1344
     },
     {
       "name": "mirror_bp43_FJ1973",
@@ -4764,7 +5043,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 362
+      "triangles": 360
     },
     {
       "name": "mirror_bp43_FJ1977",
@@ -4775,6 +5054,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 400
     },
     {
@@ -4786,7 +5066,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 220
+      "triangles": 218
     },
     {
       "name": "mirror_bp43_FJ4197",
@@ -4797,6 +5077,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 474
     },
     {
@@ -4819,6 +5100,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 452
     },
     {
@@ -4841,7 +5123,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 264
+      "triangles": 258
     },
     {
       "name": "mirror_bp43_FJ1987",
@@ -4852,6 +5134,19 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
+      "triangles": 292
+    },
+    {
+      "name": "mirror_bp43_FJ2211",
+      "structure": "contralateral-vessels",
+      "tissue": "artery",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Acromial branch of right thoraco-acromial artery",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 292
     },
     {
@@ -4885,6 +5180,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 382
     },
     {
@@ -4896,6 +5192,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 284
     },
     {
@@ -4907,6 +5204,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 366
     },
     {
@@ -4918,7 +5216,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 334
+      "triangles": 326
     },
     {
       "name": "mirror_bp43_FJ1500M",
@@ -4940,7 +5238,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 212
+      "triangles": 210
     },
     {
       "name": "mirror_bp43_FJ4213",
@@ -4962,6 +5260,19 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
+      "triangles": 532
+    },
+    {
+      "name": "mirror_bp43_FJ2230",
+      "structure": "contralateral-vessels",
+      "tissue": "artery",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Deltoid branch of right thoraco-acromial artery",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 236
     },
     {
@@ -4973,6 +5284,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 234
     },
     {
@@ -5006,6 +5318,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 228
     },
     {
@@ -5039,6 +5352,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 192
     },
     {
@@ -5072,6 +5386,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 156
     },
     {
@@ -5094,7 +5409,20 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 194
+    },
+    {
+      "name": "mirror_bp43_FJ2252",
+      "structure": "contralateral-vessels",
+      "tissue": "artery",
+      "source": "BodyParts3D 4.3",
+      "sourceName": "Trunk of right thoraco-acromial artery",
+      "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
+      "side": "right",
+      "mirrored": true,
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
+      "triangles": 210
     },
     {
       "name": "mirror_bp43_FJ4163",
@@ -5127,6 +5455,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 130
     },
     {
@@ -5138,6 +5467,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 170
     },
     {
@@ -5160,6 +5490,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 140
     },
     {
@@ -5171,6 +5502,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 138
     },
     {
@@ -5182,6 +5514,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 136
     },
     {
@@ -5193,7 +5526,8 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 132
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
+      "triangles": 124
     },
     {
       "name": "mirror_bp43_FJ1970",
@@ -5215,6 +5549,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 786
     },
     {
@@ -5226,6 +5561,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
       "triangles": 440
     },
     {
@@ -5237,7 +5573,7 @@
       "license": "CC BY-SA 2.1 JP (DBCLS); official archive now lists CC BY 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 21742
+      "triangles": 9656
     },
     {
       "name": "mirror_za_Pectoral_fascial",
@@ -5248,7 +5584,8 @@
       "license": "CC BY-SA 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 2709
+      "derived": "Lâmina assentada de novo sobre os músculos que cobre (na fonte ela acompanha os músculos de outro corpo).",
+      "triangles": 5877
     },
     {
       "name": "mirror_za_Clavipectoral_fascial",
@@ -5259,7 +5596,8 @@
       "license": "CC BY-SA 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 1280
+      "derived": "Lâmina assentada de novo sobre os músculos que cobre (na fonte ela acompanha os músculos de outro corpo).",
+      "triangles": 5267
     },
     {
       "name": "mirror_za_Anterior_layer_of_thoracolumbar_fascial",
@@ -5292,7 +5630,8 @@
       "license": "CC BY-SA 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 313
+      "derived": "Lâmina assentada de novo sobre os músculos que cobre (na fonte ela acompanha os músculos de outro corpo).",
+      "triangles": 3695
     },
     {
       "name": "mirror_za_Deltoid_fascial",
@@ -5303,7 +5642,8 @@
       "license": "CC BY-SA 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 3541
+      "derived": "Lâmina assentada de novo sobre os músculos que cobre (na fonte ela acompanha os músculos de outro corpo).",
+      "triangles": 4897
     },
     {
       "name": "mirror_za_Anterior_axillary_nodesl",
@@ -5314,7 +5654,8 @@
       "license": "CC BY-SA 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 504
+      "derived": "Linfonodos refeitos ao longo dos vasos que cada grupo acompanha (na fonte, os grupos axilares não ficam onde o nome diz). Tamanho e número são de desenho.",
+      "triangles": 630
     },
     {
       "name": "mirror_za_Posterior_axillary_nodesl",
@@ -5325,7 +5666,8 @@
       "license": "CC BY-SA 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 504
+      "derived": "Linfonodos refeitos ao longo dos vasos que cada grupo acompanha (na fonte, os grupos axilares não ficam onde o nome diz). Tamanho e número são de desenho.",
+      "triangles": 756
     },
     {
       "name": "mirror_za_Lateral_axillary_nodesl",
@@ -5336,7 +5678,8 @@
       "license": "CC BY-SA 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 168
+      "derived": "Linfonodos refeitos ao longo dos vasos que cada grupo acompanha (na fonte, os grupos axilares não ficam onde o nome diz). Tamanho e número são de desenho.",
+      "triangles": 630
     },
     {
       "name": "mirror_za_Central_axillary_nodesl",
@@ -5347,7 +5690,8 @@
       "license": "CC BY-SA 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 168
+      "derived": "Linfonodos refeitos ao longo dos vasos que cada grupo acompanha (na fonte, os grupos axilares não ficam onde o nome diz). Tamanho e número são de desenho.",
+      "triangles": 504
     },
     {
       "name": "mirror_za_Apical_axillary_nodesl",
@@ -5358,7 +5702,8 @@
       "license": "CC BY-SA 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 168
+      "derived": "Linfonodos refeitos ao longo dos vasos que cada grupo acompanha (na fonte, os grupos axilares não ficam onde o nome diz). Tamanho e número são de desenho.",
+      "triangles": 630
     },
     {
       "name": "mirror_za_Interpectoral_nodesl",
@@ -5369,7 +5714,8 @@
       "license": "CC BY-SA 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 420
+      "derived": "Linfonodos refeitos ao longo dos vasos que cada grupo acompanha (na fonte, os grupos axilares não ficam onde o nome diz). Tamanho e número são de desenho.",
+      "triangles": 630
     },
     {
       "name": "mirror_za_Parasternal_nodesl",
@@ -5380,7 +5726,8 @@
       "license": "CC BY-SA 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 672
+      "derived": "Linfonodos refeitos ao longo dos vasos que cada grupo acompanha (na fonte, os grupos axilares não ficam onde o nome diz). Tamanho e número são de desenho.",
+      "triangles": 1008
     },
     {
       "name": "mirror_za_Lateral_pectoral_nervel",
@@ -5391,6 +5738,7 @@
       "license": "CC BY-SA 4.0",
       "side": "right",
       "mirrored": true,
+      "derived": "Trajeto levado ao plano entre os dois peitorais (na fonte o nervo corre à frente do peitoral maior).",
       "triangles": 2880
     },
     {
@@ -5490,7 +5838,8 @@
       "license": "CC BY-SA 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 1612
+      "derived": "Trajeto levado ao sulco da sua costela, abaixo da artéria intercostal (na fonte, com outras costelas, ele corria pela borda superior).",
+      "triangles": 1016
     },
     {
       "name": "mirror_za_Intercostal_nerve_4l",
@@ -5501,7 +5850,8 @@
       "license": "CC BY-SA 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 1957
+      "derived": "Trajeto levado ao sulco da sua costela, abaixo da artéria intercostal (na fonte, com outras costelas, ele corria pela borda superior).",
+      "triangles": 1180
     },
     {
       "name": "mirror_za_Intercostal_nerve_5l",
@@ -5512,7 +5862,8 @@
       "license": "CC BY-SA 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 1958
+      "derived": "Trajeto levado ao sulco da sua costela, abaixo da artéria intercostal (na fonte, com outras costelas, ele corria pela borda superior).",
+      "triangles": 1334
     },
     {
       "name": "mirror_za_Intercostal_nerve_6l",
@@ -5523,7 +5874,8 @@
       "license": "CC BY-SA 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 1843
+      "derived": "Trajeto levado ao sulco da sua costela, abaixo da artéria intercostal (na fonte, com outras costelas, ele corria pela borda superior).",
+      "triangles": 1382
     },
     {
       "name": "mirror_za_Intercostal_nerve_7l",
@@ -5534,7 +5886,8 @@
       "license": "CC BY-SA 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 1843
+      "derived": "Trajeto levado ao sulco da sua costela, abaixo da artéria intercostal (na fonte, com outras costelas, ele corria pela borda superior).",
+      "triangles": 1526
     },
     {
       "name": "mirror_za_Intercostal_nerve_8l",
@@ -5545,7 +5898,8 @@
       "license": "CC BY-SA 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 1958
+      "derived": "Trajeto levado ao sulco da sua costela, abaixo da artéria intercostal (na fonte, com outras costelas, ele corria pela borda superior).",
+      "triangles": 1496
     },
     {
       "name": "mirror_za_Intercostal_nerve_9l",
@@ -5556,7 +5910,8 @@
       "license": "CC BY-SA 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 2188
+      "derived": "Trajeto levado ao sulco da sua costela, abaixo da artéria intercostal (na fonte, com outras costelas, ele corria pela borda superior).",
+      "triangles": 1468
     },
     {
       "name": "mirror_za_Intercostal_nerve_10l",
@@ -5567,7 +5922,8 @@
       "license": "CC BY-SA 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 2187
+      "derived": "Trajeto levado ao sulco da sua costela, abaixo da artéria intercostal (na fonte, com outras costelas, ele corria pela borda superior).",
+      "triangles": 1458
     },
     {
       "name": "mirror_za_Intercostal_nerve_11l",
@@ -5578,7 +5934,8 @@
       "license": "CC BY-SA 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 2073
+      "derived": "Trajeto levado ao sulco da sua costela, abaixo da artéria intercostal (na fonte, com outras costelas, ele corria pela borda superior).",
+      "triangles": 1392
     },
     {
       "name": "mirror_za_Suprascapular_nervel",
@@ -5589,7 +5946,8 @@
       "license": "CC BY-SA 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 1957
+      "derived": "Trajeto ajustado para fora dos músculos e ossos que ele não atravessa (na fonte passa por dentro deles).",
+      "triangles": 1958
     },
     {
       "name": "mirror_za_Axillary_nervel",
@@ -5600,7 +5958,8 @@
       "license": "CC BY-SA 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 460
+      "derived": "Trajeto levado para a frente do subescapular e sob a sua borda inferior (na fonte o nervo atravessa o músculo).",
+      "triangles": 459
     },
     {
       "name": "mirror_za_Muscular_branches_of_axillary_nervel",
@@ -5611,7 +5970,8 @@
       "license": "CC BY-SA 4.0",
       "side": "right",
       "mirrored": true,
-      "triangles": 459
+      "derived": "Trajeto levado para a frente do subescapular e sob a sua borda inferior (na fonte o nervo atravessa o músculo).",
+      "triangles": 460
     },
     {
       "name": "mirror_derived_internal_thoracic_vein",
@@ -5773,7 +6133,8 @@
       "sourceName": "VH_F_areola_L",
       "license": "CC BY 4.0",
       "side": "left",
-      "triangles": 23785
+      "derived": "Aréola modelada: a derme e o músculo areolar sob a pele. O diâmetro em repouso é a média publicada (Sanuki e colaboradores, 2009); nas mamas maiores, valor de desenho.",
+      "triangles": 2112
     },
     {
       "name": "hra_VH_F_nipple_L",
@@ -5783,17 +6144,8 @@
       "sourceName": "VH_F_nipple_L",
       "license": "CC BY 4.0",
       "side": "left",
-      "triangles": 9696
-    },
-    {
-      "name": "hra_VH_F_areolar_tubercles_L",
-      "structure": "nipple-areola",
-      "tissue": "areola",
-      "source": "HRA",
-      "sourceName": "VH_F_areolar_tubercles_L",
-      "license": "CC BY 4.0",
-      "side": "left",
-      "triangles": 4621
+      "derived": "Mamilo modelado: fica no lugar e no eixo do modelo do HRA, com medidas próximas das médias publicadas (Sanuki e colaboradores, 2009).",
+      "triangles": 2112
     },
     {
       "name": "hra_VH_F_fat_L",
@@ -5853,7 +6205,8 @@
       "sourceName": "VH_F_areola_R",
       "license": "CC BY 4.0",
       "side": "right",
-      "triangles": 23785
+      "derived": "Aréola modelada: a derme e o músculo areolar sob a pele. O diâmetro em repouso é a média publicada (Sanuki e colaboradores, 2009); nas mamas maiores, valor de desenho.",
+      "triangles": 2112
     },
     {
       "name": "hra_VH_F_nipple_R",
@@ -5863,17 +6216,8 @@
       "sourceName": "VH_F_nipple_R",
       "license": "CC BY 4.0",
       "side": "right",
-      "triangles": 9696
-    },
-    {
-      "name": "hra_VH_F_areolar_tubercles_R",
-      "structure": "contralateral-breast",
-      "tissue": "areola",
-      "source": "HRA",
-      "sourceName": "VH_F_areolar_tubercles_R",
-      "license": "CC BY 4.0",
-      "side": "right",
-      "triangles": 4621
+      "derived": "Mamilo modelado: fica no lugar e no eixo do modelo do HRA, com medidas próximas das médias publicadas (Sanuki e colaboradores, 2009).",
+      "triangles": 2112
     },
     {
       "name": "hra_VH_F_fat_R",

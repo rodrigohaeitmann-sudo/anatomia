@@ -38,6 +38,7 @@ from scipy.spatial import cKDTree
 
 sys.path.insert(0, str(Path(__file__).parent))
 import build_breast as bb  # noqa: E402
+import nipple_areola as na  # noqa: E402
 
 OUT_JSON = bb.ROOT / "src/data/breastAnatomy.json"
 SOURCE = "Esquemático (literatura)"
@@ -120,9 +121,9 @@ class Scene:
         pm = pm[pm[:, 2] < 150]
         self.pm_v = np.arange(-45.0, 46.0, 5.0)
         self.pm_border = gaussian_filter1d(np.array([np.percentile(pm[np.abs(pm[:, 1] - v) < 3, 0], 99) for v in self.pm_v]), 1.0)
-        # areola (real mesh): radius about the nipple, on the skin
-        areola = ch.to_chart(source_points("VH_F_areola_L"))
-        self.areola_r = float(np.percentile(np.hypot(areola[:, 0] - self.un, areola[:, 1]), 97))
+        # the branches end at this distance from the nipple, under the areola (that of the HRA model, 25 mm wide; the
+        # areola of the viewer is wider)
+        self.areola_r = na.SOURCE_AREOLA_R
         # outline of the adipose body on the chest (per height): medial and lateral limits
         self.fp_v = np.arange(-50.0, 100.0, 2.0)
         cols = [np.nonzero(self.breast.footprint[:, int(round((v - bb.V_RANGE[0]) / bb.CELL))])[0] for v in self.fp_v]
@@ -581,7 +582,7 @@ def figures(scene: Scene, items: list[dict], out: Path) -> None:
     trunks = [bb.mesh(mesh) for name in ("Trunk of left internal thoracic artery", "Left lateral thoracic artery", "Pectoral branch of left thoraco-acromial artery") for mesh in BY_SOURCE[name]]
     skin = bb.mesh(bb.SKIN)
     lobes = bb.mesh(next(n for n in bb.SIDE_MESHES["op"] if "lobes" in n))
-    nac = [bb.mesh(n) for n in bb.SIDE_MESHES["op"] if "nipple" in n or "areola_L" in n]
+    nac = [bb.mesh(n) for n in bb.NAC_MESHES["op"].values()]
     centre = ch.to_model(np.array([[scene.un, 15.0, 140.0]]))[0]
     for state in (-1, 1, 2):
         move = (lambda p: p) if state < 0 else (lambda p: ch.to_model(bb.deform(breast, ch.to_chart(p), only=state)[state]))  # noqa: E731

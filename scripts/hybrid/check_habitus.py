@@ -77,24 +77,25 @@ def main() -> None:
             gap = q[:, 2] - abdomen
             front = gap > -30  # pouch points over the abdomen (not the ones round its sides)
             report["contact"][sid] = {"pouchPoints": int(len(pouch)), "minGapMm": round(float(gap[front].min()), 1) if front.any() else None, "insideMm": round(float(max(0.0, -gap[front].min())), 1) if front.any() else 0.0}
-    # vessels, nerves, nodes and fasciae
+    # vessels, nerves, nodes and fasciae, where the habitus is widest
+    widest = states.index("g4")
     for rec in bb.MANIFEST["meshes"]:
         if rec["tissue"] not in ("artery", "vein", "nerve", "lymph-node", "fascia") or rec["structure"] in ARM_STRUCTURES:
             continue
         pos, _ = bb.mesh(rec["name"])
-        moved = habitus.displacements(pos)[-1]
+        moved = habitus.displacements(pos)[widest]
         amount = np.linalg.norm(moved, axis=1)
         if amount.max() < 0.5:
             continue
         q = g.chart(pos + moved)
-        skin_r = g.sample(habitus.rs, q[:, 0], q[:, 1]) + g.sample(habitus.offsets[-1], q[:, 0], q[:, 1]) * (1 - np.clip(g.sample(habitus.mask, q[:, 0], q[:, 1]), 0, 1))
+        skin_r = g.sample(habitus.rs, q[:, 0], q[:, 1]) + g.sample(habitus.offsets[widest], q[:, 0], q[:, 1]) * (1 - np.clip(g.sample(habitus.mask, q[:, 0], q[:, 1]), 0, 1))
         report["structures"][rec["sourceName"]] = {"maxMm": round(float(amount.max()), 1), "medianMovedMm": round(float(np.median(amount[amount > 0.5])), 1), "outsideSkin": int((q[:, 2] > skin_r + 1.0).sum())}
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(report, indent=1, ensure_ascii=False) + "\n")
     print("perímetro em repouso (mm):", report["perimeters"]["rest"])
     for sid in states:
         print(f"   {sid:8s} ganho (mm) por altura: {report['perimeters'][sid]}; contato: {report['contact'].get(sid)}; faces viradas: {report['turnedFaces'][sid]}")
-    print("vasos, nervos, linfonodos e fáscias movidos pelo hábito em", states[-1])
+    print("vasos, nervos, linfonodos e fáscias movidos pelo hábito em", states[widest])
     for name, row in sorted(report["structures"].items(), key=lambda kv: -kv[1]["maxMm"])[:14]:
         print(f"   {name[:56]:56s} até {row['maxMm']:5.1f} mm (mediana {row['medianMovedMm']:4.1f}); vértices fora da pele: {row['outsideSkin']}")
     print(f"wrote {OUT.relative_to(bb.ROOT)}")

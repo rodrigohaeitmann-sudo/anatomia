@@ -26,12 +26,19 @@ const hybrid = (file) => `scripts/hybrid/${file}`;
 /** suite -> what it checks and its commands (independent of each other). `model`: needs the decoded meshes. */
 const SUITES = {
   codigo: { what: "lint e tipos", model: false, commands: [["npx", "next", "lint"], ["npx", "tsc", "--noEmit"]] },
-  mama: { what: "mapa da mama: o app contra o Python", model: true, commands: [[...node, hybrid("check_breast_map.mjs")]] },
+  vistas: { what: "vistas: estruturas, rótulos, âncoras, poses e estados que existem", model: false, commands: [[...node, "scripts/app/check_views.mjs"]] },
+  perguntas: { what: "autoavaliação: respostas iguais às das fichas, estruturas à vista, textos que cabem", model: false, commands: [[...node, "scripts/app/check_quiz.mjs"]] },
+  historico: { what: "o modelo publicado é a última versão do histórico; cada malha do BodyParts3D 4.3 tem a sua regra; o arquivo da revisão por especialista vai e volta inteiro", model: false, commands: [[...python, hybrid("model_history.py"), "--check"], [...python, hybrid("select_bp3d43.py"), "--check"], [...node, "scripts/app/check_review.mjs"]] },
+  mama: { what: "mapa da mama: o app contra o Python; mamilo e aréola sobre a pele", model: true, commands: [[...node, hybrid("check_breast_map.mjs")], [...python, hybrid("check_nipple_areola.py")]] },
   habito: { what: "hábito corporal: mapa do app e pele", model: true, commands: [[...node, hybrid("check_habitus_map.mjs")], [...python, hybrid("check_habitus.py")]] },
   marcos: { what: "marcos anatômicos dentro das faixas da literatura", model: true, commands: [[...python, hybrid("check_landmarks.py")]] },
+  vasos: { what: "vasos e nervos fora dos músculos e ossos que não atravessam", model: true, commands: [[...python, hybrid("check_courses.py")]] },
+  fascias: { what: "fáscias sobre os músculos que cobrem, nos dois lados, no computador e no celular", model: true, commands: [[...python, hybrid("check_fasciae.py")]] },
   pele: { what: "pele: dobras, frestas e formas da mama", model: true, commands: [[...python, hybrid("check_skin.py")], [...node, hybrid("check_skin_app.mjs")]] },
+  palpacao: { what: "palpação e régua na pele: superfícies conhecidas, marcos palpáveis, costelas em ordem", model: true, commands: [[...node, "scripts/app/check_palpation.mjs"]] },
+  desenho: { what: "desenho na pele: comparação em mm, marcações das cirurgias, pele operada sem emendas", model: true, commands: [[...node, "scripts/app/check_drawing.mjs"]] },
   passos: { what: "passos da mamoplastia: pele sem rasgos nem dobras", model: true, commands: [[...python, hybrid("check_steps.py")]] },
-  poses: { what: "poses do braço: pele fechada, nada através dela, vasos e nervos", model: true, commands: [[...python, hybrid("check_pose_followers.py")], [...python, hybrid("check_pose_skin.py")]] },
+  poses: { what: "poses do braço: ossos e músculos, pele fechada e lisa, nada através dela, vasos e nervos", model: true, commands: [[...python, hybrid("check_pose_muscles.py")], [...python, hybrid("check_pose_followers.py")], [...python, hybrid("check_pose_skin.py")]] },
   retalhos: { what: "retalhos: pedículo, ilha no defeito, espessuras", model: true, commands: [[...python, hybrid("check_flaps.py")]] },
 };
 

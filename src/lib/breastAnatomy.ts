@@ -63,15 +63,21 @@ export function plansOf(ids: string[]): number[] {
   return [...found].sort((a, b) => a - b);
 }
 
-/** Geometries of the pieces, shared by every mount of the model: one triangle until their plan is loaded. */
+/** Makes a geometry a single triangle without extent: a piece that has not been loaded, or is no longer kept. */
+export function emptyPiece(geometry: THREE.BufferGeometry) {
+  geometry.dispose(); // (what it had leaves the graphics card with it)
+  for (const name of Object.keys(geometry.attributes)) geometry.deleteAttribute(name);
+  geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(9), 3));
+  geometry.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(9), 3));
+  geometry.setIndex([0, 1, 2]);
+  return geometry;
+}
+/** Geometries of the pieces, shared by every mount of the model: empty until their plan is loaded. */
 const pieceGeometries = new Map<string, THREE.BufferGeometry>();
 function pieceGeometry(name: string) {
   let geometry = pieceGeometries.get(name);
   if (!geometry) {
-    geometry = new THREE.BufferGeometry();
-    geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(9), 3));
-    geometry.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(9), 3));
-    geometry.setIndex([0, 1, 2]);
+    geometry = emptyPiece(new THREE.BufferGeometry());
     pieceGeometries.set(name, geometry);
   }
   return geometry;
@@ -271,7 +277,7 @@ function sheetIndex(nu: number, nv: number) {
 // geometries are shared by every mount of the model, like those of the glTF (one set per tube resolution)
 const cache = new Map<string, { geometry: THREE.BufferGeometry; tube?: TubeSpec; sheet?: SheetSpec }>();
 
-/** Geometries of the step meshes, shared by every mount (filled once per technique). */
+/** Geometries of the step meshes, shared by every mount (filled when their technique is opened, see HybridModel.prepareSurgery). */
 const stepCache = new Map<string, THREE.BufferGeometry>();
 
 /**
@@ -317,10 +323,7 @@ export function buildSchematicMeshes(unitsPerMm: number, sides: number): THREE.M
   for (const name of stepMeshNames) {
     let geometry = stepCache.get(name);
     if (!geometry) {
-      geometry = new THREE.BufferGeometry();
-      geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(9), 3));
-      geometry.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(9), 3));
-      geometry.setIndex([0, 1, 2]);
+      geometry = emptyPiece(new THREE.BufferGeometry());
       stepCache.set(name, geometry);
     }
     const mesh = new THREE.Mesh(geometry);

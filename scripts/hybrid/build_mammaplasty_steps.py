@@ -21,24 +21,26 @@ How (mammaplasty_result.py):
   * the skin of the breast is a mesh made in the rest chart, the lines of the marking among its edges;
   * the closure: where every point of the skin that stays goes when the pattern is sutured (areola edge round the
     areola, vertical limbs together under it, horizontal limbs onto the fold), solved in the rest chart;
-  * the result: a breast state of build_breast.py (a small descent and a growth) whose mound has the volume left
-    after the resection, whose nipple sits 1.5 cm above the fold and whose lower pole is round (its height
-    ROUNDNESS times its projection, as at rest: a shorter one only flattens into a shelf at the fold), applied to the
-    closed skin and to the tissue under it, which follows its skin; the pedicle is buried under the flaps except
+  * the result: the breast that is left (mr.result_state): its mound has the volume left after the resection, its nipple
+    sits 1.5 cm above the fold and its lower pole is round seen from the front (LOWER_POLE_RATIO). Its shape is given to
+    the closed skin and to the tissue under it, which follows its skin; the pedicle is buried under the flaps except
     under the areola;
-  * the areola rides on its pedicle with a collar (COLLAR, more for a long way), the pedicle and the pillars turn on
-    their bases, and in every frame the pedicle, its dermis, the pillars and the vessels are kept behind the areola
-    (keep_behind for the vertices, clear_front for the long triangles that still cross in front of it);
-  * the base of the pedicle is held on the chest wall (Technique.anchor_of: its stalk, the root of an inferior
-    pedicle, its deep layer away from the areola): the closure does not slide it and the transposition does not swing
-    it, it only follows the breast as the result reshapes it (the map never moves the wall).
+  * the pedicle, with its dermis and its vessels, is one soft piece (mammaplasty_pedicle.py): held where the technique
+    leaves it attached, carried by the areola along its arc, bending and folding in between, in front of the chest wall,
+    behind the areola and, as the breast closes, under the flaps;
+  * the pillars and the flaps are the tissue that really stays beside the resection, soft pieces too
+    (mammaplasty_flaps.py): their edges go with the skin that is sutured, the rest settles inside the closed breast and
+    keeps its volume. What is held on the chest wall (Technique.anchor_of) does not slide: it only follows the breast as
+    the result reshapes it (the map never moves the wall);
+  * in every frame the pedicle, its dermis, the pillars and the vessels are kept behind the areola (keep_behind for the
+    vertices, clear_front for the long triangles that still cross in front of it).
 
 Outputs (per case; ptosis II without suffix, the others with -p1, -p3, -g3, -g4):
   src/data/mammaplastySteps<-case>.json                structures, meshes, frames, measurements before and after
   public/models/hybrid/mammaplasty-<tecnica><-case>.bin per technique: positions of every mesh at its key frames
                                                         (uint16, quantised over the technique's box) and indices
 
-Usage: python3 scripts/hybrid/build_mammaplasty_steps.py [--case g3] [--figures DIR]   (after build_mammaplasty.py)
+Usage: python3 scripts/hybrid/build_mammaplasty_steps.py [--case g3 [--technique wise]] [--figures DIR]   (after build_mammaplasty.py)
 """
 from __future__ import annotations
 
@@ -47,17 +49,25 @@ import json
 import sys
 from pathlib import Path
 
-import fast_simplification
 import numpy as np
 import shapely
-from shapely.geometry import LineString, Polygon, box
+from shapely.geometry import LineString, MultiPoint, Polygon, box
 from shapely.ops import unary_union
+from scipy.linalg import solve_banded
+from scipy.spatial import cKDTree
+from scipy.spatial.transform import Rotation
 
 sys.path.insert(0, str(Path(__file__).parent))
 import build_breast as bb  # noqa: E402
 import build_habitus as bh  # noqa: E402
 import build_mammaplasty as bm  # noqa: E402
+from build_mammaplasty import biggest  # noqa: E402
+import mammaplasty_flaps as mf  # noqa: E402
+import mammaplasty_pedicle as mp  # noqa: E402
 import mammaplasty_result as mr  # noqa: E402
+import nipple_areola as na  # noqa: E402
+from soft_piece import given_way  # noqa: E402
+from surface import Surface  # noqa: E402
 
 OUT_JSON = bb.ROOT / "src/data/mammaplastySteps{suffix}.json"
 OUT_BIN = bb.ROOT / "public/models/hybrid/mammaplasty-{key}.bin"
@@ -143,6 +153,7 @@ LINE_GROUPS = {
     "dome": {"dome": "areola", "med": "vertical", "lat": "vertical"},
     "ring": {"ring": "areola"},
 }
+SIDE_LINES = {"medial": ("med", "bd"), "lateral": ("lat", "ce")}  # those sutured over the pillar (or flap) of each side
 OPENING_LINE = {"t": "edge", "keyhole": "arc", "dome": "dome", "ring": "ring"}  # the line sutured round the areola
 FLAP_TECHNIQUES = ("wise", "orlando", "thorek")  # what stays beside the pattern is a skin flap, not a pillar
 # the areola of each case on the standing skin, stretched by the hypertrophy: bm.CASES[case]["areolaNowMm"]
@@ -151,20 +162,20 @@ INSET = 9.0  # mm: in Pitanguy's technique the nipple-areola complex (its nipple
 # under it wait this deep under the closed skin until the areola is opened
 STITCH_STEP = 8.0  # mm between two stitches of a suture line
 T_RADIUS = 10.0  # mm of the lines round B and C that the key stitch closes
-# The lower pole of the result is shaped, not cut to a length: its height (nipple down to the lowest point of the breast,
-# on the meridian) is ROUNDNESS times its projection (nipple to the wall at the fold), as in a breast at rest, whose lower
-# pole curves round to the fold. Shortening it further only flattens it into a shelf at the fold: the skin from the
-# nipple to the fold cannot be much shorter than the projection. The vertical pillar is then what that lower pole gives.
-ROUNDNESS = 0.72
-# States solved by the last build ({key: state}, read by write_case): solving takes minutes, checking one takes a second.
+# The lower pole of the result seen from the front, for each skin pattern: its width, half way down, over its length, from the
+# level of the nipple to its lowest point (mr.lower_pole). A half circle has 1.73; above 2 it looks boxy; the means measured
+# after an operation are 2.05 for an inverted T and 1.9 for a vertical scar (Swanson 2013, doi:10.1097/GOX.0000000000000034).
+# The vertical pillar is then what that lower pole gives.
+LOWER_POLE_RATIO = {"t": 2.05, "keyhole": 2.05, "ring": 2.05, "dome": 1.9}
+# States solved by the last build ({key: state}, read by write_case): solving one takes half a minute, checking it a second.
 # `--solve` works them all out again.
 KNOWN_RESULTS: dict[str, dict] = {}
-LOWER_POLE = (0.5, 1.4)  # range of the length of the lower pole in the map (1: as long as in the breast at rest)
 # mm of pedicle round the areola that the transposition carries with it, rigidly (the dermal collar): at least COLLAR,
 # and COLLAR_SHARE of the way the nipple goes (a long way leaves a wider ring of tissue behind, which would bunch up)
 COLLAR = 12.0
 COLLAR_SHARE = 0.22
 BEHIND = 0.6  # mm: pedicle, dermis and vessels under the areola stay at least this far behind it
+UNDER_AREOLA = 1.0  # mm that the dermis goes on under the border of the old areola, which covers the pedicle inside it
 ANCHOR_FADE = 25.0  # mm over which the hold of the chest wall on a pedicle fades (anchor_of)
 PEDICLE_OPACITY = 0.62  # the pedicle is drawn see-through (its vessels inside), the other pieces opaque
 GRAFT_HOVER = 40.0  # mm in front of its bed that a free graft passes on its way back
@@ -178,8 +189,17 @@ AREOLA_R = 13.2  # mm, the areola of the model in the rest chart (its radius on 
 # more than `lightDeg`, across the triangles turned more than `turnDeg` from it, down to half of that size; of a pillar, only
 # its outer face (less than `outerMm` under the skin)
 REFINE = {"chordMm": 0.5, "longestMm": 16.0, "shortestMm": 3.0, "lightDeg": 12.0, "turnDeg": 25.0, "outerMm": 2.0, "rounds": 9}
+PILLAR_THINNEST = 8.0  # mm: thinner sheets (the layer left on the fascia under a wedge) are not part of a pillar
 BURY = bm.FLAP_THICKNESS  # the pedicle goes this deep under the flaps, except under the areola
 SCAR_RADIUS = 0.55
+TUBE_SIDES = 6  # of a vessel or nerve
+# mm: a branch leaves with the specimen as far as it lies in it, or right under the skin that leaves with it, this close to
+# it; pieces of a branch shorter than that go with what is round them
+LEAVES = {"besideMm": 3.0, "shortestMm": 6.0}
+# mm: a branch is followed in points this far apart at rest and, where a ptotic breast stretches it, standing; it gives along
+# this much of its length where two tissues part; its tube has a ring wherever the line between two would leave it by this
+# much, and never less than one every so many
+THREAD = {"restMm": 1.5, "standingMm": 3.0, "giveMm": 8.0, "offMm": 0.12, "apartMm": 12.0}
 SCAR_LIFT = 0.45
 # mm: the excised skin and the resection leave the breast together (one specimen): a little forwards, then medially and
 # down, to lie below the breast and in front of the epigastrium, where the frontal views of the steps see it whole
@@ -199,24 +219,24 @@ SEAM_COLORS = {"T": "#f97316", "vertical": "#facc15", "fold-medial": "#22d3ee", 
 # --------------------------------------------------------------------------------------------------
 # geometry helpers
 # --------------------------------------------------------------------------------------------------
-def front_to_iso(front: bm.Front, inverse: bm.Inverse, rest: mr.Rest, region: Polygon, step: float = 1.5) -> Polygon:
-    """A region of the standing breast seen from the front, on its skin, in the isotropic rest chart."""
-    ring = shapely.segmentize(region.exterior, step)
-    uv = np.array(ring.coords)
-    standing = np.c_[uv, front.top(uv) + 0.6]
-    rest_chart, _ = inverse(standing)
-    return Polygon(rest.iso(rest_chart[:, :2])).buffer(0).simplify(0.05)
+def opened(shape, width: float):
+    """A shape without what of it is thinner than `width` mm, its corners as they were (and a hair wider, so that where it
+    is clipped by another no thread is left between the two)."""
+    return shape.buffer(-width / 2, join_style="mitre").buffer(width / 2 + 0.02, join_style="mitre")
 
 
-def inside(region, pattern, tolerance: float = 1.5):
-    """A region carried by another route than the pattern, clipped to it: where its border runs along the pattern
-    (within `tolerance`) it is snapped onto it first, or the two nearly coincident borders would fill the mesh with
-    slivers."""
-    return shapely.snap(region, pattern, tolerance).buffer(0).intersection(pattern).buffer(0)
+def inside(region, pattern, tolerance: float = 1.5, ease: float = 8.0):
+    """A region carried by another route than the pattern, clipped to it. Where its border runs along the pattern (within
+    `tolerance`) it goes over to the border of the pattern, or the two nearly coincident lines would fill the mesh with
+    slivers; and it has no part thinner than that. Where it leaves the pattern again it does so in a slope, not in a step:
+    its notches are filled to a radius of `ease` mm."""
+    def clip(region, tolerance: float):
+        region = pattern.difference(opened(pattern.difference(region), tolerance))
+        return pattern.intersection(opened(region, tolerance)).buffer(0)
 
-
-def biggest(shape):
-    return max(shape.geoms, key=lambda g: g.area) if hasattr(shape, "geoms") else shape
+    region = clip(region, tolerance)
+    eased = unary_union([region, region.buffer(ease, quad_segs=6).buffer(-ease, quad_segs=6)])
+    return clip(eased.simplify(0.05), 0.2 * tolerance)
 
 
 def part_outside(line: LineString, region) -> np.ndarray:
@@ -248,8 +268,8 @@ class Technique:
         self.item, self.st, self.front, self.inverse, self.rest = item, st, front, inverse, rest
         self.breast = st.b
         self.ch = st.b.ch
-        self.removed_ml = item["resection"].volume
-        self.result, self.nipple_above_fold = self.solve_result(mound_ml - self.removed_ml)
+        self.removed_ml = item["resection"].mound_volume
+        self.result = self.solve_result(mound_ml - self.removed_ml)
         # the new areola: the line of the rest chart that the result shapes into a circle of the areolotome's size; the
         # opening of the pattern is sutured round it
         self.areola = self.areola_rim(AREOLA_NEW)
@@ -260,7 +280,7 @@ class Technique:
         self.patch = mr.SkinPatch(rest, [("nac", self.areola.region(0.6)), ("dermis", self.dermis), ("excised", self.pattern), ("stay", None)], self.named, skirt=self.skirt)
         self.closure = mr.Closure(self.patch, ("stay",), self.targets, self.areola, seam="seam" if "seam" in self.named else None, seam_top=self.seam_top)
         # the core of the pedicle (its stalk, held on the wall, does not swing)
-        pedicle_rest = item["pedicle"].rest[: item["pedicle"].core_vertices]
+        pedicle_rest = item["pedicle"].rest[item["pedicle"].core]
         self.anchor_region = item["pedicle"].anchor
         rho = np.hypot(*rest.iso(pedicle_rest[:, :2]).T) if len(pedicle_rest) else np.zeros(1)
         # how far the nipple goes in the operation (standing breast to result), and the collar it takes along
@@ -311,18 +331,23 @@ class Technique:
             goal[closure.vertices] = closure.target_iso
             return goal
 
+        def middle(label: str, places: np.ndarray) -> np.ndarray:
+            """Plane point in the middle of the two ends of every edge: the skin that stays closes round the areola."""
+            return self.areola.middle(places) if label == "stay" else places.mean(1)
+
         def swap() -> None:
             goal = closed()
             standing = lambda iso: self.standing(chart(iso))  # noqa: E731
             upright = mr.surface_normals(standing, patch.iso)
             for label, surface in surfaces.items():
                 used = np.unique(patch.tri[patch.label == label])
-                spaces, normals, planes = [patch.standing], [upright], [patch.iso]
+                spaces, normals, planes = [patch.standing], [upright], [lambda tri: mr.signed_areas(patch.iso, tri)]
                 if surface is not None and len(used):
                     source = np.nan_to_num(goal if label == "stay" else patch.iso)
                     there, turned = np.zeros((len(patch.iso), 3)), np.zeros((len(patch.iso), 3))
                     there[used], turned[used] = surface(source[used]), mr.surface_normals(surface, source[used])
-                    spaces, normals, planes = [*spaces, there], [*normals, turned], [*planes, source]
+                    areas = self.areola.areas if label == "stay" else mr.signed_areas
+                    spaces, normals, planes = [*spaces, there], [*normals, turned], [*planes, lambda tri, areas=areas, source=source: areas(source, tri)]
                 patch.swap(label, spaces, normals, planes)
             closure.renewed(goal)
 
@@ -331,7 +356,7 @@ class Technique:
             edges, of_tri = mr.unique_edges(patch.tri)
             ask = np.zeros(len(edges))
 
-            def survey(faces: np.ndarray, source: np.ndarray, surface) -> None:
+            def survey(faces: np.ndarray, source: np.ndarray, surface, label: str = "") -> None:
                 """What the edges of `faces` need where `surface` takes the plane points `source` of the vertices."""
                 if not len(faces):
                     return
@@ -339,7 +364,7 @@ class Technique:
                 there = np.full((len(patch.iso), 3), np.nan)
                 used = np.unique(tri)
                 there[used] = surface(source[used])
-                ask[own] = np.maximum(ask[own], mr.off_course(there[edges[own]], surface(source[edges[own]].mean(1)), *limits))
+                ask[own] = np.maximum(ask[own], mr.off_course(there[edges[own]], surface(middle(label, source[edges[own]])), *limits))
                 turned, longest = mr.off_face(there, source, tri, surface, REFINE["shortestMm"] / 2, REFINE["lightDeg"], REFINE["turnDeg"])
                 np.maximum.at(ask, of_tri[faces, longest], turned)
 
@@ -347,7 +372,7 @@ class Technique:
             survey(np.arange(len(patch.tri)), patch.iso, lambda iso: self.standing(chart(iso)))
             for label, surface in surfaces.items():
                 if surface is not None:
-                    survey(np.nonzero(patch.label == label)[0], goal if label == "stay" else patch.iso, surface)
+                    survey(np.nonzero(patch.label == label)[0], goal if label == "stay" else patch.iso, surface, label)
             marked = ask > 1.0
             if not marked.any():
                 break
@@ -356,13 +381,13 @@ class Technique:
             swap()
         self.refined = (before, len(patch.iso))
 
-    def refine_piece(self, piece) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    def refine_piece(self, piece, carried) -> tuple[np.ndarray, np.ndarray]:
         """A pillar with the edges of its outer face halved as those of the skin over it (refine_skin), or its long
-        triangles would come out of that skin: (rest chart, standing, in the result, triangles). New vertices keep their
-        depth under the skin. The deep faces, inside the breast, stay as they are."""
+        triangles would come out of that skin: (standing, triangles). `carried(points)`: where its points are in the result.
+        New vertices keep their depth under the skin. The deep faces, inside the breast, stay as they are."""
         st, limits = self.st, (REFINE["chordMm"], REFINE["longestMm"], REFINE["shortestMm"])
         q, tri = piece.rest, piece.faces
-        k0, end = piece.model, self.final(q, "pillar")
+        k0, end = piece.model, carried(piece.model)
         # vertices of the crease behind the pouch whose rest place is only that of their neighbours (Piece.rest)
         loose = np.linalg.norm(self.standing(q) - k0, axis=1) > 0.3
         for _ in range(REFINE["rounds"]):
@@ -370,9 +395,10 @@ class Technique:
             under = st.skin_r(q[:, 0], q[:, 1]) - q[:, 2]  # how deep under the skin
             half = q[edges].mean(1)
             half[:, 2] = st.skin_r(half[:, 0], half[:, 1]) - under[edges].mean(1)
-            half_k0, half_end = self.standing(half), self.final(half, "pillar")
+            half_k0 = self.standing(half)
             astray = loose[edges].any(1)
             half_k0[astray] = k0[edges[astray]].mean(1)
+            half_end = carried(half_k0)
             ask = np.maximum(mr.off_course(k0[edges], half_k0, *limits), mr.off_course(end[edges], half_end, *limits))
             marked = (ask > 1.0) & (under[edges] < REFINE["outerMm"]).all(1)
             if not marked.any():
@@ -380,64 +406,14 @@ class Technique:
             tri, _ = mr.halve_edges(tri, of_tri, marked, ask, len(q))
             q, k0, end = np.vstack([q, half[marked]]), np.vstack([k0, half_k0[marked]]), np.vstack([end, half_end[marked]])
             loose = np.r_[loose, astray[marked]]
-        return q, k0, end, tri
+        return k0, tri
 
-    def nipple_to_fold(self, result: dict) -> float:
-        """Skin length from the nipple down the meridian to the fold in a state of the breast (mm)."""
-        st = self.st
-        fold_v = float(np.interp(st.um, st.us, st.V[:, -1]))
-        v = np.linspace(0, fold_v, 80)
-        u = np.full(80, st.um)
-        return float(bb.polyline_length(self.ch.to_model(mr.state_map(self.breast, np.c_[u, v, st.skin_r(u, v)], result))))
-
-    def lower_pole(self, result: dict) -> tuple[float, float]:
-        """Height of the lower pole of a state (nipple down to the lowest point of the breast skin on the meridian) and
-        its projection (nipple to the wall at the fold), mm."""
-        st = self.st
-        fold_v = float(np.interp(st.um, st.us, st.V[:, -1]))
-        v = np.linspace(0.0, fold_v, 240)
-        u = np.full_like(v, st.um)
-        model = self.ch.to_model(mr.state_map(self.breast, np.c_[u, v, st.skin_r(u, v)], result))
-        nipple = self.ch.to_model(mr.state_map(self.breast, self.ch.nipple[None], result))[0]
-        fold = self.ch.to_model(np.array([[st.um, fold_v, float(st.skin_r(np.array([st.um]), np.array([fold_v]))[0])]]))[0]
-        return float(nipple[1] - model[:, 1].min()), float(nipple[2] - fold[2])
-
-    def solve_result(self, volume_ml: float) -> tuple[dict, float]:
-        """The result state with the remaining volume, the nipple NIPPLE_ABOVE_FOLD above the fold and a round lower pole:
-        the length of the lower pole is solved (bisection) for a height of ROUNDNESS times the projection."""
-
-        def ratio(length: float) -> tuple[float, dict]:
-            result = mr.result_state(self.breast, volume_ml, NIPPLE_ABOVE_FOLD, length)
-            height, projection = self.lower_pole(result)
-            return height / max(projection, 1.0), result
-
+    def solve_result(self, volume_ml: float) -> dict:
+        """The breast that is left: that volume, the nipple NIPPLE_ABOVE_FOLD over the fold, a round lower pole
+        (LOWER_POLE_RATIO). It is the state of the last build as long as that is still a solution."""
+        wanted = volume_ml, NIPPLE_ABOVE_FOLD, LOWER_POLE_RATIO[self.skin]
         known = KNOWN_RESULTS.get(self.key)
-        if known is not None and self.still_solves(known, volume_ml):
-            self.lower_pole_mm = self.lower_pole(known)
-            return known, NIPPLE_ABOVE_FOLD
-        lo, hi = LOWER_POLE
-        r_lo, result = ratio(lo)
-        if r_lo < ROUNDNESS:
-            r_hi, result = ratio(hi)
-            if r_hi > ROUNDNESS:
-                for _ in range(6):
-                    mid = (lo + hi) / 2
-                    r_mid, _ = ratio(mid)
-                    lo, hi = (mid, hi) if r_mid < ROUNDNESS else (lo, mid)
-                _, result = ratio((lo + hi) / 2)
-        self.lower_pole_mm = self.lower_pole(result)
-        return result, NIPPLE_ABOVE_FOLD
-
-    def still_solves(self, result: dict, volume_ml: float) -> bool:
-        """Whether the state of the last build is a solution for this breast too: the volume that remains, the nipple at
-        its height and the roundness of the lower pole (or its length at one end of the range)."""
-        breast = self.breast
-        fold_v = float(np.interp(breast.ch.nipple[0], breast.ch.us, breast.fold))
-        nipple = float(mr.state_map(breast, breast.ch.nipple[None], result)[0, 1]) - fold_v
-        height, projection = self.lower_pole(result)
-        ratio, length = height / max(projection, 1.0), result["growth"]["length"]
-        round_enough = abs(ratio - ROUNDNESS) < 0.01 or (length >= LOWER_POLE[1] - 1e-3 and ratio < ROUNDNESS) or (length <= LOWER_POLE[0] + 1e-3 and ratio > ROUNDNESS)
-        return abs(nipple - NIPPLE_ABOVE_FOLD) < 0.5 and round_enough and abs(mr.mound_volume(breast, lambda q: mr.state_map(breast, q, result)) - volume_ml) < 2.0
+        return known if known is not None and mr.solved(self.breast, known, *wanted) else mr.result_state(self.breast, *wanted)
 
     def inset(self, q: np.ndarray) -> np.ndarray:
         """Pitanguy: rest chart points pushed in under the new areola, where the closed skin covers the nipple-areola
@@ -514,7 +490,7 @@ class Technique:
             bd[-1], ce[-1] = rest.snap(bd[-1]), rest.snap(ce[-1])
             fold = rest.outline_between(ce[-1], bd[-1], below=True)
             self.pattern = Polygon(np.vstack([arc, lat, ce, fold[1:-1], bd[::-1], med[::-1]])).buffer(0)
-            self.dermis = inside(front_to_iso(self.front, self.inverse, rest, biggest(item["footprint"])), self.pattern)
+            self.dermis = biggest(inside(self.pedicle_skin(item), self.pattern))
             self.named = {"arc": arc, "med": med, "lat": lat, "bd": bd, "ce": ce}
             self.targets = {
                 "arc": lambda f: (-np.pi + 2 * np.pi * f, 0.0),
@@ -531,7 +507,7 @@ class Technique:
             self.pattern = Polygon(np.vstack([lat, ce, fold[1:-1], bd[::-1], med[::-1]])).buffer(0)
             # the superior pedicle: from the areola up to the new areola site round A, de-epithelialised (free graft: only
             # the site round A, outside the pattern: the bed of the graft)
-            self.dermis = front_to_iso(self.front, self.inverse, rest, biggest(item["footprint"]))
+            self.dermis = self.pedicle_skin(item)
             if self.graft:
                 self.dermis = biggest(self.dermis.difference(self.pattern).buffer(0))
             edge = biggest(self.dermis.exterior.difference(self.pattern.buffer(1e-3)))
@@ -552,7 +528,7 @@ class Technique:
         else:  # vertical
             dome, med, lat = (lines[k] for k in ("cúpula", "ramo medial", "ramo lateral"))
             self.pattern = Polygon(np.vstack([dome, lat, med[::-1]])).buffer(0)
-            self.dermis = inside(front_to_iso(self.front, self.inverse, rest, biggest(item["footprint"])), self.pattern)
+            self.dermis = biggest(inside(self.pedicle_skin(item), self.pattern))
             f_point = (med[-1] + lat[-1]) / 2
             bottom = np.array([0.0, float(np.interp(self.st.um, self.st.us, self.st.V[:, -1]))])
             seam = np.array([[0.0, f_point[1]], bottom + [0, 0.5]])
@@ -567,6 +543,21 @@ class Technique:
             self.fold_ends = None
         self.pattern = self.pattern.intersection(rest.domain).buffer(0)
         self.dermis = self.dermis.intersection(rest.domain).buffer(0)
+
+    def pedicle_skin(self, item: dict) -> Polygon:
+        """The skin a pedicle keeps, only de-epithelialised, in isotropic rest coordinates: the areola with its rim and the
+        base (its line on the pattern, or the site of the new areola), with their common tangents, all on the skin itself: of
+        an areola that looks down the front does not show the lower part. That of an inferior pedicle is, from the lower
+        border of the rim down to the fold, the band of the design (Planner.skin_band); above it the band, as wide as the
+        tissue, would stick out beside the areola."""
+        rest = self.rest
+        lines = rest.iso(self.st.skin(np.vstack(item["pedicleSkin"]))[:, :2])
+        if "skinBand" not in item:
+            return MultiPoint(lines).convex_hull
+        band, low = Polygon(rest.iso(item["skinBand"])).buffer(0), float(lines[:, 1].min())
+        x0, y0, x1, _ = band.bounds
+        neck = unary_union([MultiPoint(lines), band.intersection(box(x0, low - 0.5, x1, low))]).convex_hull
+        return biggest(unary_union([neck, band.intersection(box(x0, y0, x1, low))]).buffer(0))
 
     # ---- displacement of the rest chart under the closure, everywhere on the breast ---------------------------
     def displacement_field(self):
@@ -620,13 +611,6 @@ class Technique:
     def skin_final(self, rest_chart: np.ndarray) -> np.ndarray:
         return self.ch.to_model(mr.state_map(self.breast, rest_chart, self.result))
 
-    def swing(self, rest_chart: np.ndarray, start: np.ndarray, end: np.ndarray) -> np.ndarray:
-        """Transposition: the pedicle reaches its place, the areola with a collar (self.collar mm) round it, turning on its
-        base (arcs about the pivot, not chords); the base, what anchor_of holds on the chest wall, does not move, and
-        the tissue next to it goes only as far as it is free."""
-        # all of the pedicle that is free gets to its place: what is only part of the way folds into sheets
-        return self.arc(start, end, 1 - self.anchor_of(rest_chart))
-
     def arc(self, start: np.ndarray, end: np.ndarray, w, pivot: np.ndarray | None = None) -> np.ndarray:
         """Points from start to end by the fraction w (per point or one for all) along arcs about a pivot (default: that
         of the pedicle), their distance to it blended linearly: tissue turning on its base keeps its bulk on the way."""
@@ -646,34 +630,40 @@ class Technique:
         steady = smooth01((np.minimum(la, lb) - 10.0) / 25.0) * smooth01((2.6 - angle) / 0.6)
         return start + w[:, None] * (end - start) + steady[:, None] * (arc - start - w[:, None] * (end - start))
 
+    def plate(self, start: np.ndarray, end: np.ndarray):
+        """The way of a plate, the areola, from one place to another, for any points on it (from, to, fraction of the way):
+        its middle goes along the arc, all of it turns at once and its curve goes over from the one to the other. Point by
+        point along arcs of their own, as the tissue goes, it buckled half way."""
+        first, last = start.mean(0), end.mean(0)
+        turn = Rotation.align_vectors(end - last, start - first)[0]
+
+        def way(a: np.ndarray, b: np.ndarray, w: float) -> np.ndarray:
+            shape = (1 - w) * (a - first) + w * turn.inv().apply(b - last)
+            return self.arc(first[None], last[None], w)[0] + Rotation.from_rotvec(w * turn.as_rotvec()).apply(shape)
+
+        return way
+
 
 # --------------------------------------------------------------------------------------------------
 # pillars: the tissue that stays under the skin of the lower pole, medial and lateral of the pattern
 # --------------------------------------------------------------------------------------------------
-def pillars(flaps: bool, item: dict, front: bm.Front, inverse: bm.Inverse, st) -> dict:
+def pillars(flap_mm: float | None, item: dict, front: bm.Front, inverse: bm.Inverse, st) -> dict:
+    """What stays of the lower half of the breast on each side of the pattern, less the pedicle and the resection: a pillar
+    as deep as the breast, or (`flap_mm`) a skin flap that thick. A side with less than bm.LEAST_ML has none: with a
+    superomedial pedicle in a breast that is not large, the lower border of the pedicle is the medial pillar."""
     a_uv = item["a"]
     nipple_u = float(front.project(st.chart_of_rest(st.um, 0.0)[None])[0, 0])
     lower = front.domain.intersection(box(front.u0 - 50, front.v0 - 50, front.u0 + 500, float(a_uv[1])))
     taken = unary_union([item["pattern"], biggest(item["footprint"])]).buffer(0.5)
-    resection = item["resection"]
-
-    def bottom(uv):
-        floor = front.bottom_full(uv)
-        if flaps:
-            return np.maximum(floor, front.top(uv) - bm.FLAP_THICKNESS)
-        cover = np.full(len(uv), -np.inf)
-        for region, top, _ in resection.parts:
-            inside = shapely.contains_xy(region, uv[:, 0], uv[:, 1])
-            if inside.any():
-                cover[inside] = np.maximum(cover[inside], top(uv[inside]))
-        return np.maximum(floor, np.where(np.isfinite(cover) & (cover < front.top(uv) - 2.0), cover, floor))
-
+    bottom = front.bottom_full if flap_mm is None else front.flap(flap_mm)
     out = {}
-    for side, keep in (("medial", lambda u: u < nipple_u), ("lateral", lambda u: u >= nipple_u)):
+    for side in ("medial", "lateral"):
         half = box(front.u0 - 50, front.v0 - 50, nipple_u, 500) if side == "medial" else box(nipple_u, front.v0 - 50, front.u0 + 500, 500)
         region = lower.intersection(half).difference(taken).buffer(-1.0).buffer(1.0)
         region = biggest(region) if not region.is_empty else region
-        out[side] = bm.Piece(front, inverse, [(region, front.top, bottom)])
+        piece = bm.Piece(front, inverse, [(region, front.top, bottom)], less=[item["pedicle"], item["resection"]], thinnest=PILLAR_THINNEST, largest=True)
+        if piece.volume >= bm.LEAST_ML:
+            out[side] = piece
     return out
 
 
@@ -691,20 +681,35 @@ class Writer:
         # each of its vertices (computed at rest); every mesh takes the offset of the patch vertex nearest to it
         self.habitus: tuple | None = None
 
-    def habitus_offsets(self, points: np.ndarray) -> np.ndarray:
+    def habitus_offsets(self, points: np.ndarray, inside: bool = False) -> np.ndarray:
+        """The offset at points of the first frame: that of the nearest vertex of the patch; `inside` the breast, where
+        neighbours may have theirs far apart, the mean of those about as near."""
         if self.habitus is None:
             return np.zeros_like(points)
         tree, offsets = self.habitus
-        return offsets[tree.query(points)[1]]
+        if not inside:
+            return offsets[tree.query(points)[1]]
+        distance, near = tree.query(points, k=min(256, len(offsets)))
+        weight = np.exp(-(((distance - distance[:, :1]) / (0.35 * distance[:, :1] + 0.5)) ** 2))
+        return np.einsum("ij,ijk->ik", weight / weight.sum(1, keepdims=True), offsets[near])
 
     def apply_habitus(self) -> None:
-        """Adds the offset of the habitus to every frame of every mesh (the trunk round the patch moves with it)."""
+        """Adds the offset of the habitus to every frame of every mesh (the trunk round the patch moves with it). A tube
+        takes the one of its own place at rest, ring by ring, as the vessels of the torso do."""
         if self.habitus is None:
             return
         for m in self.meshes:
-            offset = self.habitus_offsets(m["full"][0])
+            offset = m["tube"]["offset"] if "tube" in m else self.habitus_offsets(m["full"][0], inside=m["tissue"] == "piece")
             m["full"] = [f + offset for f in m["full"]]
             m["frames"] = {k: f + offset for k, f in m["frames"].items()}
+
+    def moving(self, full: list[np.ndarray]) -> dict[int, np.ndarray]:
+        """The frames where a mesh is not where it was in the one before."""
+        stored, previous = {0: full[0]}, full[0]
+        for k in range(1, self.count):
+            if np.abs(full[k] - previous).max() > 0.005:
+                stored[k] = previous = full[k]
+        return stored
 
     def add(self, name: str, structure: str, label: str, color: str, opacity: float, tissue: str, faces: np.ndarray, frames: list) -> None:
         assert len(frames) == self.count, name
@@ -715,16 +720,38 @@ class Writer:
         remap = -np.ones(max(int(faces.max()) + 1, 1), int)
         remap[used] = np.arange(len(used))
         frames = [np.asarray(f, float)[used] for f in frames]
-        stored, previous = {0: frames[0]}, frames[0]
-        for k in range(1, self.count):
-            if np.abs(frames[k] - previous).max() > 0.005:
-                stored[k] = previous = frames[k]
-        self.meshes.append({"name": name, "structure": structure, "label": label, "color": color, "opacity": opacity, "tissue": tissue, "faces": remap[faces], "frames": stored, "full": frames})
+        self.meshes.append({"name": name, "structure": structure, "label": label, "color": color, "opacity": opacity, "tissue": tissue, "faces": remap[faces], "frames": self.moving(frames), "full": frames})
 
-    def settle(self, disc_name: str, structures: set[str], hint) -> None:
-        """Every mesh of `structures` kept behind the disc of the areola in every frame (keep_behind, then clear_front for
-        the triangles that still cross in front of it; `hint(centre)`: the direction away from the chest there); the
-        frames where each mesh moves are then stored again."""
+    def add_tube(self, name: str, structure: str, label: str, color: str, opacity: float, tissue: str, radii: np.ndarray, courses: list, offset: np.ndarray) -> None:
+        """A vessel or nerve: its course in every frame, meshed when everything is in its place (`mesh_tubes`), so that
+        whatever moves it moves its rings whole. `offset`: that of the habitus along it."""
+        assert len(courses) == self.count, name
+        self.meshes.append({"name": name, "structure": structure, "label": label, "color": color, "opacity": opacity, "tissue": tissue, "faces": None, "frames": self.moving(courses), "full": courses, "tube": {"radii": radii, "offset": offset}})
+
+    def mesh_tubes(self) -> None:
+        """Every course becomes a round tube with closed ends, whose rings turn as little as they can from frame to frame."""
+        for m in self.meshes:
+            tube = m.pop("tube", None)
+            if tube is None:
+                continue
+            courses = [evened(course, tube["radii"]) for course in m["full"]]
+            rings = needed(courses, THREAD["offMm"], THREAD["apartMm"])
+            courses, radii = [course[rings] for course in courses], tube["radii"][rings]
+            full, normals = [], None
+            for k, course in enumerate(courses):
+                if k and np.array_equal(course, courses[k - 1]):
+                    full.append(full[-1])
+                    continue
+                normals = ring_normals(course) if normals is None else turned_normals(courses[k - 1], normals, course)
+                full.append(tube_mesh(course, radii, TUBE_SIDES, capped=True, normals=normals)[0])
+            m["faces"] = tube_mesh(courses[0], radii, TUBE_SIDES, capped=True)[1]
+            m["full"], m["frames"] = full, self.moving(full)
+
+    def settle(self, disc_name: str, structures: set[str], apart: bool = False) -> None:
+        """Every mesh of `structures` kept behind the disc of the areola in every frame (keep_behind; or, when it is not
+        what carries the areola, `apart`, out of its way: mammaplasty_flaps.make_room), then clear_front for the triangles
+        that still cross in front of it (a tube: its course, by its radius further back). The frames where each mesh
+        moves are then stored again."""
         disc = next((m for m in self.meshes if m["name"] == disc_name), None)
         if disc is None:
             return
@@ -733,16 +760,17 @@ class Writer:
                 continue
             full = []
             for k, frame in enumerate(m["full"]):
-                ring, away = disc["full"][k], hint(disc["full"][k].mean(0))
-                full.append(clear_front(keep_behind(frame, ring, disc["faces"], away), m["faces"], ring, disc["faces"], away))
-            stored, previous = {0: full[0]}, full[0]
-            for k in range(1, self.count):
-                if np.abs(full[k] - previous).max() > 0.005:
-                    stored[k] = previous = full[k]
-            m["full"], m["frames"] = full, stored
+                ring = disc["full"][k]
+                if "tube" in m:
+                    full.append(frame + carried(frame, keep_behind(frame, ring, disc["faces"], depth=BEHIND + m["tube"]["radii"]) - frame))
+                    continue
+                put = mf.make_room if apart else keep_behind
+                full.append(clear_front(put(frame, ring, disc["faces"]), m["faces"], ring, disc["faces"], spread=not apart))
+            m["full"], m["frames"] = full, self.moving(full)
 
     def write(self, path: Path) -> tuple[list[dict], dict]:
         self.apply_habitus()
+        self.mesh_tubes()
         allpos = np.vstack([p for m in self.meshes for p in m["frames"].values()]) * MM
         lo, hi = allpos.min(0) - 1e-4, allpos.max(0) + 1e-4
         blobs, offset, records = [], 0, []
@@ -768,22 +796,56 @@ class Writer:
 # --------------------------------------------------------------------------------------------------
 # small geometry
 # --------------------------------------------------------------------------------------------------
-def tube_mesh(points: np.ndarray, radii, sides: int = 6, normal0=None):
-    """Tube round a polyline; the cross-sections are carried along by parallel transport (no flips where the line
-    turns), starting from `normal0` when given, so that every key frame of a tube starts the same way."""
-    p = np.asarray(points, float)
-    n = len(p)
-    radii = np.broadcast_to(np.asarray(radii, float), (n,))
-    d = np.gradient(p, axis=0)
-    d /= np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-9)
+def headings(points: np.ndarray) -> np.ndarray:
+    """Where a polyline goes at each of its points (unit vectors)."""
+    d = np.gradient(np.asarray(points, float), axis=0)
+    return d / np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-9)
+
+
+def ring_normals(points: np.ndarray, normal0=None) -> np.ndarray:
+    """Where the first vertex of every cross-section of a tube lies from its middle: carried along the line by parallel
+    transport (no flips where it turns), starting from `normal0` when given."""
+    d = headings(points)
     ref = np.asarray(normal0, float) if normal0 is not None else (np.array([0.0, 0.0, 1.0]) if abs(d[0, 2]) < 0.9 else np.array([1.0, 0.0, 0.0]))
-    a = np.zeros((n, 3))
+    a = np.zeros_like(d)
     first = ref - (ref @ d[0]) * d[0]
     a[0] = first / max(float(np.linalg.norm(first)), 1e-9)
-    for i in range(1, n):
+    for i in range(1, len(d)):
         v = a[i - 1] - (a[i - 1] @ d[i]) * d[i]
         norm = float(np.linalg.norm(v))
         a[i] = v / norm if norm > 1e-9 else a[i - 1]
+    return a
+
+
+def turned_normals(before: np.ndarray, normals: np.ndarray, points: np.ndarray, stiff: float = 6.0) -> np.ndarray:
+    """The `ring_normals` of a tube that was on the line `before` with `normals` and goes to the line `points`: every
+    cross-section turns no more than its line does, or the tube, drawn straight between the two, would wring itself thin on
+    the way. The turns of neighbours are evened (`stiff`: over the square root of that many of them)."""
+    was, now, own = headings(before), headings(points), ring_normals(points)
+    if np.linalg.norm(np.ptp(points, axis=0)) < 1e-6:
+        return normals  # gathered to a point
+    axis, c = np.cross(was, now), np.einsum("ij,ij->i", was, now)[:, None]
+    # the least turn that takes one heading to the other
+    there = normals * c + np.cross(axis, normals) + axis * np.einsum("ij,ij->i", axis, normals)[:, None] / np.maximum(1 + c, 1e-3)
+    other = np.cross(now, own)
+    angle = np.unwrap(np.arctan2(np.einsum("ij,ij->i", there, other), np.einsum("ij,ij->i", there, own)))
+    n = len(angle)
+    band = np.zeros((3, n))
+    band[1] = 1 + stiff * np.r_[1.0, np.full(n - 2, 2.0), 1.0]
+    band[0, 1:] = band[2, :-1] = -stiff
+    angle = solve_banded((1, 1), band, angle)
+    return np.cos(angle)[:, None] * own + np.sin(angle)[:, None] * other
+
+
+def tube_mesh(points: np.ndarray, radii, sides: int = 6, normal0=None, capped: bool = False, normals=None):
+    """Tube round a polyline, its cross-sections turned as `ring_normals` says, from `normal0` when given, so that every key
+    frame of a tube starts the same way; or as `normals`. `capped`: its two ends closed (triangles between the vertices it
+    has)."""
+    p = np.asarray(points, float)
+    n = len(p)
+    radii = np.broadcast_to(np.asarray(radii, float), (n,))
+    d = headings(p)
+    a = ring_normals(p, normal0) if normals is None else normals
     b = np.cross(d, a)
     ang = np.linspace(0, 2 * np.pi, sides, endpoint=False)
     verts = (p[:, None, :] + radii[:, None, None] * (np.cos(ang)[None, :, None] * a[:, None, :] + np.sin(ang)[None, :, None] * b[:, None, :])).reshape(-1, 3)
@@ -791,22 +853,170 @@ def tube_mesh(points: np.ndarray, radii, sides: int = 6, normal0=None):
     i, k = i.ravel(), k.ravel()
     k1 = (k + 1) % sides
     faces = np.r_[np.c_[i * sides + k, i * sides + k1, (i + 1) * sides + k], np.c_[i * sides + k1, (i + 1) * sides + k1, (i + 1) * sides + k]]
+    if capped:
+        j, last = np.arange(1, sides - 1), (n - 1) * sides
+        faces = np.r_[faces, np.c_[0 * j, j + 1, j], np.c_[0 * j, j, j + 1] + last]
     return verts, faces
 
 
-def outward(positions: np.ndarray, faces: np.ndarray, distance: float) -> np.ndarray:
-    """A surface moved `distance` mm along its vertex normals, turned away from the chest (+z on average)."""
+def evened(course: np.ndarray, radii: np.ndarray, rounds: int = 200) -> np.ndarray:
+    """A course without a turn too tight for its tube, whose rings would cross: there it is rounded, the ends in place."""
+    p = np.array(course, float)
+    for _ in range(rounds):
+        way = np.diff(p, axis=0)
+        step = np.linalg.norm(way, axis=1)
+        if step.max() < 1e-6:
+            break  # gathered to a point
+        way /= np.maximum(step, 1e-9)[:, None]
+        half = np.arccos(np.clip(np.einsum("ij,ij->i", way[1:], way[:-1]), -1.0, 1.0)) / 2
+        tight = 2 * radii[1:-1] * np.tan(np.minimum(half, 1.5)) > 0.8 * np.minimum(step[1:], step[:-1])
+        if not tight.any():
+            break
+        tight = np.convolve(tight, np.ones(3))[1:-1] > 0  # with its neighbours
+        p[1:-1][tight] += 0.5 * ((p[:-2] + p[2:]) / 2 - p[1:-1])[tight]
+    return p
+
+
+def carried(course: np.ndarray, push: np.ndarray) -> np.ndarray:
+    """A push on some points of a vessel with what its neighbours take of it, over twice its size: it bends out of the way
+    instead of being pulled out at one spot."""
+    size = np.linalg.norm(push, axis=1)
+    if size.max() < 0.1:
+        return push
+    way = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(course, axis=0), axis=1))]
+    share = smooth01(1 - np.abs(way[:, None] - way[None]) / np.maximum(2 * size, 1e-9))
+    whose = (share * size).argmax(1)
+    return push[whose] * share[np.arange(len(way)), whose][:, None]
+
+
+def needed(courses: list, off: float, apart: float) -> np.ndarray:
+    """The points a line cannot do without, the same in all its positions: straight between them it is never more than `off`
+    mm from where it was, nor are they more than `apart` mm from each other (indices, the two ends first and last)."""
+    lines = np.stack(courses)
+    keep, open_ = {0, lines.shape[1] - 1}, [(0, lines.shape[1] - 1)]
+    while open_:
+        a, b = open_.pop()
+        if b - a < 2:
+            continue
+        start, chord = lines[:, a, None], lines[:, b, None] - lines[:, a, None]
+        within = lines[:, a + 1:b] - start
+        along = np.clip((within * chord).sum(-1, keepdims=True) / np.maximum((chord ** 2).sum(-1, keepdims=True), 1e-12), 0.0, 1.0)
+        far = np.linalg.norm(within - along * chord, axis=-1).max(0)
+        if far.max() <= off and np.linalg.norm(chord, axis=-1).max() <= apart:
+            continue
+        middle = a + 1 + (int(far.argmax()) if far.max() > off else (b - a - 1) // 2)
+        keep.add(middle)
+        open_ += [(a, middle), (middle, b)]
+    return np.array(sorted(keep))
+
+
+def vertex_normals(positions: np.ndarray, faces: np.ndarray) -> np.ndarray:
+    """Vertex normals of a surface, on the side its triangles turn."""
     p = np.asarray(positions, float)
     a, b, c = p[faces[:, 0]], p[faces[:, 1]], p[faces[:, 2]]
     face_n = np.cross(b - a, c - a)
     normals = np.zeros_like(p)
     for k in range(3):
         np.add.at(normals, faces[:, k], face_n)
-    normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-12)
-    used = np.unique(faces)
-    if normals[used, 2].mean() < 0:
-        normals = -normals
-    return p + distance * normals
+    return normals / np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-12)
+
+
+INWARDS, OUTWARDS = -1.0, 1.0  # where the triangles face: those of a patch of skin into the body, those of the discs and rings of the areola out of it
+
+
+def outward(positions: np.ndarray, faces: np.ndarray, distance: float, side: float) -> np.ndarray:
+    """A surface moved `distance` mm off the body along its vertex normals. `side`: where its triangles face. (The side has
+    to be told: the skin of the lower pole of a ptotic breast looks down and backwards.)"""
+    return np.asarray(positions, float) + distance * side * vertex_normals(positions, faces)
+
+
+def tucked(points: np.ndarray, faces: np.ndarray, covers: list, gap: float = 0.9, reach: float = 5.0) -> np.ndarray:
+    """A piece with its outer face `gap` mm or more behind the surfaces that lie on it (`covers`: positions and triangles
+    of skin or dermis, and where these face): corners, middles of the edges and of the triangles. The triangles of a piece are larger than those
+    of the skin, and both follow the same surface: without this they show through each other in patches. In a tight crease
+    the pushes of its edges can send a corner from one wall to the other: the last rounds see to the corners alone."""
+    p = np.array(points, float)
+    edges = mr.unique_edges(faces)[0]
+    surfaces = [(Surface(v, f), side * vertex_normals(v, f), f) for v, f, side in covers if len(f)]
+    corner = np.concatenate([np.arange(len(p)), edges.T.ravel(), faces.T.ravel()])
+    sample = np.concatenate([np.arange(len(p)), np.tile(np.arange(len(edges)), 2) + len(p), np.tile(np.arange(len(faces)), 3) + len(p) + len(edges)])
+    for turn in range(12):
+        at = np.vstack([p, p[edges].mean(1), p[faces].mean(1)]) if turn < 8 else p
+        push, size = np.zeros_like(at), np.zeros(len(at))
+        for surface, normals, tri in surfaces:
+            on, distance, face, weight = surface.locate(at)
+            n = (weight[:, :, None] * normals[tri[face]]).sum(1)
+            n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+            over = np.einsum("ij,ij->i", at - on, n)
+            beside = np.linalg.norm(at - on - over[:, None] * n, axis=1)  # past the border of the skin: nothing covers it
+            need = np.where((distance < reach) & (beside < 1.0), np.clip(over + gap, 0, None), 0.0)
+            more = need > size
+            push[more], size[more] = -need[more, None] * n[more], need[more]
+        if size.max() < 0.05:
+            break
+        if turn >= 8:
+            p += push
+            continue
+        order = np.argsort(size[sample], kind="stable")  # the largest push a corner gets from what is round it
+        move = np.zeros_like(p)
+        move[corner[order]] = push[sample[order]]
+        p += move
+    return p
+
+
+def eased(points: np.ndarray, covers: list, gap: float, reach: float = 12.0, radius: float = 14.0) -> np.ndarray:
+    """A soft piece brought back `gap` mm under what lies on it (`covers`, as in `tucked`): what stands out is pushed in
+    together with the tissue round it (`radius` mm), so that the piece gives way there and is not crumpled."""
+    p = np.array(points, float)
+    surfaces = [(Surface(v, f), side * vertex_normals(v, f), f) for v, f, side in covers if len(f)]
+    for _ in range(16):
+        push, size = np.zeros_like(p), np.zeros(len(p))
+        for surface, normals, tri in surfaces:
+            on, distance, face, weight = surface.locate(p)
+            n = (weight[:, :, None] * normals[tri[face]]).sum(1)
+            n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+            over = np.einsum("ij,ij->i", p - on, n)
+            beside = np.linalg.norm(p - on - over[:, None] * n, axis=1)  # past the border of the skin: nothing covers it
+            need = np.where((distance < reach) & (beside < 1.0), np.clip(over + gap, 0, None), 0.0)
+            more = need > size
+            push[more], size[more] = -need[more, None] * n[more], need[more]
+        push[size <= 0.05] = 0.0
+        if not push.any():
+            break
+        p = given_way(p, push, radius)
+    return p
+
+
+def clipped(points: np.ndarray, faces: np.ndarray, region) -> tuple:
+    """The part of a flat mesh inside a region, its triangles cut along the border: the new triangles, and what gives the
+    values of their vertices from those of the vertices of the mesh."""
+    triangles = shapely.polygons(points[faces])
+    shapely.prepare(region)
+    whole = np.nonzero(shapely.contains_properly(region, triangles))[0]
+    cut = np.nonzero(~shapely.contains_properly(region, triangles) & shapely.intersects(region, triangles))[0]
+    corners, source = [points[faces[whole]].reshape(-1, 2)], [np.repeat(whole, 3)]
+    for index, shape in zip(cut, shapely.intersection(region, triangles[cut])):
+        for part in getattr(shape, "geoms", [shape]):
+            if part.geom_type != "Polygon" or part.area < 1e-4:
+                continue
+            for piece in shapely.get_parts(shapely.constrained_delaunay_triangles(part)):
+                corners.append(np.array(piece.exterior.coords)[:3])
+                source.append(np.full(3, index))
+    corners, source = np.vstack(corners), np.concatenate(source)
+    _, first, inverse = np.unique(np.round(corners, 3), axis=0, return_index=True, return_inverse=True)
+    out, at, source = inverse.reshape(-1, 3), corners[first], source[first]
+    a, b, c = (points[faces[source, k]] for k in range(3))
+    cross = lambda p, q: p[:, 0] * q[:, 1] - p[:, 1] * q[:, 0]  # noqa: E731
+    size = cross(b - a, c - a)
+    weight = np.stack([cross(b - at, c - at), cross(c - at, a - at), cross(a - at, b - at)], 1) / size[:, None]
+    # every triangle turned as those of the mesh
+    area = cross(at[out[:, 1]] - at[out[:, 0]], at[out[:, 2]] - at[out[:, 0]])
+    turned = np.sign(area) != np.sign(np.median(size))
+    out[turned] = out[turned][:, ::-1]
+    # (a point left without triangles would hang from nothing in what is solved on the mesh)
+    used, out = np.unique(out[np.abs(area) > 1e-6], return_inverse=True)
+    source, weight = source[used], weight[used]
+    return out.reshape(-1, 3), lambda values: (np.asarray(values, float)[faces[source]] * weight[..., None]).sum(1)
 
 
 def merge(parts: list[tuple[np.ndarray, np.ndarray]]) -> tuple[np.ndarray, np.ndarray]:
@@ -864,7 +1074,7 @@ def polar_faces(rings: int, n: int, centre: bool) -> np.ndarray:
     base = 1 if centre else 0
     faces = []
     if centre:
-        faces += [[0, 1 + j, 1 + (j + 1) % n] for j in range(n)]
+        faces += [[0, 1 + (j + 1) % n, 1 + j] for j in range(n)]  # the same way round as the rings
     for r in range(rings - 1):
         a, b = base + r * n, base + (r + 1) * n
         for j in range(n):
@@ -876,7 +1086,7 @@ def polar_faces(rings: int, n: int, centre: bool) -> np.ndarray:
 def sector_faces(rings: int, rays: int) -> np.ndarray:
     """Triangles of a polar sector: centre vertex (index 0), then `rings` rings of `rays` vertices from one border ray
     to the other (not joined: the two border rays meet only when the sector is closed into a cone)."""
-    faces = [[0, 1 + j, 2 + j] for j in range(rays - 1)]
+    faces = [[0, 2 + j, 1 + j] for j in range(rays - 1)]
     for r in range(rings - 1):
         a, b = 1 + r * rays, 1 + (r + 1) * rays
         for j in range(rays - 1):
@@ -884,17 +1094,26 @@ def sector_faces(rings: int, rays: int) -> np.ndarray:
     return np.array(faces)
 
 
-def nac_meshes(breast: bb.Breast, keep: float = 0.12):
-    """The real nipple and tubercles of the operated side, simplified, in rest model space (mm). The areola itself is
-    drawn by the sequence (it is larger in this case and the areolotome reduces it)."""
+LIP = (3.0, 0.5)  # mm: how far a disc of skin goes on under the skin round it, and how deep (the vertical limbs part 2 mm before they meet it)
+
+
+def lipped(frames: list, faces: np.ndarray, n: int, outside: np.ndarray, closed: bool = True) -> tuple[list, np.ndarray]:
+    """A disc (or sector) of skin that goes on a little under the skin round it. Its border, the last `n` points, runs along
+    that of the skin, but their sides do not match, and what lies behind showed through the slits. The lip has points of
+    its own, so the disc keeps its shading. `outside`: a direction out of the body."""
+    count = len(frames[0])
+    unit = lambda v: v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-9)  # noqa: E731
     out = []
-    for name in bb.SIDE_MESHES["op"]:
-        if not ("nipple" in name or "areola" in name) or name.split("_")[-2] == "areola":
-            continue
-        pos, idx = bb.mesh(name)
-        p2, i2 = fast_simplification.simplify(pos.astype(np.float32), idx.astype(np.int32), target_reduction=1 - keep)
-        out.append((name, np.asarray(p2, float), np.asarray(i2, int)))
-    return out
+    for points in frames:
+        rim, inner = points[-n:], points[-2 * n:-n]
+        away = unit(rim - inner)
+        along = np.roll(rim, -1, 0) - np.roll(rim, 1, 0) if closed else np.gradient(rim, axis=0)
+        face = unit(np.cross(away, along))
+        face *= np.sign((face @ outside).sum()) or 1.0
+        out.append(np.r_[points, rim, rim + LIP[0] * away - LIP[1] * face])
+    j = np.arange(n if closed else n - 1)
+    a, b, c, d = count + j, count + (j + 1) % n, count + n + j, count + n + (j + 1) % n
+    return out, np.r_[faces, np.c_[a, b, c], np.c_[b, d, c]]
 
 
 def measure(tech: Technique, before: dict, notch: np.ndarray) -> dict:
@@ -915,7 +1134,7 @@ def measure(tech: Technique, before: dict, notch: np.ndarray) -> dict:
         "notchToNippleMm": round(sn),
         "nippleToFoldSkinMm": round(nimf),
         "projectionMm": round(float(nipple[2] - breast.base(nipple[:1], nipple[1:2])[0])),
-        "volumeMl": round(mr.mound_volume(breast, lambda q: mr.state_map(breast, q, tech.result))),
+        "volumeMl": round(mr.mound(breast, tech.result)[0]),
     }
     keys = ("nippleToFoldMm", "notchToNippleMm", "nippleToFoldSkinMm", "projectionMm", "volumeMl")
     return {"before": {k: before[k] for k in keys}, "after": after}
@@ -924,6 +1143,12 @@ def measure(tech: Technique, before: dict, notch: np.ndarray) -> dict:
 # --------------------------------------------------------------------------------------------------
 # the closure, stage by stage
 # --------------------------------------------------------------------------------------------------
+def buried_share(f: dict) -> float:
+    """How much of its way under the flaps the pedicle has gone at a stage of the closure: a little ahead of them (their
+    "deep" fraction), or the part of it that still hangs where the breast did would stand in front of what covers it."""
+    return max(f["global"], min(1.0, 1.35 * f["deep"]))
+
+
 def staged_skin(tech: Technique, k0: np.ndarray, final: np.ndarray, schedule: list) -> list[np.ndarray]:
     """The skin patch at every key frame. Nothing moves before the closure; at a stage of the closure every group of
     suture lines has gone the fraction the schedule gives it, and the skin between follows: all of it goes the
@@ -969,6 +1194,21 @@ def staged_skin(tech: Technique, k0: np.ndarray, final: np.ndarray, schedule: li
     return frames
 
 
+def opening_places(tech: Technique, skin: list, final: np.ndarray) -> list:
+    """Where the place of the new areola is at every key frame, as a rigid motion of points of the result: the one that best
+    brings the top of the line sutured round it (all of it, in a periareolar pattern) to where the skin has it then."""
+    ids, fraction = line_track(tech, OPENING_LINE[tech.skin])
+    top = ids[np.abs(fraction - 0.5) <= (0.5 if tech.skin == "ring" else 0.2)]
+    goal = final[top].mean(0)
+    places = []
+    for frame in skin:
+        here = frame[top].mean(0)
+        u, _, vt = np.linalg.svd((frame[top] - here).T @ (final[top] - goal))
+        turn = u @ np.diag([1.0, 1.0, np.sign(np.linalg.det(u @ vt))]) @ vt
+        places.append(lambda points, turn=turn, here=here: (points - goal) @ turn.T + here)
+    return places
+
+
 def transposed(ids: list[str], i: int) -> float:
     """How far the transposition has gone at key frame i: 0 before it, k / (SUB + 1) at its in-between frames, 1 from the
     transposition on."""
@@ -977,10 +1217,11 @@ def transposed(ids: list[str], i: int) -> float:
     return 1.0 if "transposicao" in ids and i >= ids.index("transposicao") else 0.0
 
 
-def keep_behind(points: np.ndarray, disc: np.ndarray, disc_faces: np.ndarray, hint: np.ndarray, depth: float = BEHIND, reach: float = 10.0) -> np.ndarray:
+def keep_behind(points: np.ndarray, disc: np.ndarray, disc_faces: np.ndarray, depth: float | np.ndarray = BEHIND, reach: float = 10.0) -> np.ndarray:
     """Tissue under the areola kept behind it: a point in front of the disc of the areola, or less than `depth` behind it,
-    goes back along the disc's normal (oriented along `hint`, away from the chest); fully over the disc, fading to
-    nothing `reach` mm beyond its rim."""
+    goes back along the disc's normal (its triangles face out of the breast: OUTWARDS. Not "away from the chest": when the
+    areola of a pendulous breast looks up on its way, part of its rim faces back); fully over the disc, fading to nothing
+    `reach` mm beyond its rim."""
     import trimesh
 
     centre = disc.mean(0)
@@ -990,36 +1231,36 @@ def keep_behind(points: np.ndarray, disc: np.ndarray, disc_faces: np.ndarray, hi
         return points
     mesh = trimesh.Trimesh(disc, disc_faces, process=False)
     closest, _, face = trimesh.proximity.closest_point(mesh, points[near])
-    normal = mesh.face_normals[face]
-    normal = normal * np.where(normal @ hint < 0, -1.0, 1.0)[:, None]
+    normal = OUTWARDS * mesh.face_normals[face]
     offset = points[near] - closest
     height = np.einsum("ij,ij->i", offset, normal)
     lateral = np.linalg.norm(offset - height[:, None] * normal, axis=1)
-    push = np.maximum(height + depth, 0.0) * (1.0 - smooth01(lateral / reach))
+    push = np.maximum(height + np.broadcast_to(depth, len(points))[near], 0.0) * (1.0 - smooth01(lateral / reach))
     out = points.copy()
     out[near] -= normal * push[:, None]
     return out
 
 
-def clear_front(points: np.ndarray, faces: np.ndarray, disc: np.ndarray, disc_faces: np.ndarray, hint: np.ndarray, depth: float = BEHIND, reach: float = 25.0, rounds: int = 4) -> np.ndarray:
+def clear_front(points: np.ndarray, faces: np.ndarray, disc: np.ndarray, disc_faces: np.ndarray, depth: float = BEHIND, reach: float = 25.0, rounds: int = 4, spread: bool = True) -> np.ndarray:
     """What keep_behind leaves in front of the areola. It moves vertices, and fades beside the disc: a long triangle
     (the pillars of the large breasts have edges of several centimetres) with corners beside the disc can still cross
-    the column in front of it. Rays from the disc (its vertices and face centres, along the normal of its plane and of
-    each face) find such triangles up to `reach` mm in front, and their corners go back along the ray until the
-    triangle is `depth` behind the disc; repeated while a ray hits something."""
+    the column in front of it. Rays from the disc (its vertices and face centres, along the normal of its plane and, with
+    `spread`, of each face, which on a domed disc leave the column) find such triangles up to `reach` mm in front, and
+    their corners go back along the ray until the triangle is `depth` behind the disc, with the tissue round them (in the
+    last round alone); repeated while a ray hits something."""
     import trimesh
 
     disc_mesh = trimesh.Trimesh(disc, disc_faces, process=False)
     centre = disc.mean(0)
+    face_normal = OUTWARDS * disc_mesh.face_normals
     axis = np.linalg.svd(disc - centre, full_matrices=False)[2][2]
-    axis = axis if axis @ hint >= 0 else -axis
-    face_normal = disc_mesh.face_normals * np.where(disc_mesh.face_normals @ hint < 0, -1.0, 1.0)[:, None]
+    axis = axis if axis @ face_normal.sum(0) >= 0 else -axis
     centres = disc_mesh.triangles_center
-    dirs = np.vstack([np.repeat(axis[None], len(disc) + len(centres), 0), face_normal])
-    starts = np.vstack([disc, centres, centres]) - dirs * depth
+    dirs = np.vstack([np.repeat(axis[None], len(disc) + len(centres), 0), *([face_normal] if spread else [])])
+    starts = np.vstack([disc, centres, *([centres] if spread else [])]) - dirs * depth
     radius = float(np.linalg.norm(disc - centre, axis=1).max())
     out = points.copy()
-    for _ in range(rounds):
+    for turn in range(rounds):
         corners = out[faces]
         middle = corners.mean(1)
         size = np.linalg.norm(corners - middle[:, None], axis=2).max(1)
@@ -1038,15 +1279,18 @@ def clear_front(points: np.ndarray, faces: np.ndarray, disc: np.ndarray, disc_fa
             for v in faces[near[t]]:
                 if d > push[v]:
                     push[v], way[v] = d, dirs[r]
-        out -= way * (push + 0.05 * (push > 0))[:, None]
+        back = -way * (push + 0.05 * (push > 0))[:, None]
+        out = given_way(out, back, 10.0) if turn < rounds - 1 else out + back
     return out
 
 
-def line_track(patch, name: str) -> tuple[np.ndarray, np.ndarray]:
-    """Vertices of a line of the marking in order, with their fraction of its length."""
-    ids, fraction = patch.on_line(name)
-    order = np.argsort(fraction)
-    return ids[order], fraction[order]
+def line_track(tech: Technique, name: str) -> tuple[np.ndarray, np.ndarray]:
+    """Vertices of the skin that stays along a line of the marking that borders it, in order, with their fraction of its
+    length. (Other pieces, and the inside of that skin, may have a vertex next to the line: it does not go with it.)"""
+    ids, fraction = tech.patch.on_line(name)
+    border = np.isin(ids, tech.closure.vertices[tech.closure.fixed])
+    order = np.argsort(fraction[border])
+    return ids[border][order], fraction[border][order]
 
 
 def at_fraction(ids: np.ndarray, fraction: np.ndarray, f: float) -> tuple[np.ndarray, np.ndarray]:
@@ -1062,11 +1306,12 @@ def follow(frames: list[np.ndarray], idx: np.ndarray, weights: np.ndarray) -> li
 
 def sutures(tech: Technique, skin: list[np.ndarray], disc: list[np.ndarray], rim: np.ndarray, rim_theta: np.ndarray, pillar_frames: dict) -> dict:
     """What is sutured to what. Per group: the stitches (pairs of points that meet, followed through every key
-    frame) and the two edges that come together. Returns {group: (stitches, edges)}; points as frame lists."""
+    frame) and the two edges that come together. Returns {group: (stitches, edges)}; points as frame lists.
+    `pillar_frames`: what meets in the middle, medial and lateral (the pedicle itself where it is the medial pillar)."""
     patch, closure = tech.patch, tech.closure
     outline_ids = np.nonzero(patch.on_outline)[0]
     out = {}
-    tracks = {name: line_track(patch, name) for name in LINE_GROUPS[tech.skin]}
+    tracks = {name: line_track(tech, name) for name in LINE_GROUPS[tech.skin]}
 
     def outline_point(theta: float) -> int:
         goal = closure.polar_to_iso(theta, 1.0)
@@ -1112,10 +1357,8 @@ def sutures(tech: Technique, skin: list[np.ndarray], disc: list[np.ndarray], rim
     out["areola"] = (stitches, [line_frames(opening), [frame[np.r_[rim, rim[:1]]] for frame in disc]])
     # deep: the pillars (or flaps) that meet in the middle, where they touch in the result
     medial, lateral = pillar_frames["medial"], pillar_frames["lateral"]
-    from scipy.spatial import cKDTree
-
     distance, nearest = cKDTree(lateral[-1]).query(medial[-1])
-    close = np.nonzero(distance < 3.0)[0]
+    close = np.nonzero(distance < max(3.0, distance.min() + 2.0))[0]
     if len(close):
         close = close[np.argsort(medial[-1][close, 1])]
         pick = close[np.linspace(0, len(close) - 1, min(8, len(close))).round().astype(int)]
@@ -1130,7 +1373,7 @@ def suture_mesh(stitches: list, edges: list, frame_count: int) -> tuple[list[np.
     for k in range(frame_count):
         parts = []
         for a, b in stitches:
-            parts.append(tube_mesh(np.array([a[k], b[k]]), 0.5, 4, normal0=[0.0, 0.0, 1.0]))
+            parts.append(tube_mesh(np.array([a[k], b[k]]), 0.5, 4, normal0=[0.0, 0.0, 1.0], capped=True))
         for edge in edges:
             parts.append(tube_mesh(edge[k], 0.6, 5, normal0=[0.0, 0.0, 1.0]))
         verts, f = merge(parts)
@@ -1142,12 +1385,42 @@ def suture_mesh(stitches: list, edges: list, frame_count: int) -> tuple[list[np.
 # --------------------------------------------------------------------------------------------------
 # vessels and nerves of the pedicle
 # --------------------------------------------------------------------------------------------------
-def neurovascular_tracks(tech: Technique, item: dict, pillar_pieces: dict, anatomy: dict, report: dict, schedule: list, out_dir: np.ndarray, pedicle_frames) -> list[dict]:
-    """Every schematic branch (src/data/breastAnatomy.json) through the key frames, as the tissue it runs in goes. The parts
-    in the resection, or under the excised skin and superficial, leave with the specimen and are gone once it is put aside;
+def leaving(item: dict, front: bm.Front, course: np.ndarray, depth: np.ndarray) -> np.ndarray:
+    """What of a branch the operation cuts off leaves with the specimen: the points of its course (seen from the front, the
+    patient standing) that lie in it, or right under the skin that leaves with it (LEAVES), without crumbs. `depth`: how
+    far inside the specimen they are (mm; less than 0 outside)."""
+    uv = course[:, :2]
+    under = shapely.contains_xy(item["pattern"], uv[:, 0], uv[:, 1]) & ~shapely.contains_xy(item["footprint"].buffer(1.0), uv[:, 0], uv[:, 1])
+    out = (depth > 0) | (under & (course[:, 2] >= front.below(uv, bm.FLAP_THICKNESS)) & (depth > -LEAVES["besideMm"]))
+    way = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(course, axis=0), axis=1))]
+    while True:
+        cuts = np.r_[0, np.nonzero(out[1:] != out[:-1])[0] + 1, len(out)]
+        length = np.diff((way[np.maximum(cuts - 1, 0)] + way[np.minimum(cuts, len(out) - 1)]) / 2)
+        shortest = int(length.argmin())
+        if len(length) == 1 or length[shortest] >= LEAVES["shortestMm"]:
+            return out
+        out[cuts[shortest]:cuts[shortest + 1]] ^= True
+
+
+def threaded(course: np.ndarray, moves: np.ndarray, held: tuple[bool, bool]) -> np.ndarray:
+    """How a vessel on `course` moves in a tissue that moves by `moves`: with it, but as a thread that gives along
+    THREAD["giveMm"] of its length where the tissue parts or folds, instead of being pulled out at one spot. `held`: its
+    ends that stay where the tissue takes them (its origin, the nipple); a cut end is free."""
+    step = np.maximum(np.linalg.norm(np.diff(course, axis=0), axis=1), 1e-3)
+    pull, weight = THREAD["giveMm"] ** 2 / step, (np.r_[step, 0.0] + np.r_[0.0, step]) / 2
+    weight[[0, -1]] = np.where(held, 1e9, weight[[0, -1]])
+    band = np.zeros((3, len(course)))
+    band[1] = weight + np.r_[pull, 0.0] + np.r_[0.0, pull]
+    band[0, 1:] = band[2, :-1] = -pull
+    return solve_banded((1, 1), band, weight[:, None] * moves)
+
+
+def neurovascular_tracks(tech: Technique, item: dict, pillar_pieces: dict, anatomy: dict, report: dict, schedule: list, out_dir: np.ndarray, motion, pillar_motion: dict) -> list[dict]:
+    """Every schematic branch (src/data/breastAnatomy.json) through the key frames, as the tissue it runs in goes. What lies
+    in the resection leaves with it (`leaving`) and is gone once it is put aside;
     the part in the pedicle goes where the pedicle goes (folded in the transposition, buried in the closure); the parts in
     the pillars, and in the rest of the breast, follow them; the origin on the chest wall stays put. A branch is cut where
-    it passes from removed tissue into tissue that stays. Returns one record per piece of branch."""
+    it passes from removed tissue into tissue that stays. Returns one record per piece of branch: its course in every frame."""
     st, ch, breast, front = tech.st, tech.ch, tech.breast, tech.front
     key = tech.kind
     ids = [fid for fid, _, _ in schedule]
@@ -1155,6 +1428,7 @@ def neurovascular_tracks(tech: Technique, item: dict, pillar_pieces: dict, anato
     t2 = ids.index("resseccao")
     t3 = ids.index("transposicao") if "transposicao" in ids else t2  # free graft: nothing is transposed
     tissue_of = {m["name"]: m["tissue"] for m in anatomy["meshes"]}
+    specimen = Surface(item["resection"].model, item["resection"].faces)
 
     def smooth(x: np.ndarray, width: int = 7) -> np.ndarray:
         pad = width // 2
@@ -1170,16 +1444,19 @@ def neurovascular_tracks(tech: Technique, item: dict, pillar_pieces: dict, anato
         push = np.zeros_like(rest_pts)
         for index, *shift in geometry.get("clearance", {}).get(bb.STATES[st.k]["id"], []):
             push[index] = np.array(shift) / MM
-        dense = resample(np.c_[rest_pts, push], 1.5)
-        pts, push = dense[:, :3], dense[:, 3:]
-        q = ch.to_chart(pts)
-        k0 = ch.to_model(bb.deform(breast, q, only=st.k)[st.k]) + push
+        dense = resample(np.c_[rest_pts, push], THREAD["restMm"])
+        for halving in range(6):  # a ptotic breast is in some places ten times as long as at rest
+            pts, push = dense[:, :3], dense[:, 3:]
+            q = ch.to_chart(pts)
+            k0 = ch.to_model(bb.deform(breast, q, only=st.k)[st.k]) + push
+            far = np.nonzero(np.linalg.norm(np.diff(k0, axis=0), axis=1) > THREAD["standingMm"])[0]
+            if not len(far) or halving == 5:
+                break
+            dense = np.insert(dense, far + 1, (dense[far] + dense[far + 1]) / 2, axis=0)
         standing = st.model_to_seen(k0)
-        uv = standing[:, :2]
-        in_pattern = shapely.contains_xy(item["pattern"], uv[:, 0], uv[:, 1])
-        on_pedicle = shapely.contains_xy(item["footprint"].buffer(1.0), uv[:, 0], uv[:, 1])
-        superficial = standing[:, 2] >= front.top(uv) - bm.FLAP_THICKNESS
-        removed = item["resection"].contains(standing) | (in_pattern & superficial & ~on_pedicle)
+        # (what the pedicle keeps is whole: it only grazes the piece, or runs under the skin of the pattern beside the pedicle)
+        removed = np.zeros(len(pts), bool) if kept else leaving(item, front, standing, specimen.query(k0)[1])
+        habitus = bh.displacements(pts)[st.k] if bh.OUT_JSON.exists() else np.zeros_like(pts)
         m_ped = smooth(item["pedicle"].contains(standing).astype(float))
         m_pil = {side: smooth(piece.contains(standing).astype(float)) for side, piece in pillar_pieces.items()}
         total = m_ped + sum(m_pil.values())
@@ -1188,26 +1465,15 @@ def neurovascular_tracks(tech: Technique, item: dict, pillar_pieces: dict, anato
         m_pil = {side: value * scale for side, value in m_pil.items()}
         m_stay = np.clip(1 - m_ped - sum(m_pil.values()), 0, 1)
         anchor = smooth01((q[:, 2] - breast.base(q[:, 0], q[:, 1])) / 8.0)
-        # where each tissue takes the point (Pitanguy: the pedicle under the areola waits deeper until it is opened)
-        q_in = tech.inset(q)
-        swing = tech.swing(q, k0, tech.final(q, "pedicle", buried=False))
-        swing_in = tech.swing(q, k0, tech.final(q_in, "pedicle", buried=False))
-        buried = tech.final(q, "pedicle", buried=True)
-        buried_in = tech.final(q_in, "pedicle", buried=True)
+        # where each tissue takes the point
+        with_pedicle = motion.frames(k0) if motion is not None else [k0] * len(fr)
+        with_pillar = {side: pillar_motion[side].frames(k0) for side, share in m_pil.items() if share.any()}
         later = tech.final(q, "stay")
         frames = []
         for i, f in enumerate(fr):
-            if i < t3:
-                # before the transposition nothing moves; on its way, the pedicle's share goes along the arc
-                s_ = transposed(ids, i)
-                frames.append(k0 if s_ == 0 else k0 + anchor[:, None] * (m_ped[:, None] * (tech.arc(k0, swing, s_) - k0)))
-                continue
-            waiting = key == "pitanguy" and t3 < i and ids[i] != "abertura"
-            sw, bu = (swing_in, buried_in) if waiting else (swing, buried)
-            ped = sw if i == t3 else sw + f["global"] * (bu - sw)
-            move = m_ped[:, None] * (ped - k0)
+            move = m_ped[:, None] * (with_pedicle[i] - k0)
             if i > t3:
-                move += sum(m_pil[side][:, None] * (tech.arc(k0, later, f["deep"], tech.pillar_pivot[side]) - k0) for side in m_pil if f["deep"] > 0)
+                move += sum(m_pil[side][:, None] * (gone[i] - k0) for side, gone in with_pillar.items())
                 move += m_stay[:, None] * f["global"] * (later - k0)
             frames.append(k0 + anchor[:, None] * move)
         radii = np.linspace(geometry["radiusMm"][0], geometry["radiusMm"][1], len(pts)) * 0.8
@@ -1222,12 +1488,10 @@ def neurovascular_tracks(tech: Technique, item: dict, pillar_pieces: dict, anato
                 centre = (k0[a:b] + out_dir).mean(0)
                 piece_frames = [k0[a:b] if i < t2 else (k0[a:b] + out_dir if i <= t3 else np.repeat(centre[None], b - a, 0)) for i in range(len(fr))]
             else:
-                piece_frames = [frame[a:b] for frame in frames]
-            first = tube_mesh(piece_frames[0], radii[a:b], 6)
-            normal0 = first[0][0] - piece_frames[0][0]
+                piece_frames = [k0[a:b] + threaded(k0[a:b], frame[a:b] - k0[a:b], (a == 0, b == len(pts))) for frame in frames]
             out.append({
                 "name": f"{name}_{run}", "branch": name, "tissue": tissue_of[name], "kept": kept, "removed": gone,
-                "frames": [tube_mesh(frame, radii[a:b], 6, normal0=normal0)[0] for frame in piece_frames], "faces": first[1],
+                "courses": piece_frames, "radii": radii[a:b], "habitus": habitus[a:b],
             })
     return out
 
@@ -1270,7 +1534,7 @@ RING_KINDS = {
 }
 
 
-def build(kind: str, case: str, item: dict, st, front, inverse, rest, mound_ml: float, nacs: list, anatomy: dict, report: dict, before: dict, notch: np.ndarray):
+def build(kind: str, case: str, item: dict, st, front, inverse, rest, mound_ml: float, anatomy: dict, report: dict, before: dict, notch: np.ndarray):
     info = bm.TECHNIQUES[kind]
     tech = Technique(kind, case, item, st, front, inverse, rest, mound_ml)
     key = tech.key
@@ -1295,33 +1559,18 @@ def build(kind: str, case: str, item: dict, st, front, inverse, rest, mound_ml: 
         skin, until the opening."""
         return kind == "pitanguy" and i > t3 and ids[i] != "abertura"
 
-    def pedicle_like(q, k0):
-        """Pedicle tissue (rest chart q, first frame k0): swung in the transposition, buried as the closure goes."""
-        flat, buried = tech.final(q, "pedicle", buried=False), tech.final(q, "pedicle", buried=True)
-        q_in = tech.inset(q)
-        flat_in, buried_in = tech.final(q_in, "pedicle", buried=False), tech.final(q_in, "pedicle", buried=True)
-        swing, swing_in = tech.swing(q, k0, flat), tech.swing(q, k0, flat_in)
-        out = []
-        for i in range(nf):
-            sw, bu = (swing_in, buried_in) if waiting(i) else (swing, buried)
-            if i < t3:
-                s_ = transposed(ids, i)
-                out.append(k0 if s_ == 0 else tech.arc(k0, sw, s_))
-            else:
-                out.append(sw if i == t3 else sw + fr[i]["global"] * (bu - sw))
-        return out
-
     def nac_like(q, k0, final):
-        """Skin of the areola (rest chart q): carried by the pedicle along its arc, at its place from the transposition
-        on (Pitanguy: deeper until opened)."""
+        """Skin of the areola (rest chart q): carried by the pedicle along its arc into its opening, where that is with the
+        breast still open, and with it from there on as the skin closes (Pitanguy: deeper until opened)."""
         inside = tech.skin_final(tech.inset(q))
+        there = opening[t3](final)
         out = []
         for i in range(nf):
             if i < t3:
                 s_ = transposed(ids, i)
-                out.append(k0 if s_ == 0 else tech.arc(k0, final, s_))
+                out.append(k0 if s_ == 0 else on_areola(k0, there, s_))
             else:
-                out.append(inside if waiting(i) else final)
+                out.append(opening[i](inside if waiting(i) else final))
         return out
 
     def removed(k0, shift):
@@ -1359,40 +1608,40 @@ def build(kind: str, case: str, item: dict, st, front, inverse, rest, mound_ml: 
     uv_final = patch.rest_uv.copy()
     uv_final[closure.vertices] = closure.target_uv
     stay_final = tech.skin_final(np.c_[uv_final, st.skin_r(uv_final[:, 0], uv_final[:, 1]) + patch.lift])
-    # the skirt: trunk skin round the outline, where the result fades into the skin that stays as it is
-    from scipy.spatial import cKDTree
-
-    skirt = np.unique(patch.faces("skirt"))
+    # the skirt: trunk skin round the outline, where the result fades into the skin that stays as it is. Every point goes
+    # the mean way of the outline round it (harmonic), less and less: following its nearest point alone, neighbours that
+    # follow different points folded over each other
+    skirt, border = np.unique(patch.faces("skirt"), return_inverse=True)
+    border = border.reshape(-1, 3)
     rim_ids = np.nonzero(patch.on_outline)[0]
-    distance, nearest = cKDTree(patch.iso[rim_ids]).query(patch.iso[skirt])
-    fade = (1 - smooth01(distance / tech.skirt))[:, None]
-    stay_final[skirt] = k0[skirt] + fade * (stay_final[rim_ids[nearest]] - k0[rim_ids[nearest]])
+    inner = np.isin(skirt, np.union1d(rim_ids, patch.faces("stay", "excised", "dermis", "nac")))
+    edges, of_tri = mr.unique_edges(patch.tri)
+    held = inner | np.isin(skirt, edges[np.bincount(of_tri.ravel(), minlength=len(edges)) == 1])
+    way = np.where(inner[:, None], np.c_[stay_final[skirt] - k0[skirt], np.ones(len(skirt))], 0.0)
+    way = mr.mean_value_solve(np.c_[patch.iso[skirt], np.zeros(len(skirt))], border, held, way)
+    stay_final[skirt] = k0[skirt] + smooth01(way[:, 3:]) * way[:, :3] / np.maximum(way[:, 3:], 1e-6)
     print(f"   contorno: o resultado se afasta até {float(np.linalg.norm(stay_final[rim_ids] - k0[rim_ids], axis=1).max()):.1f} mm da pele em pé; a saia de {tech.skirt:.0f} mm absorve")
     skin = staged_skin(tech, k0, stay_final, schedule)
+    opening = opening_places(tech, skin, stay_final)
     w.add(f"mamo_{key}_step_skin", sid("skin"), "Pele que fica", COLORS["skin"], 1.0, "skin", patch.faces("stay", "skirt"), skin)
     nac_final = tech.skin_final(patch.rest_chart)
     excised_ids = np.unique(patch.faces("excised"))
     res_k0 = item["resection"].model
     # where the specimen is put aside (a periareolar pattern excises no skin: the wedge alone shows the way)
     out_dir = out_direction(ch, (k0[excised_ids] if len(excised_ids) else res_k0).mean(0), st, item["resection"].volume)
+    # the skin that leaves and the dermis lie on the pieces under them: a little off their surface once they are cut, or
+    # the two would flicker into each other
+    raised = lambda frames, faces, by=0.8, side=INWARDS: [f if i == 0 or not len(faces) else outward(f, faces, by, side) for i, f in enumerate(frames)]  # noqa: E731
     if graft:
         # free graft: the skin the graft was taken from leaves with the specimen
-        w.add(f"mamo_{key}_step_nac_skin", sid("excised"), "Área doadora do enxerto", COLORS["skin"], 1.0, "skin", patch.faces("nac"), removed(k0, out_dir))
-    else:
-        w.add(f"mamo_{key}_step_nac_skin", sid("skin"), "Pele sob a aréola", COLORS["skin"], 1.0, "skin", patch.faces("nac"), nac_like(patch.rest_chart, k0, nac_final))
+        w.add(f"mamo_{key}_step_nac_skin", sid("excised"), "Área doadora do enxerto", COLORS["skin"], 1.0, "skin", patch.faces("nac"), raised(removed(k0, out_dir), patch.faces("nac")))
     # skin coloured: the views of the incision onwards tint them (excised skin, de-epithelialised dermis)
-    w.add(f"mamo_{key}_step_excised", sid("excised"), "Pele ressecada", COLORS["skin"], 1.0, "skin", patch.faces("excised"), removed(k0, out_dir))
-    # the dermis lies on the pedicle: a little off its surface, or the two would flicker into each other (the bed of a
-    # free graft is drawn further on, as a sector that closes into a cone)
-    dermis_faces = patch.faces("dermis")
-    if not graft:
-        w.add(f"mamo_{key}_step_dermis", sid("dermis"), "Derme desepitelizada do pedículo", COLORS["skin"], 1.0, "skin", dermis_faces, [outward(f, dermis_faces, 0.8) for f in pedicle_like(patch.rest_chart, k0)])
-
+    w.add(f"mamo_{key}_step_excised", sid("excised"), "Pele ressecada", COLORS["skin"], 1.0, "skin", patch.faces("excised"), raised(removed(k0, out_dir), patch.faces("excised")))
     # ---- the areola: the areolotome marks the new one on the larger areola of the case ----------------------------
     nipple = st.chart_of_rest(st.um, 0.0)
     n = 48
     disc_radii = [AREOLA_NEW / 2 * k / 6 for k in range(1, 7)]
-    ring_radii = list(np.linspace(AREOLA_NEW / 2, areola_now / 2, 4))
+    ring_radii = np.linspace(AREOLA_NEW / 2, areola_now / 2, 5).tolist()
     grid = nipple_grid(st, nipple, disc_radii + ring_radii[1:], n)
     lift_areola = 0.4
     disc_xs = np.vstack([nipple[None], grid[:6].reshape(-1, 2)])
@@ -1406,57 +1655,102 @@ def build(kind: str, case: str, item: dict, st, front, inverse, rest, mound_ml: 
     uv = rest.uv(final_iso)
     disc_chart = np.c_[uv, st.skin_r(uv[:, 0], uv[:, 1]) + lift_areola]
     disc_final = tech.skin_final(disc_chart)
+    on_areola = tech.plate(disc_k0, opening[t3](disc_final))
     disc = graft_like(disc_k0, disc_final) if graft else nac_like(disc_chart, disc_k0, disc_final)
     disc_faces = polar_faces(6, n, centre=True)
     w.add(f"mamo_{key}_step_areola", sid("nac"), "Nova aréola", COLORS["nac"], 1.0, "areola", disc_faces, disc)
+    # the skin under it, as far as the areolotome
+    within_tome = Polygon(rest.iso(st.skin(grid[5])[:, :2])).buffer(0)
+    everywhere = shapely.box(*patch.iso.min(0) - 1, *patch.iso.max(0) + 1)
+    if not graft:
+        under_faces, under = clipped(patch.iso, patch.faces("nac"), within_tome)
+        w.add(f"mamo_{key}_step_nac_skin", sid("skin"), "Pele sob a aréola", COLORS["skin"], 1.0, "skin", under_faces, [under(f) for f in nac_like(patch.rest_chart, k0, nac_final)])
     rim = 1 + 5 * n + np.arange(n)
     rim_theta = theta[rim]
     ring_xs = grid[5:].reshape(-1, 2)
     q_ring = st.skin(ring_xs, lift_areola)
     ring_k0 = st.model(q_ring)
-    ring_faces = polar_faces(4, n, centre=False)
+    tech.ring_at = ring_k0[48 * 2 + 12], ring_k0[48 * 3 + 36]  # where its labels go
+    ring_faces = polar_faces(5, n, centre=False)
+    old_areola = Polygon(rest.iso(st.skin(grid[-1])[:, :2])).buffer(0)
+    if not graft:
+        # the rest of the old areola, beyond the pedicle, leaves with the skin round it
+        old_areola = old_areola.intersection(tech.dermis.buffer(-0.2))
+        ring_faces, on_pedicle = clipped(rest.iso(q_ring[:, :2]), ring_faces, old_areola)
+        ring_k0 = on_pedicle(ring_k0)
+
+    # ---- the pedicle, a soft body that the areola takes along (mammaplasty_pedicle.py); its dermis on it --------------------
+    def disc_at(t: float) -> np.ndarray:
+        """The areola at the time t, in frames: along its arc in the transposition (a graft has none), straight from frame to
+        frame after it."""
+        if t <= t3:
+            return on_areola(disc_k0, disc[t3], float(np.clip((t - t2) / (t3 - t2), 0, 1))) if t3 > t2 else disc[t3]
+        i = min(int(t), nf - 2)
+        return disc[i] + (t - i) * (disc[i + 1] - disc[i])
+
+    # in the crease of the fold, where skin and tissue are gathered, the pieces would come out of the closed skin by some
+    # millimetres: in the frames where it is closed they are pushed back under it
+    closed_skin = [(stay_final, patch.faces("stay", "skirt"), INWARDS), (disc[-1], disc_faces, OUTWARDS)]
+    covered = lambda frames, gap: [eased(p, closed_skin, gap) if np.abs(s - stay_final).max() < 0.05 else p for p, s in zip(frames, skin)]  # noqa: E731
+
+    motion = None
+    if not graft:
+        # the dermis of the pedicle, all round the areolotome (the skin under the new areola, in the chart of the result, is
+        # not what the areolotome marks on the standing breast)
+        dermis_faces, on_patch = clipped(patch.iso, patch.faces("dermis", "nac"), everywhere.difference(within_tome))
+        dermis_k0 = on_patch(k0)
+        shares = [(0.0, 0.0) if i <= t3 else (f["global"], buried_share(f)) for i, f in enumerate(fr)]
+        motion = mp.Motion(mp.inputs(tech, item, k0, skin, stay_final, disc_at, disc_faces, rim, shares, t2, t3, (dermis_k0, dermis_faces), [ring_k0]), BURY, BEHIND)
+        # it goes on into the areola and, along the base, into the skin that stays
+        with_skin = mp.attached_edge(tech, bm.TECHNIQUES[kind]["pedicle"])
+        motion.join(disc_k0[rim], [f[rim] for f in disc])
+        motion.join(k0[with_skin], [f[with_skin] for f in skin], mp.EDGE_GIVES)
+        # what is seen of it: it ends a little under the border of the old areola, which lies on the pedicle like it (one over
+        # the other they would come through each other)
+        drawn_faces, on_patch = clipped(patch.iso, patch.faces("dermis", "nac"), everywhere.difference(unary_union([within_tome, old_areola.buffer(-UNDER_AREOLA)])))
+        dermis_frames = covered(motion.sheet(on_patch(k0)), 0.3)
+        w.add(f"mamo_{key}_step_dermis", sid("dermis"), "Derme desepitelizada do pedículo", COLORS["skin"], 1.0, "skin", drawn_faces, dermis_frames)
+        ring_frames = raised(motion.sheet(ring_k0), ring_faces, 0.3, OUTWARDS)
+    else:
+        ring_frames = raised(removed(ring_k0, out_dir), ring_faces, 0.8, OUTWARDS)  # (its dermis, the bed of the graft, is drawn further on)
     # the areola beyond the areolotome is de-epithelialised with the pedicle (free graft: it leaves with the specimen)
-    w.add(f"mamo_{key}_step_areola_ring", sid("areola-ring"), "Aréola além do areolótomo", COLORS["areola-ring"], 1.0, "areola", ring_faces,
-          [outward(f, ring_faces, 0.8) for f in (removed(ring_k0, out_dir) if graft else pedicle_like(q_ring, ring_k0))])
-    tome = st.model(st.skin(grid[5], 0.6))
+    w.add(f"mamo_{key}_step_areola_ring", sid("areola-ring"), "Aréola além do areolótomo", COLORS["areola-ring"], 1.0, "areola", ring_faces, ring_frames)
+    tome = st.model(st.raised(grid[5], 1.0))
     v_, f_ = tube_mesh(np.vstack([tome, tome[:1]]), 0.5, 6)
     w.add(f"mamo_{key}_step_areolotome", sid("areolotome"), "Areolótomo", COLORS["marking"], 1.0, "marking", f_, static(v_))
-    for name, pos, idx in nacs:
-        q = ch.to_chart(pos)
-        a = ch.to_model(bb.deform(breast, q, only=st.k)[st.k])
-        w.add(f"mamo_{key}_step_{name.split('_')[-2]}", sid("nac"), "Complexo areolopapilar", COLORS["nac"], 1.0, "areola", idx, graft_like(a, tech.skin_final(q)) if graft else nac_like(q, a, tech.skin_final(q)))
+    # the nipple stands on the disc and goes with it, neither stretched nor flattened (nipple_areola.py)
+    nipple_frames, nipple_faces = na.on_disc(disc, n, na.NIPPLE_SCALE[case])
+    w.add(f"mamo_{key}_step_nipple", sid("nac"), "Mamilo", COLORS["nac"], 1.0, "nipple", nipple_faces, nipple_frames)
 
     # ---- pieces -------------------------------------------------------------------------------------------------
     ped, res = item["pedicle"], item["resection"]
+    size = lambda p, f: abs(float(np.einsum("ij,ij->", p[f[:, 0]], np.cross(p[f[:, 1]], p[f[:, 2]])))) / 6000  # noqa: E731
     pedicle_frames = None
     if ped.volume > 0:
-        ped_k0 = ped.model
-        pedicle_frames = pedicle_like(ped.rest, ped_k0)
-        held = tech.anchor_of(ped.rest) >= 0.95
-        if held.any():
-            q = ped.rest
-            on_wall = held & ((q[:, 2] - breast.base(q[:, 0], q[:, 1])) < 3.0)
-            moves = np.linalg.norm(np.stack(pedicle_frames) - ped_k0, axis=2).max(0)
-            print(f"   pedículo: {held.sum()} de {len(held)} vértices presos (haste {ped.volume - ped.core_volume:.0f} mL): mediana {np.median(moves[held]):.1f} mm, só com a mudança de forma da mama; os {on_wall.sum()} sobre a parede, até {moves[on_wall].max() if on_wall.any() else 0:.1f} mm")
+        pedicle_frames = covered(motion.drawn(), 0.8)
+        print(f"   pedículo: {len(ped.standing)} vértices sobre {len(motion.body.rest)} nós; volume da malha {size(pedicle_frames[0], ped.faces):.0f} mL, na transposição {size(pedicle_frames[t3], ped.faces):.0f}, no fim {size(pedicle_frames[-1], ped.faces):.0f}")
         # see-through, so that the vessels it keeps show inside it; the other pieces are opaque
         w.add(f"mamo_{key}_step_pedicle", sid("pedicle"), f"Pedículo {info['pedicle']}", COLORS["pedicle"], PEDICLE_OPACITY, "piece", ped.faces, pedicle_frames)
+    # the specimen, under the skin that leaves with it
+    leaving = [patch.faces("excised"), *([patch.faces("nac")] if graft else [])]
+    res_k0 = tucked(res_k0, res.faces, [(outward(k0, f, 0.8, INWARDS), f, INWARDS) for f in leaving if len(f)] + ([(ring_frames[1], ring_faces, OUTWARDS)] if graft else []))
     w.add(f"mamo_{key}_step_resection", sid("resection"), f"Ressecção {info['resection']}", COLORS["resection"], 1.0, "piece", res.faces, removed(res_k0, out_dir))
-    volumes, pillar_frames = {}, {}
-    pillar_pieces = pillars(kind in FLAP_TECHNIQUES, item, front, inverse, st)
-    tech.pillar_pivot = {}
+    volumes, pillar_frames = {"medial": 0, "lateral": 0}, {}
+    pillar_pieces = pillars(item["wedgeFlapMm"] if kind in FLAP_TECHNIQUES else None, item, front, inverse, st)
+    pillar_motion = {}
+    buried = [0.0 if i <= t3 else buried_share(f) for i, f in enumerate(fr)]
     for side, piece in pillar_pieces.items():
-        _, k0p, finalp, piece_faces = tech.refine_piece(piece)
-        # a pillar (or flap) turns towards the middle on its base: the part of it that moves least
-        own = slice(None, len(piece.standing))  # the even mesh, before it was refined
-        moved = np.linalg.norm(finalp[own] - k0p[own], axis=1)
-        tech.pillar_pivot[side] = k0p[own][moved <= np.percentile(moved, 15)].mean(0)
-        pillar_frames[side] = [k0p if f["deep"] == 0 else tech.arc(k0p, finalp, f["deep"], tech.pillar_pivot[side]) for f in fr]
+        edges = np.unique(np.concatenate([line_track(tech, name)[0] for name in SIDE_LINES[side] if name in LINE_GROUPS[tech.skin]] or [np.zeros(0, int)]))
+        pillar_motion[side] = moves = mf.motion(mf.inputs(tech, item, side, pillar_pieces, kind in FLAP_TECHNIQUES, skin, stay_final, edges, [f["deep"] for f in fr], buried, (ped.faces, pedicle_frames) if pedicle_frames else None, t3, (disc_at, disc_faces, t2)))
+        k0p, piece_faces = tech.refine_piece(piece, lambda points: moves.frames(points)[-1])
+        pillar_frames[side] = covered(moves.frames(k0p), 0.3)
+        print(f"   {pillar_word.lower()} {side}: {len(k0p)} vértices sobre {len(moves.body.rest)} nós, com a pele até {moves.deep:.0f} mm; volume da malha {size(k0p, piece_faces):.0f} mL, no fim {size(pillar_frames[side][-1], piece_faces):.0f}")
         w.add(f"mamo_{key}_step_pillar_{side}", sid(f"pillar-{side}"), f"{pillar_word} {side}", COLORS[f"pillar-{side}"], 1.0, "piece", piece_faces, pillar_frames[side])
         volumes[side] = round(piece.volume)
 
     # ---- vessels and nerves of the breast, as the tissue they run in goes ---------------------------------------------
     branches = {"artery": [], "nerve": []}
-    for record in neurovascular_tracks(tech, item, pillar_pieces, anatomy, report, schedule, out_dir, pedicle_frames):
+    for record in neurovascular_tracks(tech, item, pillar_pieces, anatomy, report, schedule, out_dir, motion, pillar_motion):
         tissue = record["tissue"]
         if record["kept"] and record["branch"] not in branches[tissue]:
             branches[tissue].append(record["branch"])
@@ -1464,12 +1758,12 @@ def build(kind: str, case: str, item: dict, st, front, inverse, rest, mound_ml: 
         # (two structures each: the views after the resection show only what reaches the nipple)
         color = COLORS[tissue] if record["kept"] else COLORS[f"{tissue}-cut"]
         part = ("arteries" if tissue == "artery" else "nerves") + ("" if record["kept"] else "-cut")
-        w.add(f"mamo_{key}_step_{record['name']}", sid(part), record["branch"], color, 1.0, tissue, record["faces"], record["frames"])
+        w.add_tube(f"mamo_{key}_step_{record['name']}", sid(part), record["branch"], color, 1.0, tissue, record["radii"], record["courses"], record["habitus"])
 
     # ---- Pitanguy: the skin closes over the areola, which is marked and opened at the end ------------------------
     extra_points = {}
     if kind == "pitanguy":
-        e_ids, e_frac = line_track(patch, "edge")
+        e_ids, e_frac = line_track(tech, "edge")
         cover_theta = np.linspace(-np.pi, np.pi, n, endpoint=False)
         cover_rho = np.r_[0.0, np.repeat(np.arange(1, 7) / 6, n)]
         cover_th = np.r_[0.0, np.tile(cover_theta, 6)]
@@ -1488,9 +1782,13 @@ def build(kind: str, case: str, item: dict, st, front, inverse, rest, mound_ml: 
             if ids[i] == "abertura":
                 # the disc of skin is cut out and lifted off: the areola comes out through the opening
                 frames.append(cover_final + 28.0 * radial_of(ch, cover_final.mean(0)) + np.array([0.0, 12.0, 0.0]))
+            elif f["areola"] == 0.0:
+                # not there yet, and no view shows it: spread as it will lie, the rest position its relief and tone are read from
+                frames.append(cover_final)
             else:
                 frames.append(edge_at + f["areola"] * (cover_final - rim_at[angle_index]))
-        w.add(f"mamo_{key}_step_cover", sid("disc"), "Pele sobre a nova aréola", COLORS["skin"], 1.0, "skin", polar_faces(6, n, centre=True), frames)
+        frames, faces = lipped(frames, polar_faces(6, n, centre=True), n, radial_of(ch, cover_final.mean(0)))
+        w.add(f"mamo_{key}_step_cover", sid("disc"), "Pele sobre a nova aréola", COLORS["skin"], 1.0, "skin", faces, frames)
         ring_uv = rest.uv(tech.areola.points(np.linspace(-np.pi, np.pi, 97), 0.97))
         v_, f_ = tube_mesh(tech.skin_final(np.c_[ring_uv, st.skin_r(ring_uv[:, 0], ring_uv[:, 1]) + 0.7]), 0.5, 6)
         w.add(f"mamo_{key}_step_cover_ring", sid("disc-ring"), "Marcação da nova aréola", COLORS["marking"], 1.0, "marking", f_, static(v_))
@@ -1499,7 +1797,7 @@ def build(kind: str, case: str, item: dict, st, front, inverse, rest, mound_ml: 
 
     # ---- free graft: its bed, the skin round point A outside the pattern, closes into the apex of the cone --------------
     if graft:
-        e_ids, e_frac = line_track(patch, "edge")
+        e_ids, e_frac = line_track(tech, "edge")
         rays, rings_ = n + 1, 6
         t_ray = np.linspace(0, 1, rays)
         headings = -bm.T_ANGLE / 2 - (360 - bm.T_ANGLE) * t_ray  # from the medial limb, over the top, to the lateral one
@@ -1522,7 +1820,8 @@ def build(kind: str, case: str, item: dict, st, front, inverse, rest, mound_ml: 
             edge_at = np.stack([np.interp(t_ray, e_frac, edge_now[:, c]) for c in range(3)], 1)
             # the border of the bed is the edge of the skin that stays: it follows that edge in every frame
             frames.append(blend + rho_b[:, None] * (edge_at[ray_of] - blend[rim_b][ray_of]))
-        w.add(f"mamo_{key}_step_bed", sid("dermis"), "Leito do enxerto", COLORS["skin"], 1.0, "skin", sector_faces(rings_, rays), frames)
+        frames, faces = lipped(frames, sector_faces(rings_, rays), rays, radial_of(ch, bed_final.mean(0)), closed=False)
+        w.add(f"mamo_{key}_step_bed", sid("dermis"), "Leito do enxerto", COLORS["skin"], 1.0, "skin", faces, frames)
         ring_uv = rest.uv(tech.areola.points(np.linspace(-np.pi, np.pi, 97), 0.97))
         v_, f_ = tube_mesh(tech.skin_final(np.c_[ring_uv, st.skin_r(ring_uv[:, 0], ring_uv[:, 1]) + 0.7]), 0.5, 6)
         w.add(f"mamo_{key}_step_bed_ring", sid("disc-ring"), "Marcação do leito do enxerto", COLORS["marking"], 1.0, "marking", f_, static(v_))
@@ -1530,13 +1829,14 @@ def build(kind: str, case: str, item: dict, st, front, inverse, rest, mound_ml: 
         extra_points["cover-ring"] = [round(float(x) * MM, 5) for x in v_[len(v_) // 4]]
 
     # ---- sutures --------------------------------------------------------------------------------------------------
-    seams = sutures(tech, skin, disc, rim, rim_theta, pillar_frames)
+    seams = sutures(tech, skin, disc, rim, rim_theta, {side: pillar_frames.get(side) or pedicle_frames for side in ("medial", "lateral")})
     for group, (stitches, edges) in seams.items():
         frames, faces = suture_mesh(stitches, edges, nf)
         # the areola has its own structure: in Pitanguy's technique it is only sutured once the skin over it is opened
         w.add(f"mamo_{key}_step_suture_{group.replace('-', '_')}", sid("sutures-areola" if group == "areola" else "sutures"), {"T": "Ponto em T", "vertical": "Sutura vertical", "fold-medial": "Sutura no sulco, medial", "fold-lateral": "Sutura no sulco, lateral", "areola": "Sutura da aréola", "deep": "Pontos profundos"}[group], SEAM_COLORS[group], 1.0, "marking", faces, frames)
-        a, b = stitches[len(stitches) // 2]
-        extra_points[f"seam-{group}"] = [round(float(x) * MM, 5) for x in (a[0] + b[0]) / 2]
+        # its label is on the middle stitch: a vertex of it, where the first frame has it (anchors). Half way between the two
+        # edges, still apart in that frame, the nearest thing may be another suture (a stitch has 8 vertices, suture_mesh)
+        extra_points[f"seam-{group}"] = [round(float(x) * MM, 5) for x in frames[0][8 * (len(stitches) // 2)]]
 
     # ---- arrows: where things go in every step, drawn while it plays ---------------------------------------------------
     arrows = []
@@ -1574,31 +1874,25 @@ def build(kind: str, case: str, item: dict, st, front, inverse, rest, mound_ml: 
     measures, values = [], {"areolaNowMm": areola_now, "areolaNewMm": AREOLA_NEW}
     climb = np.c_[np.zeros(80), np.linspace(nipple[1], 0.0, 80)]
     values["ascensionMm"] = round(float(bb.polyline_length(st.model(st.skin(climb)))), 1)
-    climb_k0 = st.model(st.skin(climb, 0.6))
-    measures += [tube_mesh(piece, 0.45, 5) for piece in dashes(climb_k0)]
+    climb_k0 = st.model(st.raised(climb, 1.0))
+    measures += [tube_mesh(piece, 0.45, 5, capped=True) for piece in dashes(climb_k0)]
     extra_points["measure-ascension"] = [round(float(x) * MM, 5) for x in climb_k0[len(climb_k0) // 2]]
     points_xs = {name: np.asarray(xs, float) for name, xs in item["points"].items()}
     if "B" in points_xs and "C" in points_xs:
         across = points_xs["B"] + np.linspace(0, 1, 80)[:, None] * (points_xs["C"] - points_xs["B"])
-        across_k0 = st.model(st.skin(across, 0.6))
+        across_k0 = st.model(st.raised(across, 1.0))
         values["bcMm"] = round(float(np.linalg.norm(across_k0[0] - across_k0[-1])), 1)
-        measures += [tube_mesh(piece, 0.45, 5) for piece in dashes(across_k0)]
+        measures += [tube_mesh(piece, 0.45, 5, capped=True) for piece in dashes(across_k0)]
         extra_points["measure-bc"] = [round(float(x) * MM, 5) for x in across_k0[len(across_k0) // 2]]
     v_, f_ = merge(measures)
     w.add(f"mamo_{key}_step_measures", sid("measures"), "Medidas", COLORS["measure"], 1.0, "marking", f_, static(v_))
-    for name, xs in item["lines"].items():
-        xs = np.asarray(xs, float)
-        s_ = np.r_[0, np.cumsum(np.linalg.norm(np.diff(xs, axis=0), axis=1))]
-        mid = np.array([np.interp(s_[-1] / 2, s_, xs[:, 0]), np.interp(s_[-1] / 2, s_, xs[:, 1])])
-        # the marking of the plans is a rest-pose structure: its anchors are rest points
-        extra_points[f"line:{name}"] = [round(float(x) * MM, 5) for x in ch.to_model(st.skin(mid[None]))[0]]
 
     # ---- scars of the result ---------------------------------------------------------------------------------------
     scars = scar_lines(tech)
     for n_, (label, iso_line) in enumerate(scars):
         uv_ = rest.uv(iso_line)
         pts = tech.skin_final(np.c_[uv_, st.skin_r(uv_[:, 0], uv_[:, 1]) + SCAR_LIFT])
-        v_, f_ = tube_mesh(pts, SCAR_RADIUS, 6)
+        v_, f_ = tube_mesh(pts, SCAR_RADIUS, 6, capped=np.linalg.norm(pts[0] - pts[-1]) > SCAR_RADIUS)
         w.add(f"mamo_{key}_step_scar_{n_}", sid("scars"), label, COLORS["scar"], 1.0, "marking", f_, static(v_))
         extra_points[f"scar-{n_}"] = [round(float(x) * MM, 5) for x in v_[(len(v_) // 12) * 6]]
         if label == "Cicatriz vertical":
@@ -1606,7 +1900,9 @@ def build(kind: str, case: str, item: dict, st, front, inverse, rest, mound_ml: 
     values["areolaResultMm"] = round(mean_width(disc_final[rim]), 1)
     # the pedicle, its dermis, the areola beyond the areolotome, the vessels and nerves (and a graft's bed) lie behind the
     # areola in every frame: the transposition and the closure may not bring any of them over it
-    w.settle(f"mamo_{key}_step_areola", {sid("pedicle"), sid("dermis"), sid("areola-ring"), sid("pillar-medial"), sid("pillar-lateral"), sid("arteries"), sid("nerves"), sid("arteries-cut"), sid("nerves-cut")}, lambda centre: radial_of(ch, centre))
+    w.settle(f"mamo_{key}_step_areola", {sid("pedicle"), sid("dermis"), sid("areola-ring"), sid("arteries"), sid("nerves"), sid("arteries-cut"), sid("nerves-cut")})
+    # (the pillars and flaps make room for it by themselves, mammaplasty_flaps.py: only what is left right over it goes)
+    w.settle(f"mamo_{key}_step_areola", {sid("pillar-medial"), sid("pillar-lateral")}, apart=True)
     # points of labels and measures go with the habitus too
     for name, point in extra_points.items():
         at = np.array(point) / MM
@@ -1621,7 +1917,8 @@ def radial_of(ch, point: np.ndarray) -> np.ndarray:
 
 def anchors(tech: Technique, writer: Writer) -> dict:
     """Label anchors of the step views: a vertex of every piece near its middle, where its first frame puts it
-    (model units). The viewer snaps a label to that vertex and then follows it through the key frames."""
+    (model units). The viewer snaps a label to that vertex and then follows it through the key frames
+    (scripts/app/check_views.mjs: every point is on its piece in that frame)."""
     key = tech.key
     by_name = {m["name"]: m for m in writer.meshes}
 
@@ -1630,17 +1927,22 @@ def anchors(tech: Technique, writer: Writer) -> dict:
         t = p.mean(0) if target is None else target
         return [round(float(x) * MM, 5) for x in p[np.argmin(np.linalg.norm(p - t, axis=1))]]
 
+    def inmost(name: str) -> list[float]:
+        """The vertex of a piece of skin farthest from its edges (the middle of all of them, inside the breast, is near any)."""
+        p, faces = by_name[name]["full"][0], by_name[name]["faces"]
+        edges, times = np.unique(np.sort(np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]]), 1), axis=0, return_counts=True)
+        away = cKDTree(p[np.unique(edges[times == 1])]).query(p)[0]
+        return [round(float(x) * MM, 5) for x in p[np.argmax(away)]]
+
     # a technique may lack a part (no pedicle with a free graft, no excised skin in a periareolar pattern)
-    out = {name: nearest(f"mamo_{key}_step_{name}") for name in ("pedicle", "resection", "excised", "dermis") if f"mamo_{key}_step_{name}" in by_name}
+    out = {part: at(f"mamo_{key}_step_{part}") for part, at in (("pedicle", nearest), ("resection", nearest), ("excised", inmost), ("dermis", inmost)) if f"mamo_{key}_step_{part}" in by_name}
     disc = by_name[f"mamo_{key}_step_areola"]["full"]
     out["nac"] = [round(float(x) * MM, 5) for x in disc[0][1 + 48 * 3]]
-    ring = by_name[f"mamo_{key}_step_areola_ring"]["full"][0]
-    out["areola-ring"] = [round(float(x) * MM, 5) for x in ring[48 * 2 + 12]]
-    out["areola-now"] = [round(float(x) * MM, 5) for x in ring[48 * 3 + 36]]
+    out["areola-ring"] = nearest(f"mamo_{key}_step_areola_ring", tech.ring_at[0])
+    out["areola-now"] = nearest(f"mamo_{key}_step_areola_ring", tech.ring_at[1])
     tome = by_name[f"mamo_{key}_step_areolotome"]["full"][0]
     out["areolotome"] = [round(float(x) * MM, 5) for x in tome[len(tome) // 4]]
-    for side in ("medial", "lateral"):
-        out[f"pillar-{side}"] = nearest(f"mamo_{key}_step_pillar_{side}")
+    out |= {f"pillar-{side}": nearest(f"mamo_{key}_step_pillar_{side}") for side in ("medial", "lateral") if f"mamo_{key}_step_pillar_{side}" in by_name}
     for kind in ("arteries", "nerves"):
         # the label of the vessels sits on one that reaches the nipple, or on a cut one if none does
         meshes = [m for m in writer.meshes if m["structure"] == f"mamo-step-{kind}-{key}"] or [m for m in writer.meshes if m["structure"] == f"mamo-step-{kind}-cut-{key}"]
@@ -1661,29 +1963,40 @@ def main() -> None:
 def write_case(case: str) -> None:
     suffix = bm.CASES[case]["suffix"]
     last = Path(str(OUT_JSON).format(suffix=suffix))
-    if last.exists() and "--solve" not in sys.argv:
-        KNOWN_RESULTS.update({key: item["result"] for key, item in json.loads(last.read_text())["techniques"].items()})
+    before_this = json.loads(last.read_text()) if last.exists() else None
+    if before_this and "--solve" not in sys.argv:
+        KNOWN_RESULTS.update({key: mr.from_json(item["result"]) for key, item in before_this["techniques"].items() if item["result"].get("pouch")})
+    # `--technique wise`: only that one is built again; the others stay as the last build left them
+    chosen = sys.argv[sys.argv.index("--technique") + 1] if "--technique" in sys.argv else None
     breast, st, front, inverse, state = bm.case_setup(case)
-    rest = mr.Rest(st)
+    drawn = st.on_the_mesh()  # what the steps draw goes on into the skin of the trunk
+    rest = mr.Rest(drawn, bm.Pen(st))
     # the very pieces of build_mammaplasty.py: same design (pedicle thinning, undermining) for this case
     plan = bm.techniques(st, front, inverse, bm.load_design(case), bm.CASES[case]["techniques"])
     mound_ml = bb.mound_volumes(breast)[state + 1]
     model = json.loads(bb.OUT_JSON.read_text())
     before = model["measurements"]["op"][case]
     notch = bb.layer_landmark("esterno.incisura-jugular")
-    nacs = nac_meshes(breast)
     anatomy = json.loads(bm.ANATOMY_JSON.read_text())
     report = bm.neurovascular(st, front, plan)
     structures, manifest, techniques = {}, [], {}
     figures_dir = Path(sys.argv[sys.argv.index("--figures") + 1]) if "--figures" in sys.argv else None
     for kind, item in plan.items():
         info = bm.TECHNIQUES[kind]
-        tech, writer, volumes, branches, extra_points, values, arrows = build(kind, case, item, st, front, inverse, rest, mound_ml, nacs, anatomy, report, before, notch)
+        if chosen not in (None, kind):
+            key = bm.case_key(kind, case)
+            own = lambda structure: structure.startswith("mamo-step-") and structure.endswith(f"-{key}")  # noqa: B023, E731
+            techniques[key] = before_this["techniques"][key]
+            structures |= {ident: value for ident, value in before_this["structures"].items() if own(ident)}
+            manifest += [mesh for mesh in before_this["meshes"] if own(mesh["structure"])]
+            continue
+        tech, writer, volumes, branches, extra_points, values, arrows = build(kind, case, item, drawn, front, inverse, rest, mound_ml, anatomy, report, before, notch)
         key = tech.key
         out_bin = Path(str(OUT_BIN).format(key=key))
         records, box_ = writer.write(out_bin)
         m = measure(tech, before, notch)
-        print(f"   mamilo {tech.nipple_above_fold} mm acima do sulco; polo inferior x{tech.result['growth']['length']}: altura {tech.lower_pole_mm[0]:.0f} mm para {tech.lower_pole_mm[1]:.0f} mm de projeção")
+        width, length = mr.lower_pole(breast, tech.result)
+        print(f"   mamilo {NIPPLE_ABOVE_FOLD:.0f} mm acima do sulco; polo inferior de {width:.0f} mm de largura por {length:.0f} mm: razão {width / length:.2f}")
         print(f"   antes {m['before']}\n   depois {m['after']}\n   medidas {values}")
         print(f"   vasos e nervos do pedículo: {branches}")
         # the content hash keeps the service worker (cache first) from serving an older binary with newer data
@@ -1692,7 +2005,7 @@ def write_case(case: str) -> None:
             "technique": kind, "case": case,
             "bin": f"models/hybrid/{out_bin.name}?v={digest}", **box_,
             "frames": [{"id": fid, "label": label} for fid, label, _ in SCHEDULES[kind]],
-            "result": tech.result, "nippleAboveFoldMm": tech.nipple_above_fold, "measurements": m, "measures": values, "pillarsMl": volumes, "branches": branches, "arrows": arrows,
+            "result": mr.to_json(tech.result), "nippleAboveFoldMm": NIPPLE_ABOVE_FOLD, "lowerPoleMm": [round(width), round(length)], "measurements": m, "measures": values, "pillarsMl": volumes, "branches": branches, "arrows": arrows,
             "points": {**anchors(tech, writer), **extra_points},
             "meshes": records,
         }
@@ -1707,7 +2020,7 @@ def write_case(case: str) -> None:
     # where the skin of the trunk gives way to the patch of each technique (rest chart u, v of the operated side)
     hole = rest.uv(np.array(tech.patch.mesh_domain.buffer(-1.5).simplify(0.3).exterior.coords))
     out = {
-        "version": 5, "source": bm.SOURCE, "case": case, "state": case, "roundness": ROUNDNESS,
+        "version": 5, "source": bm.SOURCE, "case": case, "state": case,
         "hole": [[round(float(u), 2), round(float(v), 2)] for u, v in hole],
         "techniques": techniques, "structures": structures, "meshes": manifest,
     }

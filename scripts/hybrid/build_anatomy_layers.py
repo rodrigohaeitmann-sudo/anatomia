@@ -39,7 +39,7 @@ import numpy as np
 import trimesh
 from scipy.sparse import coo_matrix, diags, identity
 from scipy.sparse.linalg import spsolve
-from scipy.spatial import ConvexHull, cKDTree
+from scipy.spatial import cKDTree
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from body_fit import BodyFit  # noqa: E402
@@ -233,7 +233,7 @@ LANDMARKS: dict[str, dict[str, tuple[str, str, str, bool]]] = {
         "Superior_angle_of_scapula": ("angulo-superior", "Ângulo superior", "Inserção do levantador da escápula.", False),
         "Inferior_angle_of_scapula": ("angulo-inferior", "Ângulo inferior", "Palpável; a borda superior do grande dorsal cruza-o. Referência para os retalhos escapular e do grande dorsal.", True),
         "Medial_border_of_scapula": ("margem-medial", "Margem medial", "Inserção do serrátil anterior (face costal) e dos romboides.", True),
-        "Lateral_border_of_scapula": ("margem-lateral", "Margem lateral", "Origem do redondo maior (inferior) e do redondo menor. Limita os espaços triangular e quadrangular.", False),
+        "Lateral_border_of_scapula": ("margem-lateral", "Margem lateral", "Origem do redondo menor e, perto do ângulo inferior, do redondo maior. Entre os dois passa a cabeça longa do tríceps, que separa o espaço triangular (medial) do quadrangular (lateral).", False),
         "Superior_border_of_scapula": ("margem-superior", "Margem superior", "", False),
         "Scapular_notch": ("incisura", "Incisura da escápula", "O nervo supraescapular passa sob o ligamento transverso superior.", False),
         "Spinoglenoid_notch": ("incisura-espinoglenoidal", "Incisura espinoglenoidal", "Passagem do nervo supraescapular para a fossa infraespinal.", False),
@@ -329,7 +329,7 @@ def computed_landmarks() -> list[dict]:
     xiphoid = app_mesh("Xiphoid process").vertices
     tip = xiphoid[np.argmin(xiphoid[:, 1])]
     p, _, n = snap("Xiphoid process", tip[None])
-    out.append(landmark("esterno.xifoide", "Ápice do processo xifoide", "Xiphoid process", p[0], n[0], "calculado", "Limite inferior do esterno; nível aproximado de T9–T10.", True))
+    out.append(landmark("esterno.xifoide", "Ápice do processo xifoide", "Xiphoid_process", p[0], n[0], "calculado", "Limite inferior do esterno; nível aproximado de T9–T10.", True))
     for level in (1, 3, 7, 12):
         name = {1: "First", 3: "Third", 7: "Seventh", 12: "Twelfth"}[level]
         verts = app_mesh(f"{name} thoracic vertebra").vertices
@@ -893,44 +893,9 @@ def markings_and_zones(landmarks: list[dict]):
     markings, zones, info = [], [], {}
     border = latissimus_border()
     info["ldBorder"] = border
+    # the border up to the arm, on the nearest skin: the distances from the axillary fold are counted from its top (the lines
+    # that are shown are made afterwards, by build_skin_lines.py)
     border_skin = skin_line(border, max_mm=60)
-    markings.append({"id": "borda-grande-dorsal", "label": "Borda anterior (livre) do grande dorsal", "kind": "line", "color": "#a78bfa", "points": rnd(border_skin),
-                     "note": "Projeção na pele da borda livre do grande dorsal (prega axilar posterior). Referência para retalhos do grande dorsal, TDAP e perfurantes laterais."})
-    # anterior axillary fold: inferolateral border of pectoralis major in frontal projection
-    pm = np.vstack([app_mesh(s).vertices for s in ("Clavicular part of left pectoralis major", "Sternocostal part of left pectoralis major", "Abdominal part of left pectoralis major")])
-    ring = list(ConvexHull(pm[:, :2]).vertices)  # counter-clockwise, indices into pm
-    ia = int(np.argmin(pm[ring, 0]))  # most lateral (operative side is -X)
-    ib = int(np.argmin(pm[ring, 1]))  # lowest
-    forward = [ring[(ia + k) % len(ring)] for k in range((ib - ia) % len(ring) + 1)]
-    backward = [ring[(ia - k) % len(ring)] for k in range((ia - ib) % len(ring) + 1)]
-    chain = min((forward, backward), key=lambda c: (pm[c, 0] + pm[c, 1]).mean())  # the inferolateral one
-    fold = pm[chain]
-    markings.append({"id": "prega-axilar-anterior", "label": "Borda inferolateral do peitoral maior (prega axilar anterior)", "kind": "line", "color": "#f472b6", "points": rnd(skin_line(fold, 50)),
-                     "note": "Limite anterior da axila; a incisão axilar costuma ficar posterior a ela."})
-    clav = app_mesh("Left clavicle").vertices
-    c0 = clav.mean(0)
-    _, _, vt = np.linalg.svd(clav - c0, full_matrices=False)
-    t = (clav - c0) @ vt[0]
-    clav_line = []
-    for lo in np.linspace(t.min(), t.max(), 14)[:-1]:
-        band = clav[(t >= lo) & (t < lo + (t.max() - t.min()) / 13)]
-        if len(band):
-            clav_line.append(band[np.argmax(band[:, 1] + band[:, 2])])
-    markings.append({"id": "clavicula", "label": "Clavícula", "kind": "line", "color": "#e2e8f0", "points": rnd(skin_line(np.array(clav_line), 30)), "note": ""})
-    scap = app_mesh("Left scapula").vertices
-    medial = []
-    for y in np.arange(scap[:, 1].max() - 3 * MM, scap[:, 1].min(), -6 * MM):
-        band = scap[np.abs(scap[:, 1] - y) < 3 * MM]
-        if len(band):
-            medial.append(band[np.argmax(band[:, 0])])
-    markings.append({"id": "margem-medial-escapula", "label": "Margem medial da escápula", "kind": "line", "color": "#e2e8f0", "points": rnd(skin_line(np.array(medial), 60)), "note": ""})
-    sternum = np.vstack([app_mesh(s).vertices for s in ("Manubrium", "Body of sternum", "Xiphoid process")])
-    mid = []
-    for y in np.arange(sternum[:, 1].max() - 2 * MM, sternum[:, 1].min(), -8 * MM):
-        band = sternum[np.abs(sternum[:, 1] - y) < 4 * MM]
-        if len(band):
-            mid.append(band[np.argmax(band[:, 2])])
-    markings.append({"id": "linha-esternal", "label": "Linha esternal mediana", "kind": "line", "color": "#e2e8f0", "points": rnd(skin_line(np.array(mid), 30)), "note": ""})
     x_mc = (lm["clavicula.extremidade-esternal"][0] + lm["clavicula.extremidade-acromial"][0]) / 2
     info["xMidclavicular"] = x_mc
     skin = app_mesh("VH_F_skin (trunk region)").vertices
@@ -940,17 +905,6 @@ def markings_and_zones(landmarks: list[dict]):
         band = skin[(np.abs(skin[:, 0] - x_mc) < 2.5 * MM) & (np.abs(skin[:, 1] - y) < 3 * MM)]
         return band[np.argmax(band[:, 2])] if len(band) else None
 
-    mcl = [in_front(y) for y in np.arange(lm["clavicula.corpo"][1], lm["esterno.xifoide"][1] - 40 * MM, -6 * MM)]
-    mcl_skin, _ = skin_project(np.array([p for p in mcl if p is not None]))
-    markings.append({"id": "linha-hemiclavicular", "label": "Linha hemiclavicular", "kind": "line", "color": "#94a3b8", "points": rnd(mcl_skin), "note": "Vertical pelo ponto médio da clavícula."})
-    fat = app_mesh("VH_F_fat_L").vertices
-    imf = []
-    for x in np.arange(fat[:, 0].min() + 6 * MM, fat[:, 0].max() - 6 * MM, 6 * MM):
-        band = fat[np.abs(fat[:, 0] - x) < 3 * MM]
-        if len(band):
-            imf.append(band[np.argmin(band[:, 1])])
-    markings.append({"id": "sulco-inframamario", "label": "Sulco inframamário", "kind": "line", "color": "#fda4af", "points": rnd(skin_line(np.array(imf), 25)),
-                     "note": "Limite inferior do corpo adiposo mamário projetado na pele."})
     for ident, label, note in (
         ("esterno.incisura-jugular", "Incisura jugular", ""),
         ("esterno.angulo-esternal", "Ângulo esternal · 2ª costela", "Comece aqui a contagem de costelas e espaços intercostais."),
@@ -962,7 +916,7 @@ def markings_and_zones(landmarks: list[dict]):
         if ident in lm:
             p, ok = skin_project(lm[ident][None], 70)
             if ok[0]:
-                markings.append({"id": "pt-" + ident, "label": label, "kind": "point", "color": "#e2e8f0", "points": rnd(p), "note": note})
+                markings.append({"id": "pt-" + ident, "label": label, "kind": "point", "color": "#334155", "points": rnd(p), "note": note})
     # intercostal spaces on the midclavicular line
     ribs_mcl = {k: rib_at_line(k, x_mc) for k in range(1, 6)}
     for k in range(1, 5):
@@ -970,7 +924,7 @@ def markings_and_zones(landmarks: list[dict]):
         front = None if a is None or b is None else in_front(float(a[1] + b[1]) / 2)
         if front is not None:
             p, _ = skin_project(front[None])
-            markings.append({"id": f"eic-{k}", "label": f"{k}º EIC", "kind": "point", "color": "#94a3b8", "points": rnd(p), "note": "Espaço intercostal na linha hemiclavicular."})
+            markings.append({"id": f"eic-{k}", "label": f"{k}º EIC", "kind": "point", "color": "#0f766e", "points": rnd(p), "note": "Espaço intercostal na linha hemiclavicular."})
 
     # --- perforator zones (probabilistic; values in src/data/literature.ts) --------------------
     rib_y = {}

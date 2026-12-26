@@ -82,6 +82,14 @@ export type ModelLandmarks = {
   thoracodorsalNerveDistal: Landmark;
   axillaryArteryCenter: Landmark;
   skinPaddleCenter: Landmark;
+  /** the middle of every group of lymph nodes (scripts/hybrid/body_local.py, lymph_nodes) */
+  nodesAnterior: Landmark;
+  nodesPosterior: Landmark;
+  nodesLateral: Landmark;
+  nodesCentral: Landmark;
+  nodesApical: Landmark;
+  nodesInterpectoral: Landmark;
+  nodesParasternal: Landmark;
   unitsPerMm: number;
 };
 
@@ -92,8 +100,8 @@ export const tissueColors: Record<Tissue, string> = {
   gland: "#e8879f",
   duct: "#d8467a",
   ligament: "#f3efe6",
-  nipple: "#8a4a3a",
-  areola: "#9b5a47",
+  nipple: "#a8604f",
+  areola: "#b87663",
   muscle: "#b8453b",
   bone: "#ece2cd",
   cartilage: "#b9d6de",

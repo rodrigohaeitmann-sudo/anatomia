@@ -11,7 +11,9 @@ import type { AnatomyDetail } from "@/data/anatomyDetails";
 import { planCaseIds, planCaseSuffix, planFiles, type PlanCaseId } from "@/data/planCases";
 import type { Pack, PackFolder, PackGroup, PackLabel, PackView } from "@/data/packs";
 import { measurementsOf } from "@/lib/breastStates";
-import { stepBranches, stepFramesOf, stepMeasurements, stepMeasures, stepPillarVolumes, stepPoints, stepStructuresOf, type StepMeasurements } from "@/lib/mammaplastySteps";
+import { modelLandmarks } from "@/lib/modelConfig";
+import { onlyShown } from "@/lib/onlyShown";
+import { apartDistance, stepBranches, stepFramesOf, stepLowerPole, stepMeasurements, stepMeasures, stepPillarVolumes, stepPoints, stepStructuresOf } from "@/lib/mammaplastySteps";
 
 type Measurements = {
   notchToAMm: number;
@@ -34,10 +36,13 @@ type Measurements = {
   berrocal?: string;
   pedicleDepthMm?: number;
   flapMm?: number;
+  /** thickness of the skin flaps over the wedges of the inverted T, and mm of tissue left in front of the vessels of the septum */
+  wedgeFlapMm?: number;
+  septumMarginMm?: number;
   /** periareolar ring: skin taken above, below and beside the areola */
   ringMarginsMm?: { top: number; bottom: number; side: number };
 };
-type TechniqueId = "pitanguy" | "wise" | "vertical" | "lejour" | "orlando" | "periareolar" | "thorek";
+export type TechniqueId = "pitanguy" | "wise" | "vertical" | "lejour" | "orlando" | "periareolar" | "thorek";
 /** Skin pattern: inverted T without keyhole, Wise keyhole, vertical dome, periareolar ring. */
 type SkinPattern = "t" | "keyhole" | "dome" | "ring";
 type Technique = { label: string; short?: string; skin?: SkinPattern; pattern: string; pedicle: string; resection: string; marking: string; technique?: TechniqueId; measurements: Measurements };
@@ -58,7 +63,9 @@ type Dimensions = {
   /** how far point A was put above the nipple where the nipple is already at the height of the fold (ptosis I); else 0 */
   aRisenMm?: number;
 };
-type PlanFile = { case?: PlanCaseId; state: string; dimensions: Dimensions; techniques: Record<string, Technique>; points: Record<string, { rest: [number, number, number]; label: string; note: string }> };
+type PlanPoint = { rest: [number, number, number]; label: string; note: string };
+/** `geometry`: of the lines and marks drawn on the skin, the spots of their middle (three numbers each), evenly spaced on the standing breast */
+type PlanFile = { case?: PlanCaseId; state: string; dimensions: Dimensions; techniques: Record<string, Technique>; points: Record<string, PlanPoint>; structures: Record<string, { meshNames: string[] }>; geometry: Record<string, { points?: number[] }> };
 /** A technique in a case: `key` names its structures and views (pitanguy, pitanguy-g3, ...), `technique` its texts. */
 type CaseTechnique = Technique & { key: string; technique: TechniqueId; skin: SkinPattern; short: string; case: PlanCaseId; state: string; dims: Dimensions };
 
@@ -72,11 +79,35 @@ plans.forEach((plan) =>
   }),
 );
 const keysOf = (planCase: PlanCaseId) => Object.keys(techniques).filter((key) => techniques[key].case === planCase);
+/** The technique behind a key ("wise-g4" is "wise"); undefined for what is not a mammaplasty. */
+export const techniqueOf = (key: string): TechniqueId | undefined => techniques[key]?.technique;
 /** Ptosis II is the reference case: its dimensions were the ones accepted in review. */
 const reference = plans.find((plan) => (plan.case ?? "ptose-2") === "ptose-2") ?? plans[0];
 const dims = reference.dimensions;
-/** Rest-pose anchors of the named points of every marking ("mamo:<technique key>:<point>"), in model units. */
-export const planPoints = Object.assign({}, ...plans.map((plan) => plan.points)) as Record<string, { rest: [number, number, number]; label: string; note: string }>;
+/** a name stands this far (mm) from the marks next to its line: at rest the limb to D runs along the fold */
+const CLEAR_MM = 4;
+/** Where the name of each line of a marking stands at rest: in the middle of the line or, when another mark is there, beside it. */
+function linePoints({ techniques: items, structures, geometry }: PlanFile): Record<string, PlanPoint> {
+  const spots = (mesh: string) => {
+    const { points = [] } = geometry[mesh];
+    return Array.from({ length: points.length / 3 }, (_, i) => points.slice(3 * i, 3 * i + 3) as PlanPoint["rest"]);
+  };
+  const meshOf = (key: string, line: string) => `mamo_${key}_${line.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ /g, "_")}`;
+  return Object.fromEntries(
+    Object.entries(items).flatMap(([key, { measurements }]) =>
+      Object.keys(measurements.linesMm).map((line) => {
+        const own = spots(meshOf(key, line));
+        const others = structures[`mamo-marking-${key}`].meshNames.filter((mesh) => mesh !== meshOf(key, line)).flatMap(spots);
+        const middle = (own.length - 1) / 2;
+        const outwards = own.map((_, i) => i).sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle));
+        const clear = outwards.find((i) => others.every((other) => Math.hypot(...other.map((value, k) => value - own[i][k])) > CLEAR_MM * modelLandmarks.unitsPerMm));
+        return [`mamo:${key}:${line}`, { rest: own[clear ?? outwards[0]], label: line, note: "" }];
+      }),
+    ),
+  );
+}
+/** Rest-pose anchors of the named points and lines of every marking ("mamo:<technique key>:<point or line>"), in model units. */
+export const planPoints = Object.assign({}, ...plans.map((plan) => ({ ...plan.points, ...linePoints(plan) }))) as Record<string, PlanPoint>;
 export const planState = reference.state;
 
 const cm = (mm: number) => (mm / 10).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -166,21 +197,48 @@ const caseWords: Record<PlanCaseId, CaseWords> = {
 };
 const planNoteOf = (t: CaseTechnique) => `Marcação e peças são desenhadas na mama em pé (${caseWords[t.case].breast}) e acompanham a forma da mama; os vasos e nervos são os da camada esquemática`;
 /** The large breasts are seen from a little farther away (cube root of the volume against ptosis II). */
-const zoomOf = (t: CaseTechnique) => Math.max(1, Math.cbrt(t.dims.moundMl / dims.moundMl));
+const farther = (volumeMl: number) => Math.max(1, Math.cbrt(volumeMl / dims.moundMl));
+const zoomOf = (t: CaseTechnique) => farther(t.dims.moundMl);
+/** hidden by the breast of a person who stands: its label is pale and its question is not asked */
+const FOLD_SCAR = "Cicatriz no sulco";
+const sides = ["medial", "lateral"] as const;
+/** What stays beside the pattern, by side (mL). A breast that is not large may have no medial piece (less than 4 mL): with a
+ * superomedial pedicle the lower border of the pedicle is that pillar (Hall-Findlay); with a superior one what is left is
+ * the edge of the breast, and the deep stitches are drawn to the pedicle all the same (sutures, build_mammaplasty_steps.py). */
+const pillarsOf = (key: string, word: string) => {
+  const ml = stepPillarVolumes(key);
+  const own = sides.filter((side) => ml[side] > 0);
+  return {
+    own,
+    ml,
+    list: own.length === 2 ? `os ${word === "Pilar" ? "pilares" : "retalhos"} medial (${ml.medial} mL) e lateral (${ml.lateral} mL)` : `o ${word.toLowerCase()} lateral (${ml.lateral} mL)`,
+    notes: own.includes("medial")
+      ? []
+      : [
+          techniques[key].pedicle === "superomedial"
+            ? `Nesta mama não sobra ${word === "Pilar" ? "um pilar" : "um retalho"} medial separado: a borda inferior do pedículo faz esse papel, e é a ela que o lado lateral é suturado`
+            : `Nesta mama o ramo medial passa perto da borda da mama: do lado do esterno sobram menos de 4 mL, que não são desenhados. Por isso os pontos profundos aparecem entre o ${word.toLowerCase()} lateral e a borda do pedículo`,
+        ],
+  };
+};
 /** How a large case was designed and what it removes (nothing for ptosis II, whose dimensions were accepted as they are). */
 const designNotes = (t: CaseTechnique): string[] => {
   // only the large cases (G3, G4) are designed to a volume: the others use the dimensions as they are
   if (t.dims.resultMl == null) return [];
   const m = t.measurements;
   const target = t.dims.resultMl ?? 0;
-  const pedicle = m.pedicleDepthMm
-    ? `Pedículo afinado por trás até ${m.pedicleDepthMm.toLocaleString("pt-BR")} mm sob a pele${t.technique === "wise" ? ", sem entrar no plano do septo horizontal, por onde sobem os seus vasos" : ""}`
-    : t.technique === "thorek"
+  const pedicle =
+    t.technique === "thorek"
       ? "Sem pedículo"
-      : "Pedículo de espessura total";
+      : m.pedicleDepthMm
+        ? `Pedículo afinado por trás até ${m.pedicleDepthMm.toLocaleString("pt-BR")} mm sob a pele`
+        : m.septumMarginMm
+          ? `Pedículo cortado na frente ${m.septumMarginMm} mm acima dos vasos do septo horizontal, que sobem dentro dele`
+          : `Pedículo de ${dims.superiorThicknessMm} mm de espessura`;
   const flapKind = (m.flapMm ?? 0) > 20 ? "retalhos dermoglandulares" : "retalhos de pele";
-  const flap = m.flapMm ? `${flapKind} de ${Math.round(m.flapMm)} mm em volta do padrão (${Math.round(m.flapMm + 10)} mm acima do ponto A): o tecido sob eles sai com a peça` : "sem afinamento dos retalhos";
-  const left = m.leftMl !== undefined ? `fica uma mama de ${m.leftMl} mL${target && m.leftMl > target * 1.03 ? ` (o alvo era ${target} mL: retalhos de 15 mm e o pedículo não deixam tirar mais)` : ` (alvo de ${target} mL)`}` : "";
+  const flap = m.flapMm ? `${flapKind} de ${Math.round(m.flapMm)} mm em volta do padrão, medidos em ângulo reto com a pele (${Math.round(m.flapMm + 10)} mm acima do ponto A): o tecido sob eles sai com a peça` : "sem afinamento dos retalhos";
+  const kept = t.technique === "thorek" ? "os retalhos" : "os retalhos e o pedículo";
+  const left = m.leftMl !== undefined ? `fica uma mama de ${m.leftMl} mL${target && m.leftMl > target * 1.1 ? ` (o alvo era ${target} mL: ${kept} já estão no mínimo e não deixam tirar mais)` : ` (perto do alvo de ${target} mL)`}` : "";
   return [`${pedicle}; ${flap}; ${left}`, `Peça de ${m.resectionG} g: hipertrofia ${m.berrocal ?? ""} de Berrocal Revueltas (pelo peso ressecado por mama)`];
 };
 
@@ -197,7 +255,7 @@ const text: Record<TechniqueId, { markingSummary: string; markingSteps: string[]
   wise: {
     markingSummary: "Padrão de Wise na mama em pé: abertura circular para a nova aréola em torno do ponto A (a fechadura), dois ramos verticais e dois ramos horizontais até os extremos da incisão no sulco. A cicatriz final é um T invertido.",
     markingSteps: ["O ponto A, na projeção do sulco sobre o meridiano, é o centro da nova aréola", "A soma dos ramos horizontais é maior que a incisão no sulco: a diferença é compensada no fechamento"],
-    pedicleSummary: `Pedículo inferior de espessura total: do complexo areolopapilar à base de ${dims.inferiorBaseMm / 10} cm sobre o sulco. Sua raiz continua presa à parede acima do sulco, sob o plano do septo horizontal.`,
+    pedicleSummary: `Pedículo inferior: do complexo areolopapilar à base de ${dims.inferiorBaseMm / 10} cm sobre o sulco, com a pele desepitelizada em toda a frente. Sua raiz continua presa à parede acima do sulco, sob o plano do septo horizontal; os vasos do septo sobem dentro dele até a aréola. Fora do padrão ele passa por baixo dos retalhos de pele.`,
     pedicleNotes: ["Irrigação profunda: perfurantes intercostais e ramo da toracoacromial, que sobem pelo septo de Würinger", "Por isso a base não é descolada da fáscia peitoral e mantém a largura", "Os ramos superficiais (torácica interna, torácica lateral) são cortados em volta do pedículo: irrigam os retalhos, não o complexo areolopapilar"],
     resectionSummary: "Ressecção em ferradura: as partes medial e lateral dentro do padrão, o crescente acima do plano do pedículo e as cunhas sob os retalhos medial e lateral.",
     resectionNotes: ["O pedículo fica no centro e a ressecção o contorna por dentro, por fora e por cima", "Os retalhos medial e lateral cobrem o pedículo no fechamento"],
@@ -207,7 +265,7 @@ const text: Record<TechniqueId, { markingSummary: string; markingSteps: string[]
     markingSteps: ["O perímetro da cúpula corresponde ao da nova aréola", "Os ramos terminam alguns centímetros acima do sulco, na face inferior da mama: a pele que sobra se acomoda na cicatriz vertical"],
     pedicleSummary: `Pedículo superomedial de espessura total, com base de ${dims.superomedialBaseMm / 10} cm na metade medial da cúpula e no começo do ramo medial. Gira para levar o complexo areolopapilar à nova posição.`,
     pedicleNotes: ["Irrigação pelos perfurantes da torácica interna (2º e 3º espaços), que entram pela base, e pelos ramos profundos que a espessura total conserva", "Os ramos cutâneos anteriores entram pela base"],
-    resectionSummary: "Ressecção inferior e lateral: a parte do padrão abaixo da cúpula que não é pedículo e o tecido sob o pilar lateral. Os pilares medial e lateral são unidos na linha vertical.",
+    resectionSummary: "Ressecção inferior e lateral: todo o padrão que não é pedículo, inclusive a metade lateral da cúpula, para onde o pedículo gira, e o tecido sob o pilar lateral. Os pilares medial e lateral são unidos na linha vertical.",
     resectionNotes: ["Os ramos laterais (torácica lateral, ramos cutâneos laterais superficiais) ficam na peça ressecada", "O polo inferior é esvaziado: é o que dá a projeção e encurta a distância mamilo–sulco"],
   },
   lejour: {
@@ -247,6 +305,12 @@ const text: Record<TechniqueId, { markingSummary: string; markingSteps: string[]
     resectionSummary: "Amputação do polo inferior: todo o tecido dentro do padrão, do ponto A ao sulco, em espessura total, com as cunhas sob os retalhos medial e lateral. O complexo areolopapilar não está na peça: foi retirado antes, como enxerto.",
     resectionNotes: ["É a técnica que mais reduz, e a mais rápida", "Sem pedículo sob os retalhos, a mama tende a ficar larga e com pouca projeção", "Todos os vasos e nervos que iam ao complexo areolopapilar são seccionados: o enxerto se nutre por embebição e depois por neovascularização; a sensibilidade e a lactação se perdem"],
   },
+};
+
+/** Sizes told along the steps; what the tape gives on the skin comes from the plan, measured on the lines as they are drawn. */
+const sizesOf = (key: string) => {
+  const m = techniques[key].measurements;
+  return { ...stepMeasures(key), ascensionMm: m.nippleRiseMm, bcMm: m.limbEndsApartMm };
 };
 
 const lineText = (key: string) => {
@@ -290,7 +354,7 @@ function longPedicle(t: CaseTechnique): string[] {
   // Pitanguy's note already says it; for the others, say that it is the model and not a measure of perfusion
   const none = t.technique !== "pitanguy" && !t.measurements.kept.some((name) => tissueOf.get(name) === "artery");
   const model = none ? ["No modelo, nenhuma artéria da camada esquemática chega ao mamilo sem cruzar a ressecção ou as incisões: é o desenho geométrico deste caso, não uma medida da perfusão do pedículo"] : [];
-  const extra = t.case === "g4" ? ["Fúrcula–mamilo de 44 cm, mamilo–sulco de 19 cm e peça acima de 1 kg: faixa em que muitos autores indicam o enxerto livre do complexo areolopapilar"] : [];
+  const extra = t.case === "g4" ? [`Fúrcula–mamilo de ${cm(measurementsOf(t.state).notchToNippleMm)} cm, mamilo–sulco de ${cm(measurementsOf(t.state).nippleToFoldSkinMm)} cm e peça acima de 1 kg: faixa em que muitos autores indicam o enxerto livre do complexo areolopapilar`] : [];
   return note ? [note, ...model, ...extra] : [];
 }
 
@@ -375,9 +439,9 @@ const stepText: Record<TechniqueId, StepText> = {
       "marca-areola": { title: "Marcação da nova aréola", text: "Com a paciente sentada, a nova aréola é marcada no vértice do cone com o marcador de 4,2 cm, sobre o complexo areolopapilar.", seams: [], notes: ["A posição é conferida com a mama já moldada: é por isso que o Pitanguy não a desenha na marcação inicial"], solid: true },
       abertura: { title: "Abertura da aréola", text: "O disco de pele marcado é retirado e o complexo areolopapilar é exteriorizado pela abertura e suturado à pele em volta (rosa): a cicatriz periareolar.", seams: ["areola"], notes: ["A aréola reduzida pelo areolótomo cabe na abertura do mesmo diâmetro"], solid: true },
     },
-    seams: { T: "Ponto em T: B e C no meio do sulco", vertical: "A–B com A–C: sutura vertical", "fold-medial": "B–D com o sulco, metade medial", "fold-lateral": "C–E com o sulco, metade lateral", areola: "Aréola com a abertura: periareolar", deep: "Pilar medial com pilar lateral: pontos profundos" },
+    seams: { T: "Ponto em T: B e C no meio do sulco", vertical: "Sutura vertical: A–B com A–C", "fold-medial": "B–D com o sulco, metade medial", "fold-lateral": "C–E com o sulco, metade lateral", areola: "Aréola com a abertura: periareolar", deep: "Pilar medial com pilar lateral: pontos profundos" },
     lines: { "ramo medial": "A–B {mm}", "ramo lateral": "A–C {mm}", "horizontal medial": "B–D {mm}", "horizontal lateral": "C–E {mm}", sulco: "D–E {mm}" },
-    scars: ["Cicatriz periareolar", "Cicatriz vertical", "Cicatriz no sulco"],
+    scars: ["Cicatriz periareolar", "Cicatriz vertical", FOLD_SCAR],
     pillar: "Pilar",
     notes: {
       incision: ["A incisão do sulco vai de D a E; os ramos A–B e A–C desenham o cone", "Na prática, B e C são confirmados pinçando a pele antes de incisar"],
@@ -396,9 +460,9 @@ const stepText: Record<TechniqueId, StepText> = {
       sulco: { title: "Sutura no sulco", text: "Os ramos horizontais B–D e C–E são suturados à incisão do sulco (ciano e verde), distribuindo o excesso de pele ao longo dela. O pedículo fica sepultado sob os retalhos.", seams: ["fold-medial", "fold-lateral"], notes: ["A soma dos ramos horizontais é maior que o sulco: o excesso é distribuído ponto a ponto"] },
       areola: { title: "Sutura da aréola", text: "O complexo areolopapilar, no alto do pedículo, é suturado na fechadura (rosa): a cicatriz periareolar.", seams: ["areola"], notes: ["A fechadura de 4,2 cm recebe a aréola reduzida pelo areolótomo"] },
     },
-    seams: { T: "Ponto em T: B e C no meio do sulco", vertical: "Ramo vertical medial com o lateral", "fold-medial": "B–D com o sulco, metade medial", "fold-lateral": "C–E com o sulco, metade lateral", areola: "Fechadura com a aréola: periareolar", deep: "Retalho medial com o lateral: pontos profundos" },
-    lines: { fechadura: "Fechadura {mm}", "ramo medial": "Pilar vertical {mm}", "ramo lateral": "Pilar vertical {mm}", "horizontal medial": "B–D {mm}", "horizontal lateral": "C–E {mm}", sulco: "D–E {mm}" },
-    scars: ["Cicatriz periareolar", "Cicatriz vertical", "Cicatriz no sulco"],
+    seams: { T: "Ponto em T: B e C no meio do sulco", vertical: "Sutura vertical: ramo medial com o lateral", "fold-medial": "B–D com o sulco, metade medial", "fold-lateral": "C–E com o sulco, metade lateral", areola: "Fechadura com a aréola: periareolar", deep: "Retalho medial com o lateral: pontos profundos" },
+    lines: { fechadura: "Fechadura {mm}", "ramo medial": "Pilar medial {mm}", "ramo lateral": "Pilar lateral {mm}", "horizontal medial": "B–D {mm}", "horizontal lateral": "C–E {mm}", sulco: "D–E {mm}" },
+    scars: ["Cicatriz periareolar", "Cicatriz vertical", FOLD_SCAR],
     pillar: "Retalho",
     notes: {
       incision: ["A base do pedículo fica no sulco, com a largura da marcação", "A soma dos ramos horizontais é maior que a incisão do sulco: a diferença é distribuída na sutura"],
@@ -409,14 +473,14 @@ const stepText: Record<TechniqueId, StepText> = {
   },
   vertical: {
     incision: "Incisão em volta da cúpula e dos ramos. O pedículo superomedial, com base na metade medial da cúpula e no começo do ramo medial, é desepitelizado; o anel da aréola além do areolótomo também.",
-    resection: "Saem a pele do padrão abaixo da cúpula (fora do pedículo) e a ressecção inferior e lateral: o polo inferior e o tecido sob o pilar lateral.",
+    resection: "Saem a pele do padrão fora do pedículo, inclusive a da metade lateral da cúpula, e a ressecção inferior e lateral: o polo inferior, o tecido lateral ao pedículo e o que está sob o pilar lateral.",
     transposition: "O pedículo superomedial gira sobre a base e leva o complexo areolopapilar até a cúpula, no ponto A. Os perfurantes da torácica interna que entram pela base giram com ele.",
     closure: {
       pilares: { title: "Pilares", text: "Os pilares medial e lateral são suturados um ao outro abaixo da aréola (azul): estreitam a base e projetam a mama. A pele ainda está aberta.", seams: ["deep"], notes: ["É a sutura dos pilares, não a da pele, que sustenta a forma"] },
       vertical: { title: "Sutura vertical", text: "A pele é fechada na linha vertical (amarelo), sobre os pilares; a cicatriz termina acima do sulco e a pele que sobra se acomoda nela.", seams: ["vertical"], notes: ["O franzido da parte baixa da cicatriz se desfaz em semanas"] },
       areola: { title: "Sutura da aréola", text: "A cúpula envolve a aréola e é suturada em volta dela (rosa): a cicatriz periareolar.", seams: ["areola"], notes: ["O perímetro da cúpula corresponde ao da aréola de 4,2 cm"] },
     },
-    seams: { vertical: "Ramo medial com o lateral: sutura vertical", areola: "Cúpula com a aréola: periareolar", deep: "Pilar medial com o lateral: pontos profundos" },
+    seams: { vertical: "Sutura vertical: ramo medial com o lateral", areola: "Cúpula com a aréola: periareolar", deep: "Pilar medial com o lateral: pontos profundos" },
     lines: { "cúpula": "Cúpula {mm}", "ramo medial": "M–F {mm}", "ramo lateral": "L–F {mm}" },
     scars: ["Cicatriz periareolar", "Cicatriz vertical"],
     pillar: "Pilar",
@@ -436,13 +500,13 @@ const stepText: Record<TechniqueId, StepText> = {
       vertical: { title: "Sutura vertical", text: "A pele é fechada na linha vertical (amarelo), sobre os pilares; a cicatriz termina acima do sulco e a pele que sobra no polo inferior se acomoda nela.", seams: ["vertical"], notes: ["O franzido da parte baixa da cicatriz se desfaz em semanas a meses"] },
       areola: { title: "Sutura da aréola", text: "A cúpula envolve a aréola e é suturada em volta dela (rosa): a cicatriz periareolar.", seams: ["areola"], notes: ["O perímetro da cúpula corresponde ao da aréola de 4,2 cm"] },
     },
-    seams: { vertical: "Ramo medial com o lateral: sutura vertical", areola: "Cúpula com a aréola: periareolar", deep: "Pilar medial com o lateral: pontos profundos" },
+    seams: { vertical: "Sutura vertical: ramo medial com o lateral", areola: "Cúpula com a aréola: periareolar", deep: "Pilar medial com o lateral: pontos profundos" },
     lines: { "cúpula": "Cúpula {mm}", "ramo medial": "M–F {mm}", "ramo lateral": "L–F {mm}" },
     scars: ["Cicatriz periareolar", "Cicatriz vertical"],
     pillar: "Pilar",
     notes: {
       incision: ["O perímetro da cúpula corresponde ao da nova aréola", "Os ramos terminam acima do sulco: não há incisão horizontal"],
-      resection: ["A quilha tira a base glandular atrás do complexo areolopapilar: os ramos profundos não chegam mais ao mamilo", "O que fica: o pedículo superior e os pilares medial e lateral"],
+      resection: ["A quilha tira a base glandular atrás do complexo areolopapilar: os ramos profundos não chegam mais ao mamilo", "O que fica: o pedículo superior e os pilares"],
       transposition: ["A subida é curta: o pedículo superior dobra sem tensão", "Lejour associava lipoaspiração e descolamento da pele do polo inferior: não são mostrados"],
       result: ["Cicatriz periareolar e vertical, sem cicatriz no sulco", "O polo inferior esvaziado encurta a distância mamilo–sulco"],
     },
@@ -457,9 +521,9 @@ const stepText: Record<TechniqueId, StepText> = {
       sulco: { title: "Sutura no sulco", text: "Os ramos horizontais B–D e C–E são suturados à incisão do sulco (ciano e verde), distribuindo o excesso de pele ao longo dela.", seams: ["fold-medial", "fold-lateral"], notes: ["A soma dos ramos horizontais é maior que o sulco: o excesso é distribuído ponto a ponto"] },
       areola: { title: "Sutura da aréola", text: "O complexo areolopapilar, na ponta do pedículo, é suturado na fechadura (rosa): a cicatriz periareolar.", seams: ["areola"], notes: ["A fechadura de 4,2 cm recebe a aréola reduzida pelo areolótomo"] },
     },
-    seams: { T: "Ponto em T: B e C no meio do sulco", vertical: "Ramo vertical medial com o lateral", "fold-medial": "B–D com o sulco, metade medial", "fold-lateral": "C–E com o sulco, metade lateral", areola: "Fechadura com a aréola: periareolar", deep: "Retalho medial com o lateral: pontos profundos" },
-    lines: { fechadura: "Fechadura {mm}", "ramo medial": "Pilar vertical {mm}", "ramo lateral": "Pilar vertical {mm}", "horizontal medial": "B–D {mm}", "horizontal lateral": "C–E {mm}", sulco: "D–E {mm}" },
-    scars: ["Cicatriz periareolar", "Cicatriz vertical", "Cicatriz no sulco"],
+    seams: { T: "Ponto em T: B e C no meio do sulco", vertical: "Sutura vertical: ramo medial com o lateral", "fold-medial": "B–D com o sulco, metade medial", "fold-lateral": "C–E com o sulco, metade lateral", areola: "Fechadura com a aréola: periareolar", deep: "Retalho medial com o lateral: pontos profundos" },
+    lines: { fechadura: "Fechadura {mm}", "ramo medial": "Pilar medial {mm}", "ramo lateral": "Pilar lateral {mm}", "horizontal medial": "B–D {mm}", "horizontal lateral": "C–E {mm}", sulco: "D–E {mm}" },
+    scars: ["Cicatriz periareolar", "Cicatriz vertical", FOLD_SCAR],
     pillar: "Retalho",
     notes: {
       incision: ["A base do pedículo fica alta e medial: não depende do sulco", "A soma dos ramos horizontais é maior que a incisão do sulco: a diferença é distribuída na sutura"],
@@ -498,9 +562,9 @@ const stepText: Record<TechniqueId, StepText> = {
       leito: { title: "Leito do enxerto", text: "Com a paciente sentada, a nova aréola é marcada no vértice do cone com o marcador de 4,2 cm. O círculo é desepitelizado: a derme que fica é o leito do enxerto.", seams: [], notes: ["O leito é derme vascularizada: é dela que o enxerto vai se nutrir", "A posição é conferida com a mama já moldada"], solid: true },
       enxerto: { title: "Enxerto do complexo areolopapilar", text: "O enxerto é afinado, colocado sobre o leito e suturado à pele em volta (rosa). Um curativo de Brown, amarrado sobre ele, o mantém imóvel e em contato com o leito nos primeiros dias.", seams: ["areola"], notes: ["Nos primeiros dias o enxerto vive por embebição; depois os vasos do leito o invadem", "A sensibilidade do mamilo e a lactação se perdem; a projeção do mamilo e a pigmentação da aréola podem diminuir"], solid: true },
     },
-    seams: { T: "Ponto em T: B e C no meio do sulco", vertical: "A–B com A–C: sutura vertical", "fold-medial": "B–D com o sulco, metade medial", "fold-lateral": "C–E com o sulco, metade lateral", areola: "Enxerto com a pele em volta do leito", deep: "Retalho medial com o lateral: pontos profundos" },
+    seams: { T: "Ponto em T: B e C no meio do sulco", vertical: "Sutura vertical: A–B com A–C", "fold-medial": "B–D com o sulco, metade medial", "fold-lateral": "C–E com o sulco, metade lateral", areola: "Enxerto com a pele: em volta do leito", deep: "Retalho medial com o lateral: pontos profundos" },
     lines: { "ramo medial": "A–B {mm}", "ramo lateral": "A–C {mm}", "horizontal medial": "B–D {mm}", "horizontal lateral": "C–E {mm}", sulco: "D–E {mm}" },
-    scars: ["Cicatriz em volta do enxerto", "Cicatriz vertical", "Cicatriz no sulco"],
+    scars: ["Cicatriz em volta do enxerto", "Cicatriz vertical", FOLD_SCAR],
     pillar: "Retalho",
     notes: {
       incision: ["O enxerto é de pele total: aréola e mamilo, sem a glândula por baixo", "Sem pedículo a preservar, a operação é mais curta: é um dos motivos de indicá-la em pacientes de maior risco"],
@@ -528,16 +592,13 @@ function stepNotesOf(t: CaseTechnique): StepText {
 }
 
 const tints = { excised: "#e9a27f", dermis: "#d97a82" };
-const signed = (mm: number) => `${cm(Math.abs(mm))} cm ${mm >= 0 ? "acima" : "abaixo"} do sulco`;
-/** Before and after, measured on the model as a tape would. */
-const beforeAfter = (m: { before: StepMeasurements; after: StepMeasurements }) => [
-  `Mamilo: ${signed(m.before.nippleToFoldMm)} → ${signed(m.after.nippleToFoldMm)}`,
-  `Fúrcula–mamilo: ${cm(m.before.notchToNippleMm)} → ${cm(m.after.notchToNippleMm)} cm`,
-  `Mamilo–sulco sobre a pele: ${cm(m.before.nippleToFoldSkinMm)} → ${cm(m.after.nippleToFoldSkinMm)} cm`,
-  `Projeção: ${cm(m.before.projectionMm)} → ${cm(m.after.projectionMm)} cm; volume ≈ ${Math.round(m.before.volumeMl / 10) * 10} → ${Math.round(m.after.volumeMl / 10) * 10} mL`,
-];
-const stepNote = "Modelo geométrico em pé, não simulação física: a pele que fica se fecha nas linhas de sutura e a mama assume a forma da nova posição, sem edema, retração ou acomodação";
+const besideFold = (mm: number) => `${cm(Math.abs(mm))} cm ${mm >= 0 ? "acima" : "abaixo"} do sulco`;
+const stepNote = "Modelo geométrico em pé, não simulação física: a pele que fica se fecha nas linhas de sutura e a mama toma as proporções médias publicadas depois da operação, sem edema nem retração da cicatriz";
+/** cm: what is usually marked between the areola and the fold */
+const PILLAR_MARKED = [4.5, 6];
 const branchList = (names: string[]) => names.map((name) => branchName[name] ?? name).join("; ") || "nenhum";
+/** Where the T, tied while the limbs are open, stays behind the flaps or the pedicle from any side. */
+const COVERED_T = new Set(["wise-p3", "pitanguy-g3", "wise-g3", "pitanguy-g4", "wise-g4", "thorek-g4"]);
 
 function stepViews(key: string): PackView[] {
   const t = techniques[key];
@@ -550,9 +611,9 @@ function stepViews(key: string): PackView[] {
   const frameOf = (frame: string) => frames.findIndex((item) => item.id === frame);
   const last = frames.length - 1;
   const result = stepMeasurements(key);
-  const sizes = stepMeasures(key);
+  const sizes = sizesOf(key);
   const branches = stepBranches(key);
-  const pillarsMl = stepPillarVolumes(key);
+  const pillars = pillarsOf(key, s.pillar);
   // the free graft has no pedicle; the periareolar reduction resects no skin and works round the areola
   const graft = !hasPedicle(t);
   const ringSkin = t.skin === "ring";
@@ -572,12 +633,16 @@ function stepViews(key: string): PackView[] {
   const label = (structure: string, piece: string, text: string): PackLabel => ({ structure, near: `step:${key}:${piece}`, text });
   // the areola beyond the areolotome stays as dermis, or leaves with the specimen (free graft)
   const tint = { [excised]: tints.excised, [ring]: graft ? tints.excised : tints.dermis, ...(graft ? {} : { [dermis]: tints.dermis }) };
-  const flaps = s.pillar === "Pilar" ? "pilares" : "retalhos";
-  const pillarLabels = [label(medial, "pillar-medial", `${s.pillar} medial (${pillarsMl.medial} mL)`), label(lateral, "pillar-lateral", `${s.pillar} lateral (${pillarsMl.lateral} mL)`)];
+  const pillarLabels = pillars.own.map((side) => label(side === "medial" ? medial : lateral, `pillar-${side}`, `${s.pillar} ${side} (${pillars.ml[side]} mL)`));
   // one camera for the whole sequence (see AnatomyViewer): the tissue moves, the point of view stays
   const common = { orientation: "frontal" as const, anchor: `step:${key}:centre`, distance: (ringSkin ? 0.48 : 0.55) * zoom, breast: t.state, follow: false };
   // the lower pole is seen from below; the periareolar ring, on the front of the breast, from the front
   const below = (distance: number) => (ringSkin ? {} : { orientation: "inferior" as const, distance: distance * zoom });
+  // the closure, by the size of the breast that is left
+  const closing = ringSkin ? {} : { orientation: "inferior" as const, anchor: `step:${key}:closing`, distance: 0.42 * farther(result.after.volumeMl), narrow: 1.2 };
+  // the pattern on the skin: in a breast that hangs far down it climbs over its front, and is seen level and from a little
+  // nearer the midline; in the others its limbs go under the breast
+  const pattern = (distance: number) => (["ptose-3", "g3", "g4"].includes(t.state) ? { distance: distance * zoom, turn: [10, 0] as [number, number] } : below(distance));
   // the views stop at the stages; the in-between frames ("transposicao:1") only shape the way from one to the next, and
   // "Rever" replays from the stage before
   const stageBefore = (frame: number) => {
@@ -587,15 +652,18 @@ function stepViews(key: string): PackView[] {
   const surgery = (frame: number, extra: Partial<NonNullable<PackView["surgery"]>> = {}) => ({ technique: key, frame, replayFrom: stageBefore(frame), ...extra });
   const areolaText = `Aréola: ${cm(sizes.areolaNowMm)} cm, alargada pela hipertrofia → ${cm(sizes.areolaNewMm)} cm com o areolótomo`;
   const ascension = `Ascensão do complexo areolopapilar (mamilo → A, sobre a pele): ${cm(sizes.ascensionMm)} cm`;
-  const lineLabels = Object.entries(s.lines).map(([line, text]) => ({ structure: marking, near: `step:${key}:line:${line}`, text: text.replace("{mm}", `${cm(m.linesMm[line] ?? 0)} cm`) }));
+  // (the fold is behind the breast that hangs over it: of its line only the ends are seen)
+  const lineLabels: PackLabel[] = Object.entries(s.lines).map(([line, text]) => ({ structure: marking, near: `mamo:${key}:${line}`, text: text.replace("{mm}", `${cm(m.linesMm[line] ?? 0)} cm`), ...(line === "sulco" && { behind: true }) }));
   const measureLabels: PackLabel[] = [label(measures, "measure-ascension", `Ascensão ${cm(sizes.ascensionMm)} cm`), ...(sizes.bcMm ? [label(measures, "measure-bc", `B–C ${cm(sizes.bcMm)} cm`)] : [])];
-  const seamLabels = (seams: string[]) => seams.map((seam) => label(seam === "areola" ? areolaSuture : sutures, `seam-${seam}`, s.seams[seam]));
+  // (the deep stitches are buried once they close: their name stands on the piece they start from, where it meets the other)
+  const seamPiece: Record<string, string> = { areola: areolaSuture, deep: own.has(medial) ? medial : pedicle };
+  const seamLabels = (seams: string[]) => seams.map((seam) => ({ ...label(seamPiece[seam] ?? sutures, `seam-${seam}`, s.seams[seam]), ...(seam === "T" && COVERED_T.has(key) ? { behind: true as const } : {}) }));
   const removed = ringSkin
     ? `Sai: ${m.resectionMl} mL de glândula (cerca de ${m.resectionG} g, ${m.resectionPct}% do monte); nenhuma pele é ressecada`
     : `Sai: ${m.resectionMl} mL de tecido (cerca de ${m.resectionG} g, ${m.resectionPct}% do monte) e a pele do padrão`;
   const stays = graft
-    ? `Ficam: os retalhos medial (${pillarsMl.medial} mL) e lateral (${pillarsMl.lateral} mL) e o polo superior; não há pedículo`
-    : `Fica: o pedículo ${t.pedicle} (verde, ${m.pedicleMl} mL) e os ${flaps} medial (${pillarsMl.medial} mL) e lateral (${pillarsMl.lateral} mL)`;
+    ? `Ficam: ${pillars.list} e o polo superior; não há pedículo`
+    : `Fica: o pedículo ${t.pedicle} (verde, ${m.pedicleMl} mL) e ${pillars.list}`;
   const nerves = "Os nervos (menu de estruturas ou botão Vasos) seguem a mesma regra";
   const cutLater = "Depois da ressecção só as que chegam ao mamilo ficam na vista; as cortadas estão no menu de estruturas e no botão Vasos";
   const vessels = graft
@@ -603,13 +671,13 @@ function stepViews(key: string): PackView[] {
     : branches.artery.length
       ? `Artérias da mama: em vermelho vivo as que o pedículo conserva até o mamilo (${branchList(branches.artery)}); em vermelho escuro as cortadas, cujo trecho na peça sai com ela. ${nerves}. ${cutLater}`
       : `Artérias da mama: no modelo, nenhuma chega ao mamilo sem cruzar a ressecção ou as incisões; em vermelho escuro as cortadas, cujo trecho na peça sai com ela. ${nerves}`;
-  const arteryLabel = !graft && branches.artery.length ? "Artérias que o pedículo conserva" : "Artérias cortadas pela ressecção";
+  const arteryLabel = !graft && branches.artery.length ? "Artérias conservadas (até o mamilo)" : "Artérias cortadas (pela ressecção)";
   const outerRing = graft ? "o anel de fora sai com a peça" : ringSkin ? "o anel de fora é desepitelizado com a pele em volta" : "o anel de fora será desepitelizado com o pedículo";
 
   const views: PackView[] = [
     {
       ...common,
-      ...below(0.5),
+      ...pattern(0.5),
       id: `${key}-passo-marcacao`,
       title: "1. Marcação",
       description: `${words.markingSummary} As medidas estão sobre a pele, em pé; cada passo seguinte é animado a partir do anterior.`,
@@ -617,17 +685,18 @@ function stepViews(key: string): PackView[] {
       solid: ["skin", ...skinParts],
       labels: [...lineLabels, ...measureLabels],
       surgery: surgery(0, { replayFrom: null }),
-      relations: [...measures_(key), ascension, areolaText, ...words.markingSteps, "A paciente está em pé, como na marcação"],
+      relations: [...measures_(key), areolaText, ...words.markingSteps, "A paciente está em pé, como na marcação"],
     },
     {
       ...common,
-      ...below(0.5),
+      ...pattern(0.5),
       id: `${key}-passo-areolotomo`,
       title: "2. Areolótomo",
       description: `A aréola deste caso tem ${cm(sizes.areolaNowMm)} cm: a hipertrofia e a ptose a alargam. O areolótomo de ${cm(sizes.areolaNewMm)} cm, centrado no mamilo com a pele sob tensão, marca a nova aréola; ${outerRing}.`,
-      structures: ["skin", "contralateral-breast", ...skinParts, ...areola, tome, measures],
+      // (the lines of the marking stay on the skin until they are cut: the dashed measures go from one of its points to another)
+      structures: ["skin", "contralateral-breast", ...skinParts, ...areola, tome, marking, measures],
       solid: ["skin", ...skinParts],
-      labels: [label(tome, "areolotome", `Areolótomo: ${cm(sizes.areolaNewMm)} cm`), label(ring, "areola-now", `Aréola atual: ${cm(sizes.areolaNowMm)} cm`), label(measures, "measure-ascension", `Ascensão: ${cm(sizes.ascensionMm)} cm`)],
+      labels: [label(tome, "areolotome", `Areolótomo: ${cm(sizes.areolaNewMm)} cm`), label(ring, "areola-now", `Aréola atual: ${cm(sizes.areolaNowMm)} cm`), ...measureLabels],
       surgery: surgery(0, { replayFrom: null, caption: "Marcação da aréola com o areolótomo" }),
       relations: [
         areolaText,
@@ -638,7 +707,7 @@ function stepViews(key: string): PackView[] {
     },
     {
       ...common,
-      ...below(0.5),
+      ...pattern(0.5),
       id: `${key}-passo-incisao`,
       title: graft ? "3. Enxerto e incisão" : ringSkin ? "3. Desepitelização" : "3. Incisão",
       description: s.incision,
@@ -662,6 +731,8 @@ function stepViews(key: string): PackView[] {
     },
     {
       ...common,
+      anchor: `step:${key}:apart`,
+      distance: apartDistance(key),
       id: `${key}-passo-resseccao`,
       title: graft ? "4. Amputação do polo inferior" : "4. Ressecção",
       description: s.resection,
@@ -669,9 +740,9 @@ function stepViews(key: string): PackView[] {
       translucent: [skin, ...(graft ? [dermis] : [])],
       tint,
       focus: [resection, excised],
-      labels: [label(resection, "resection", `Ressecção ${t.resection}: ${m.resectionMl} mL`), label(excised, "excised", "Pele ressecada"), label(pedicle, "pedicle", `Pedículo ${t.pedicle} (${m.pedicleMl} mL)`), label(!graft && branches.artery.length ? arteries : arteriesCut, "arteries", arteryLabel), ...pillarLabels],
+      labels: [label(resection, "resection", `Ressecção: ${m.resectionMl} mL, ${t.resection}`), label(excised, "excised", "Pele ressecada"), label(pedicle, "pedicle", `Pedículo ${t.pedicle} (${m.pedicleMl} mL)`), label(!graft && branches.artery.length ? arteries : arteriesCut, "arteries", arteryLabel), ...pillarLabels],
       surgery: surgery(frameOf("resseccao")),
-      relations: [removed, stays, ...designNotes(t), vessels, ...s.notes.resection],
+      relations: [removed, stays, ...pillars.notes, ...designNotes(t), vessels, ...s.notes.resection],
     },
   ];
   if (frameOf("transposicao") >= 0) {
@@ -698,63 +769,67 @@ function stepViews(key: string): PackView[] {
     .forEach((frame, index, stages) => {
       const stage = s.closure[frame.id];
       const covered = technique === "pitanguy" && ["sulco", "marca-areola"].includes(frame.id);
+      // a free graft is kept in moist gauze while the flaps are closed: it comes back, beside the breast, for its bed
+      const grafting = frame.id === "leito" || frame.id === "enxerto";
       // with the skin opaque only the surface counts: pieces and vessels stay inside
       const structures = stage.solid
         ? ["skin", "contralateral-breast", skin, nac, sutures, ...(graft ? [dermis] : [])]
         : ["skin", "contralateral-breast", skin, dermis, nac, ...(graft ? [] : [ring]), pedicle, medial, lateral, arteries, sutures];
+      if (graft && !grafting) structures.splice(structures.indexOf(nac), 1);
       if (!lateAreola || index === stages.length - 1) structures.push(areolaSuture);
       if (technique === "pitanguy" && ["sulco", "marca-areola", "abertura"].includes(frame.id)) structures.push(cover);
       if (frame.id === "marca-areola" || frame.id === "leito") structures.push(coverRing);
       const labels = [...seamLabels(stage.seams)];
       // where the pillars (or the flaps of an inverted T) come together
       if (frame.id === "pilares" || frame.id === "round-block" || (s.pillar === "Retalho" && frame.id === (graft ? "ponto-t" : "sulco"))) labels.push(...pillarLabels);
-      if (covered) labels.push(label(cover, "cover", frame.id === "sulco" ? "Pele fechada sobre o complexo areolopapilar" : "Pele a retirar"));
+      if (covered) labels.push(label(cover, "cover", frame.id === "sulco" ? "Pele fechada (sobre o complexo areolopapilar)" : "Pele a retirar"));
       if (frame.id === "marca-areola") labels.push(label(coverRing, "cover-ring", `Nova aréola: ${cm(sizes.areolaNewMm)} cm no vértice do cone`));
       if (frame.id === "abertura") labels.push(label(cover, "cover", "Disco de pele retirado"));
       if (frame.id === "leito") labels.push(label(coverRing, "cover-ring", `Leito do enxerto: ${cm(sizes.areolaNewMm)} cm no vértice do cone`), label(dermis, "bed", "Derme desepitelizada"));
-      if (frame.id === "enxerto") labels.push(label(nac, "nac", "Enxerto do complexo areolopapilar"));
+      if (frame.id === "enxerto") labels.push(label(nac, "nac", "Enxerto (complexo areolopapilar)"));
       views.push({
         ...common,
-        ...below(0.42),
+        ...(grafting ? below(0.42) : closing),
+        // the breast hangs over the suture of the fold: it is seen from further below, and so is, a little, the T of the
+        // smaller breasts, tied while the limbs are open
+        ...(frame.id === "sulco" ? { turn: [10, -35] as [number, number] } : stage.seams.includes("T") && !COVERED_T.has(key) && !["g3", "g4"].includes(t.state) ? { turn: [0, -12] as [number, number] } : {}),
         id: `${key}-passo-${frame.id}`,
         title: `${views.length + 1}. ${stage.title}`,
         description: stage.text,
         structures,
         ...(stage.solid ? { solid: ["skin", skin, dermis, cover] } : { translucent: [skin, ...(graft ? [dermis] : [])] }),
         // the bed of the graft turns to dermis when it is de-epithelialised
-        tint: graft && ["leito", "enxerto"].includes(frame.id) ? { ...tint, [dermis]: tints.dermis } : tint,
+        tint: grafting ? { ...tint, [dermis]: tints.dermis } : tint,
         focus: stage.seams.includes("deep") ? [medial, lateral] : [],
         labels,
         surgery: surgery(frameOf(frame.id)),
-        relations: [...stage.notes, ...(stage.seams.length ? ["Cada cor liga as duas bordas que se encontram; os fios mostram os pontos, que se fecham quando a sutura é feita"] : []), stepNote],
+        relations: [...stage.notes, ...(stage.seams.includes("deep") ? pillars.notes : []), ...(stage.seams.length ? ["Cada cor liga as duas bordas que se encontram; os fios mostram os pontos, que se fecham quando a sutura é feita"] : []), stepNote],
       });
     });
   const scarWords = s.scars.map((item) => item.toLowerCase().replace("cicatriz ", "")).join(", ");
+  const lowerPole = stepLowerPole(key);
   views.push({
     ...common,
     id: `${key}-passo-resultado`,
     title: `${views.length + 1}. Resultado esperado`,
-    description: `Mama operada em pé, com ${s.scars.length > 1 ? "as cicatrizes da técnica" : "a única cicatriz da técnica"}: ${scarWords}. A outra mama segue como antes, para comparar.`,
+    description: `Mama operada em pé, com ${s.scars.length > 1 ? "as cicatrizes da técnica" : "a única cicatriz da técnica"}: ${scarWords}. ${s.scars.includes(FOLD_SCAR) ? "A do sulco fica escondida sob a mama: gire o modelo para vê-la de baixo. " : ""}A outra mama segue como antes, para comparar.`,
     structures: ["skin", "contralateral-breast", skin, nac, scars, ...(graft ? [dermis] : [])],
     solid: ["skin", skin, ...(graft ? [dermis] : [])],
-    labels: [...s.scars.map((item, index) => label(scars, `scar-${index}`, item)), label(nac, "nac", `${graft ? "Enxerto" : "Aréola"}: ${cm(sizes.areolaResultMm)} cm`)],
+    labels: [...s.scars.map((item, index) => ({ ...label(scars, `scar-${index}`, item), ...(item === FOLD_SCAR ? { behind: true as const } : {}) })), label(nac, "nac", `${graft ? "Enxerto" : "Aréola"}: ${cm(sizes.areolaResultMm)} cm`)],
     // only skin, nipple and scars: shown at once (the closure, before this view, is where the tissue moves)
     surgery: surgery(last, { replayFrom: null, instant: true, caption: "Resultado esperado" }),
     relations: [
-      ...beforeAfter(result),
+      // (the other measures before and after are in the card of the view: ViewMeasures)
+      `Mamilo: ${besideFold(result.before.nippleToFoldMm)} antes, ${besideFold(result.after.nippleToFoldMm)} depois. Projeção da mama: ${cm(result.before.projectionMm)} cm antes, ${cm(result.after.projectionMm)} cm depois`,
       `Aréola: ${cm(sizes.areolaNowMm)} cm antes, ${cm(sizes.areolaResultMm)} cm depois`,
-      ...(sizes.verticalScarMm ? [`Pilar vertical (aréola–sulco, na cicatriz): ${cm(sizes.verticalScarMm)} cm`] : []),
+      ...(sizes.verticalScarMm ? [`Pilar vertical (aréola–sulco, na cicatriz): ${cm(sizes.verticalScarMm)} cm${sizes.verticalScarMm > 10 * PILLAR_MARKED[1] ? `. Costuma-se marcar de ${PILLAR_MARKED.map((value) => cm(10 * value)).join(" a ")} cm; o polo inferior se alonga nos meses seguintes` : ""}`] : []),
+      ...(lowerPole ? [`Polo inferior visto de frente: largura ÷ comprimento = ${lowerPole.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}. Meio círculo dá 1,73; a média publicada depois da operação é 1,9 na cicatriz vertical e 2,05 no T invertido (Swanson, 2013)`] : []),
       ...s.notes.result,
       stepNote,
     ],
   });
   // only what this technique has: structures and label anchors differ (no resected skin, no pedicle)
-  return views.map((view) => ({
-    ...view,
-    structures: view.structures.filter(mine),
-    ...(view.focus ? { focus: view.focus.filter(mine) } : {}),
-    labels: view.labels?.filter((item) => mine(item.structure) && item.near in stepPoints),
-  }));
+  return views.map((view) => onlyShown({ ...view, structures: view.structures.filter(mine), labels: view.labels?.filter((item) => mine(item.structure) && (item.near in stepPoints || item.near in planPoints)) }));
 }
 
 // cards of the step pieces (tap on the model)
@@ -763,8 +838,8 @@ Object.keys(techniques).forEach((key) => {
   const m = t.measurements;
   const technique = t.technique;
   const s = stepNotesOf(t);
-  const pillarsMl = stepPillarVolumes(key);
-  const sizes = stepMeasures(key);
+  const pillars = pillarsOf(key, s.pillar);
+  const sizes = sizesOf(key);
   const branches = stepBranches(key);
   const after = stepMeasurements(key).after;
   const graft = !hasPedicle(t);
@@ -797,12 +872,12 @@ Object.keys(techniques).forEach((key) => {
         };
   if (!graft) planDetails[`mamo-step-pedicle-${key}`] = { ...planDetails[`mamo-pedicle-${key}`], surgical: [s.transposition, ...(planDetails[`mamo-pedicle-${key}`].surgical ?? [])] };
   planDetails[`mamo-step-resection-${key}`] = planDetails[`mamo-resection-${key}`];
-  for (const side of ["medial", "lateral"] as const) {
+  for (const side of pillars.own) {
     planDetails[`mamo-step-pillar-${side}-${key}`] = {
       summary: ringSkin
-        ? `Pilar ${side}: a glândula que fica do lado ${side} da cunha, com ${pillarsMl[side]} mL no modelo. No fechamento é aproximado do outro pilar com pontos profundos.`
-        : `${s.pillar} ${side}: o tecido que fica sob a pele ${side} do padrão, com ${pillarsMl[side]} mL no modelo. No fechamento vai para o centro, abaixo da aréola.`,
-      surgical: closure,
+        ? `Pilar ${side}: a glândula que fica do lado ${side} da cunha, com ${pillars.ml[side]} mL no modelo. No fechamento é aproximado do outro pilar com pontos profundos.`
+        : `${s.pillar} ${side}: o tecido que fica sob a pele ${side} do padrão, com ${pillars.ml[side]} mL no modelo. No fechamento vai para o centro, abaixo da aréola.`,
+      surgical: [...pillars.notes, ...closure],
     };
   }
   planDetails[`mamo-step-nac-${key}`] = graft
@@ -825,7 +900,7 @@ Object.keys(techniques).forEach((key) => {
   };
   planDetails[`mamo-step-measures-${key}`] = {
     summary: "Medidas da marcação sobre a pele, em pé: a ascensão do complexo areolopapilar (do mamilo ao ponto A, pelo meridiano) e, no T invertido, a distância entre B e C.",
-    landmarks: [`Ascensão: ${cm(sizes.ascensionMm)} cm`, ...(sizes.bcMm ? [`B–C em linha reta: ${cm(sizes.bcMm)} cm`] : []), ...measures_(key)],
+    landmarks: measures_(key),
   };
   const travel = `cada trecho vai com o tecido em que corre. O que está na peça ressecada sai com ela;${graft ? "" : " o que está no pedículo o acompanha e é sepultado com ele;"} o que está nos ${flaps} e no resto da mama os acompanha; a origem na parede torácica não se move`;
   planDetails[`mamo-step-arteries-${key}`] = {
@@ -853,7 +928,7 @@ Object.keys(techniques).forEach((key) => {
     surgical: ["Ligue no menu de estruturas ou no botão Vasos; a escolha vale para todos os passos da técnica"],
   };
   planDetails[`mamo-step-sutures-areola-${key}`] = {
-    summary: `${graft ? "Sutura do enxerto" : "Sutura da aréola"}: ${s.seams.areola}. Cada fio liga um ponto da borda da pele a um ponto da borda da aréola.`,
+    summary: `${graft ? "Sutura do enxerto" : "Sutura da aréola"}: cada fio liga um ponto da borda da pele a um ponto da borda da aréola.`,
     surgical: areolaStage ? [areolaStage.text] : [],
   };
   planDetails[`mamo-step-sutures-${key}`] = {
@@ -890,6 +965,7 @@ export const mammaplastyStepPacksOf = (planCase: PlanCaseId): Pack[] =>
     return {
       id: `mamoplastia-${key}-passo-a-passo`,
       title: `${t.label}${caseWords[planCase].title}: passo a passo`,
+      short: { title: t.short, detail: caseWords[planCase].short.replace("grau ", "") },
       summary: `Na ${caseWords[planCase].breast} (${t.dims.moundMl} mL). Da marcação ao resultado esperado, com a paciente em pé: medidas da marcação, redução da aréola com o areolótomo, o que é ressecado, ${moves}, e o fechamento em etapas, com o que é suturado com o quê. Cada passo é animado a partir do anterior; "Rever" repete a animação.`,
       views: stepViews(key),
     };
@@ -908,6 +984,7 @@ const techniqueLine = (key: string) => {
 export const mammaplastyOverviewPack: Pack = {
   id: "mamoplastia-tecnica-por-grau",
   title: "Mamoplastia redutora: técnica por grau de ptose",
+  short: { title: "Técnica por grau", detail: "Mamoplastia" },
   summary:
     "Que técnica para que mama: da ptose grau I à gigantomastia, as técnicas modeladas em cada grau, com a subida do complexo areolopapilar, o peso da peça, o que fica da mama e as artérias que chegam ao mamilo. Cada grau tem o passo a passo de cada técnica, da marcação ao resultado.",
   views: planCaseIds.map((planCase) => {

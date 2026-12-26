@@ -6,8 +6,8 @@ import { Icon } from "./Icon";
 import { asset, cx } from "./kit";
 
 const tileTones: Record<string, [string, string, string]> = {
-  mama: ["#F8E7E9", "#F4E1E5", "#8E5C68"],
-  ...Object.fromEntries(["ptose-1", "ptose-2", "ptose-3", "g3", "g4"].map((grade) => [`mamoplastia-${grade}`, ["#F8E7E9", "#F4E1E5", "#8E5C68"] as [string, string, string]])),
+  mama: ["#F8E7E9", "#F4E1E5", "#8A5864"],
+  ...Object.fromEntries(["ptose-1", "ptose-2", "ptose-3", "g3", "g4"].map((grade) => [`mamoplastia-${grade}`, ["#F8E7E9", "#F4E1E5", "#8A5864"] as [string, string, string]])),
   axila: ["#E7EEE9", "#DDE7E0", "#3F5E51"],
   retalhos: ["#F6EBDA", "#EFDFC4", "#6F4D1E"],
   "parede-ombro": ["#F4EEE7", "#E9DFD3", "#5A5057"],
@@ -20,7 +20,7 @@ export function Cover({ packId, groupId, viewId, className, style, rounded = "ro
   const src = viewId ? viewCoverOf(packId, viewId) : coverOf(packId);
   if (src) {
     return (
-      <div role={label ? "img" : undefined} aria-label={label} className={cx("shrink-0 overflow-hidden bg-[#1B1A24] bg-cover bg-center bg-no-repeat", rounded, className)} style={{ backgroundImage: `url(${asset(src)})`, ...style }} />
+      <div role={label ? "img" : undefined} aria-label={label} className={cx("shrink-0 overflow-hidden bg-[#F6EFE6] bg-cover bg-center bg-no-repeat", rounded, className)} style={{ backgroundImage: `url(${asset(src)})`, ...style }} />
     );
   }
   const [from, to, ink] = tileTones[groupId] ?? tileTones["parede-ombro"];

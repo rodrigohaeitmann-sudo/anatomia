@@ -143,12 +143,54 @@ export const references: Record<string, Reference> = {
     url: "https://pubmed.ncbi.nlm.nih.gov/?term=Bayati+Seckel+Inframammary+crease+ligament",
     evidence: "resumo",
   },
+  "sanuki-2009": {
+    id: "sanuki-2009",
+    label: "Sanuki et al., Aesthetic Plast Surg 2009 (600 mamas)",
+    detail: "Medidas do complexo areolopapilar em 300 mulheres japonesas: diâmetro da aréola, diâmetro e altura do mamilo.",
+    url: "https://link.springer.com/doi/10.1007/s00266-008-9194-y",
+    evidence: "resumo",
+  },
+  "axillary-nodes-statpearls": {
+    id: "axillary-nodes-statpearls",
+    label: "StatPearls, Axillary Lymph Nodes (NBK559188)",
+    detail: "Número total e grupos dos linfonodos axilares, vasos que cada grupo acompanha e níveis pelo peitoral menor.",
+    url: "https://www.ncbi.nlm.nih.gov/books/NBK559188/",
+    evidence: "fonte secundária",
+  },
+  "axillary-nodes-radiopaedia": {
+    id: "axillary-nodes-radiopaedia",
+    label: "Radiopaedia, Axillary lymph nodes",
+    detail: "Posição de cada grupo axilar e território que drena.",
+    url: "https://radiopaedia.org/articles/axillary-nodes",
+    evidence: "fonte secundária",
+  },
+  "axillary-nodes-kenhub": {
+    id: "axillary-nodes-kenhub",
+    label: "Kenhub, Axillary lymph nodes",
+    detail: "Número de linfonodos dos grupos posterior, central e apical.",
+    url: "https://www.kenhub.com/en/library/anatomy/axillary-lymph-nodes",
+    evidence: "fonte secundária",
+  },
   "z-anatomy": {
     id: "z-anatomy",
     label: "Z-Anatomy (CC BY-SA 4.0)",
     detail: "Marcos ósseos e áreas de fixação muscular transferidos para os ossos do modelo.",
     url: "https://github.com/LluisV/Z-Anatomy",
     evidence: "fonte de dados",
+  },
+  "lower-pole-2012": {
+    id: "lower-pole-2012",
+    label: "Swanson, Plast Reconstr Surg, 2012",
+    detail: "Sistema de medidas da mama em fotografias padronizadas. Polo inferior visto de frente: a sua largura a meia altura dividida pelo seu comprimento, do nível de maior projeção ao ponto mais baixo.",
+    url: "https://doi.org/10.1097/PRS.0b013e3182442290",
+    evidence: "resumo",
+  },
+  "lower-pole-2013": {
+    id: "lower-pole-2013",
+    label: "Swanson, PRS Global Open, 2013 (vertical × T invertido)",
+    detail: "Médias dessa razão depois da operação, 1,9 na cicatriz vertical e 2,05 no T invertido: são elas que dão a forma da mama no resultado das mamoplastias.",
+    url: "https://doi.org/10.1097/GOX.0000000000000034",
+    evidence: "resumo",
   },
 };
 
@@ -190,6 +232,19 @@ export const literatureByStructure: Record<string, { comparisons?: Comparison[];
   },
   "septum-ligaments": {
     variations: [{ label: "Descrição original", text: "As bordas do septo horizontal continuam em ligamentos verticais medial e lateral, que levam vasos e nervos próprios.", refs: ["wuringer-1998"] }],
+  },
+  "nipple-areola": {
+    comparisons: [
+      { label: "Diâmetro da aréola", model: "40 mm em repouso", literature: "Média de 40 mm", refs: ["sanuki-2009"], note: "Nas mamas maiores a aréola vai de 50 a 90 mm: valores de desenho, sem série publicada encontrada para hipertrofia" },
+      { label: "Mamilo", model: "13 mm de largura, 7 mm de altura", literature: "Médias de 13 mm e 9 mm", refs: ["sanuki-2009"] },
+    ],
+  },
+  "axillary-lymph-nodes": {
+    comparisons: [
+      { label: "Número de linfonodos axilares", model: "25, em cinco grupos", literature: "20 a 30, em cinco grupos", refs: ["axillary-nodes-statpearls"], note: "No modelo, o tamanho e a posição de cada linfonodo dentro do grupo são de desenho" },
+      { label: "Grupos posterior, central e apical", model: "6, 4 e 5 linfonodos", literature: "6 a 7, 3 a 4 e 4 a 5", refs: ["axillary-nodes-kenhub"] },
+    ],
+    variations: [{ label: "Grupo lateral", text: "Fica atrás e medial à veia axilar e recebe a linfa da maior parte do membro superior.", refs: ["axillary-nodes-radiopaedia"] }],
   },
   "inframammary-ligament": {
     variations: [

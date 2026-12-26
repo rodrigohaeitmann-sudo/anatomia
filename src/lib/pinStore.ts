@@ -7,7 +7,8 @@ import type { Landmark } from "@/lib/modelConfig";
  */
 export type PinState = "front" | "covered" | "far";
 
-export type ProjectedPin = { key: string; x: number; y: number; visible: boolean; state: PinState };
+/** `course`: other points, on the picture, of the line it names (a scar, a cut, a mark of the pen) */
+export type ProjectedPin = { key: string; x: number; y: number; visible: boolean; state: PinState; course?: [number, number][] };
 
 /**
  * Positions of the pins on the screen and what covers them. It lives outside React's state: while the camera moves it
@@ -15,6 +16,12 @@ export type ProjectedPin = { key: string; x: number; y: number; visible: boolean
  */
 export class PinStore {
   pins: ProjectedPin[] = [];
+  /** how large a mm of the model is on the screen, at the nearest pin (px) */
+  pxPerMm = 1;
+  /** covered labels are looking for a place that is seen (viewer/PinSeeker.tsx) */
+  seeking = false;
+  /** the graphics card has not yet told what covers the pins in the picture drawn last (viewer/PinProbes.tsx) */
+  waiting = false;
   private states = new Map<string, PinState>();
   private probes = new Map<string, Landmark>();
   private listeners = new Set<() => void>();
@@ -50,8 +57,9 @@ export class PinStore {
 
   stateOf = (key: string): PinState => this.states.get(key) ?? "front";
 
-  setPins(pins: ProjectedPin[]) {
-    const signature = pins.map((pin) => `${pin.key}:${Math.round(pin.x)}:${Math.round(pin.y)}:${pin.visible}:${pin.state}`).join("|");
+  setPins(pins: ProjectedPin[], pxPerMm = this.pxPerMm) {
+    this.pxPerMm = pxPerMm;
+    const signature = pins.map(({ key, x, y, visible, state, course }) => `${key}:${Math.round(x)}:${Math.round(y)}:${visible}:${state}:${course?.at(-1)?.map(Math.round)}`).join("|");
     if (signature === this.signature) return;
     this.signature = signature;
     this.pins = pins;

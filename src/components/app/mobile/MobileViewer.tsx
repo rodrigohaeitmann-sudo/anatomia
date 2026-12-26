@@ -1,10 +1,14 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { shortName } from "@/data/packs";
+import { isLong, PACK_ROOM, PACK_SIZES } from "@/lib/textWidth";
+import { usePanelFocus } from "@/components/ui/focus";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Circ, cx, ModeToggle, ToolButton } from "@/components/ui/kit";
+import { ArOverlay } from "../ArOverlay";
 import type { AppNav } from "../nav";
-import { ViewerPrompts } from "../Prompts";
+import { isPrompting, ViewerPrompts } from "../Prompts";
 import { MoreList, ViewDetails, ViewNav, ViewText, usePackProgress } from "../shared";
 import { LandmarkCard, StructureCard } from "../StructureCard";
 import { ToolBody } from "../ToolBody";
@@ -36,6 +40,8 @@ export function toolBadge(ctl: ViewerController, id: ToolId) {
 }
 
 type Sheet = "views" | "info" | "more" | null;
+/** height kept free under the model for the card of a tool that waits for taps (px) */
+const PROMPT_ROOM = 190;
 
 /** Phone viewer, "dock" layout: the model fills the screen; title and mode on top, tools docked at the bottom. */
 export function MobileViewer({ ctl, nav }: { ctl: ViewerController; nav: AppNav }) {
@@ -44,43 +50,65 @@ export function MobileViewer({ ctl, nav }: { ctl: ViewerController; nav: AppNav 
   const bottomRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const dockRef = useRef<HTMLDivElement>(null);
+  const columnRef = useRef<HTMLDivElement>(null);
   const card = Boolean(ctl.selected || ctl.selectedLandmark) && ctl.tool !== "note";
-  const overlay = !ctl.tool && !card;
+  // a tool that waits for taps takes the place of the text at the bottom, over the open panel if there is one; a question
+  // with options has no room there, and waits until the panel is closed
+  const question = Boolean(ctl.quiz?.question);
+  /** cards that grow with what they tell: the model has what they leave */
+  const tall = question || Boolean(ctl.drawing);
+  const prompting = isPrompting(ctl) && !card && !(question && ctl.tool);
+  const overlay = !ctl.tool && !card && !prompting;
   const top = useElementSize(topRef);
   const bottom = useElementSize(bottomRef, overlay);
   const cardSize = useElementSize(cardRef, card);
+  const promptRef = useRef<HTMLDivElement>(null);
+  const promptSize = useElementSize(promptRef, prompting);
   const dock = useElementSize(dockRef);
+  const column = useElementSize(columnRef);
   const topInset = (topRef.current?.offsetTop ?? 8) + top.height + 6;
-  const bottomInset = card ? Math.max(0, cardSize.height - dock.height) : overlay ? bottom.height + 18 : 26;
+  const columnTop = topInset + 4;
+  // (the same with a short prompt and with a long answer, or the body would move from under the finger)
+  const bottomInset = card ? Math.max(0, cardSize.height - dock.height) : prompting ? (tall ? promptSize.height + 18 : PROMPT_ROOM) : overlay ? bottom.height + 18 : 26;
   const meta = toolMeta(ctl);
   const progress = usePackProgress(ctl.pack.id);
+  const toolBox = usePanelFocus<HTMLElement>(ctl.tool);
+  usePanelFocus(card ? `${ctl.selectedLandmark ?? ctl.selected}` : null, cardRef);
   const leave = () => nav.back(ctl.free ? { name: "home" } : { name: "pack", packId: ctl.pack.id });
-  const subtitle = ctl.free ? (ctl.tool === "layers" || ctl.tool === "structures" ? `Modo livre · ${ctl.visibleCount} de ${ctl.listedCount} visíveis` : ctl.draft?.awaitingPoint ? "Toque no modelo para marcar" : "Toque em uma estrutura") : `Vista ${ctl.viewIndex + 1} de ${ctl.pack.views.length}${ctl.draft ? " · anotando" : ""}`;
+  const { title, detail } = ctl.free ? { title: "Modo livre", detail: undefined } : { detail: undefined, ...shortName(ctl.pack) };
+  const place = `${ctl.viewIndex + 1} de ${ctl.pack.views.length}`;
+  const subtitle = ctl.free ? (ctl.tool === "layers" || ctl.tool === "structures" ? `Modo livre · ${ctl.visibleCount} de ${ctl.listedCount} visíveis` : ctl.draft?.awaitingPoint ? "Toque no modelo para marcar" : "Toque em uma estrutura") : ctl.draft ? `Vista ${place} · anotando` : detail ? `${detail} · ${place}` : `Vista ${place}`;
 
   return (
     <div className="fixed inset-0 flex flex-col overflow-hidden bg-paper">
-      <div className="relative min-h-0 flex-1">
-        {ctl.renderViewer("mobile", { top: topInset, bottom: bottomInset, right: 64 })}
+      <main className="relative min-h-0 flex-1">
+        <h1 className="sr-only">{ctl.free ? "Modelo completo" : `${ctl.pack.title}: ${ctl.view.title}`}</h1>
+        {ctl.renderViewer("mobile", { top: topInset, bottom: bottomInset, right: 64, rightUntil: columnTop + column.height })}
         <div ref={topRef} className="absolute inset-x-3.5 top-[calc(env(safe-area-inset-top)+8px)] z-20 flex items-center gap-2.5">
           <Circ icon="chevL" tone="glass" onClick={leave} label="Voltar" />
           <button
             type="button"
             onClick={() => (ctl.free ? setSheet("info") : setSheet("views"))}
-            className="glass min-w-0 flex-1 rounded-full border border-line px-3.5 py-1.5 text-left shadow-glass"
-            aria-label={ctl.free ? "Sobre o modo livre" : "Vistas do pack"}
+            className="glass min-w-0 flex-1 rounded-full border border-line px-2.5 py-1.5 text-left shadow-glass [@media(min-width:390px)]:px-3.5"
+            aria-haspopup="dialog"
+            aria-expanded={sheet === (ctl.free ? "info" : "views")}
           >
-            <div className="truncate text-[14.5px] font-semibold">{ctl.free ? "Modo livre" : ctl.pack.title}</div>
+            <div className={cx("truncate font-semibold", isLong(title, PACK_SIZES, PACK_ROOM) ? "text-[12.5px] [@media(min-width:390px)]:text-[14.5px]" : "text-[14.5px]")}>{title}</div>
             <div className="truncate text-xs text-muted">{subtitle}</div>
           </button>
           <ModeToggle glass options={modeOptions} value={ctl.mode} onChange={ctl.setMode} />
         </div>
-        <div className="absolute right-3.5 z-20 flex flex-col gap-2.5 short:gap-1.5" style={{ top: topInset + 4 }}>
+        <div ref={columnRef} className="absolute right-3.5 z-20 flex flex-col gap-2.5 short:gap-1.5" style={{ top: columnTop }}>
           <Circ icon="rotate" tone="glass" onClick={ctl.resetCamera} label="Centralizar o modelo" />
           <Circ icon={ctl.labelsHidden ? "eyeOff" : "label"} tone="glass" onClick={ctl.toggleLabels} label={ctl.labelsHidden ? "Mostrar rótulos" : "Ocultar rótulos"} active={false} />
           <Circ icon="present" tone="glass" onClick={() => nav.present(true)} label="Modo aula" />
-          <Circ icon="more" tone="glass" onClick={() => setSheet("more")} label="Mais ferramentas" />
+          <Circ icon="more" tone="glass" onClick={() => setSheet("more")} label="Mais ferramentas" opens={sheet === "more"} />
         </div>
-        <ViewerPrompts ctl={ctl} top={topInset + 2} className="left-3.5 right-[70px]" />
+        {prompting && (
+          <div ref={promptRef} className={cx("absolute inset-x-3.5 z-30 mx-auto max-w-[560px]", ctl.tool ? "bottom-[36px]" : "bottom-3")}>
+            <ViewerPrompts ctl={ctl} />
+          </div>
+        )}
         {overlay && (
           <div ref={bottomRef} className="absolute inset-x-3.5 bottom-3 z-20 mx-auto flex max-w-[560px] flex-col gap-2.5">
             {ctl.free ? (
@@ -90,21 +118,24 @@ export function MobileViewer({ ctl, nav }: { ctl: ViewerController; nav: AppNav 
               </div>
             ) : (
               <>
-                <button type="button" onClick={() => setSheet("info")} className="rounded-[20px] border border-line bg-white/[0.92] px-4 py-3.5 text-left short:hidden" aria-label="Ler a vista completa">
-                  <ViewText ctl={ctl} clamp={2} />
-                </button>
+                {/* (two models need the height) */}
+                {!ctl.comparing && (
+                  <button type="button" onClick={() => setSheet("info")} className="rounded-[20px] border border-line bg-white/[0.92] px-4 py-3.5 text-left short:hidden" aria-haspopup="dialog" title="Ler a vista completa">
+                    <ViewText ctl={ctl} clamp={2} />
+                  </button>
+                )}
                 <ViewNav ctl={ctl} />
               </>
             )}
           </div>
         )}
-      </div>
+      </main>
       {ctl.tool && meta && (
-        <section aria-label={meta.title} className="relative z-10 -mt-[26px] flex max-h-[min(54dvh,480px)] shrink-0 flex-col rounded-t-[26px] bg-surface shadow-sheet">
+        <section ref={toolBox} tabIndex={-1} aria-label={meta.title} className="relative z-10 outline-none -mt-[26px] flex max-h-[min(54dvh,480px)] shrink-0 flex-col rounded-t-[26px] bg-surface shadow-sheet">
           <div className="flex shrink-0 items-center gap-3 px-5 pb-1 pt-4">
             <div className="min-w-0 flex-1">
               <div className="text-[11.5px] font-semibold uppercase tracking-[1.5px] text-rose-deep">{meta.eyebrow}</div>
-              <div className="mt-0.5 truncate text-xl font-semibold tracking-[-0.4px]">{meta.title}</div>
+              <h2 className="mt-0.5 truncate text-xl font-semibold tracking-[-0.4px]">{meta.title}</h2>
             </div>
             {meta.action && (
               <button type="button" onClick={meta.action.run} className="shrink-0 text-sm font-semibold text-ink-2">
@@ -124,7 +155,7 @@ export function MobileViewer({ ctl, nav }: { ctl: ViewerController; nav: AppNav 
         ))}
       </nav>
       {card && (
-        <section ref={cardRef} aria-label="Ficha anatômica" className="absolute inset-x-0 bottom-0 z-40 mx-auto flex max-h-[64dvh] max-w-[640px] flex-col rounded-t-[28px] bg-surface shadow-sheet-lg">
+        <section ref={cardRef} tabIndex={-1} aria-label="Ficha anatômica" className="absolute inset-x-0 bottom-0 z-40 mx-auto flex max-h-[64dvh] max-w-[640px] flex-col rounded-t-[28px] bg-surface shadow-sheet-lg outline-none">
           <div className="flex shrink-0 justify-center pb-1 pt-2.5">
             <div className="h-[5px] w-11 rounded-[3px] bg-line" />
           </div>
@@ -161,12 +192,14 @@ export function MobileViewer({ ctl, nav }: { ctl: ViewerController; nav: AppNav 
       <MSheet open={sheet === "more"} onClose={() => setSheet(null)} eyebrow="Visualizador" title="Mais ferramentas">
         <MoreList
           ctl={ctl}
+          onClose={() => setSheet(null)}
           onTool={(tool) => {
             setSheet(null);
             ctl.setTool(tool);
           }}
         />
       </MSheet>
+      <ArOverlay ctl={ctl} />
     </div>
   );
 }

@@ -1,0 +1,1933 @@
+{
+ "version": 1,
+ "source": "scripts/hybrid/build_landmark_cards.py",
+ "references": {
+  "TC-1035": {
+   "label": "Níveis vertebrais em TC de 1.035 pacientes, 2023 (pubmed 37866208)",
+   "url": "https://pubmed.ncbi.nlm.nih.gov/37866208/"
+  },
+  "UAMS": {
+   "label": "Anatomia topográfica do tórax, UAMS",
+   "url": "https://medicine.uams.edu/neuroscience/education/medical-school-courses/human-structure-module/anatomy-tables/topographical-anatomy-tables/topographical-anatomy-of-the-thorax/"
+  },
+  "Loyola": {
+   "label": "Níveis vertebrais, Loyola University",
+   "url": "https://www.meddean.luc.edu/lumen/meded/grossanatomy/2010/VertebralLevels.pdf"
+  },
+  "Moore": {
+   "label": "Moore, Anatomia orientada para a clínica"
+  },
+  "McGaugh": {
+   "label": "McGaugh et al., Clin Anat 2007 (100 TCs: espinha posterossuperior em S2 em 81%)",
+   "url": "https://researchexperts.utmb.edu/en/publications/comparing-the-anatomical-consistency-of-the-posterior-superior-il/"
+  },
+  "StatPearls": {
+   "label": "StatPearls, anatomia da mama",
+   "url": "https://www.statpearls.com/point-of-care/18562"
+  },
+  "Sulco-TC": {
+   "label": "Sulco inframamário em TC de 80 mulheres, 2020 (pubmed 31087339)",
+   "url": "https://pubmed.ncbi.nlm.nih.gov/31087339/"
+  },
+  "Sulco-peitoral": {
+   "label": "Sulco na 6ª costela em 50,6% e na 7ª em 45,9% (pubmed 37701295)",
+   "url": "https://pubmed.ncbi.nlm.nih.gov/37701295/"
+  },
+  "Liu": {
+   "label": "Liu et al., 2011 (pubmed 21301308)",
+   "url": "https://pubmed.ncbi.nlm.nih.gov/21301308/"
+  },
+  "ATI-1997": {
+   "label": "Artéria torácica interna em cadáveres, 1997 (1,0 cm no 1º espaço a 1,9 cm no 6º)",
+   "url": "https://doaj.org/article/2d31a501f12e42dab72bb8c8bfd96df3"
+  },
+  "Axilar-acromio": {
+   "label": "Nervo axilar abaixo do acrômio em cadáveres (média 6,0 cm, 4,5–6,5; outra série 5,3 cm, 4,3–6,4)",
+   "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC2840821/"
+  },
+  "Toracico-longo": {
+   "label": "Nervo torácico longo em 32 lados de cadáveres: na linha axilar média ou atrás dela (PMC3642740)",
+   "url": "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3642740/"
+  },
+  "Flatow": {
+   "label": "Flatow et al., 1989 (musculocutâneo a 31–82 mm do coracoide, média 56)",
+   "url": "https://scholars.mssm.edu/en/publications/an-anatomic-study-of-the-musculocutaneous-nerve-and-its-relations-2/"
+  },
+  "Grande-dorsal": {
+   "label": "StatPearls, retalho do grande dorsal (hilo a 1–4 cm da borda lateral)",
+   "url": "https://www.ncbi.nlm.nih.gov/books/NBK448120/"
+  },
+  "Linfonodos": {
+   "label": "StatPearls, linfonodos axilares (NBK559188): 20 a 30, cinco grupos, níveis pelo peitoral menor",
+   "url": "https://www.ncbi.nlm.nih.gov/books/NBK559188/"
+  }
+ },
+ "levels": {
+  "bodies": [
+   [
+    "C3",
+    237.8,
+    231.5
+   ],
+   [
+    "C4",
+    233.2,
+    227.5
+   ],
+   [
+    "C5",
+    225.1,
+    213.7
+   ],
+   [
+    "C6",
+    208.7,
+    197.4
+   ],
+   [
+    "C7",
+    193.6,
+    179.7
+   ],
+   [
+    "T1",
+    178.0,
+    161.1
+   ],
+   [
+    "T2",
+    160.0,
+    141.7
+   ],
+   [
+    "T3",
+    139.3,
+    120.8
+   ],
+   [
+    "T4",
+    117.6,
+    99.3
+   ],
+   [
+    "T5",
+    94.5,
+    75.0
+   ],
+   [
+    "T6",
+    70.3,
+    50.3
+   ],
+   [
+    "T7",
+    45.6,
+    24.8
+   ],
+   [
+    "T8",
+    18.5,
+    -2.5
+   ],
+   [
+    "T9",
+    -6.4,
+    -29.1
+   ],
+   [
+    "T10",
+    -34.3,
+    -57.0
+   ],
+   [
+    "T11",
+    -62.6,
+    -86.5
+   ],
+   [
+    "T12",
+    -90.7,
+    -115.3
+   ],
+   [
+    "L1",
+    -119.8,
+    -145.4
+   ],
+   [
+    "L2",
+    -150.0,
+    -175.1
+   ],
+   [
+    "L3",
+    -183.3,
+    -210.8
+   ],
+   [
+    "L4",
+    -217.0,
+    -241.6
+   ],
+   [
+    "L5",
+    -250.5,
+    -273.5
+   ]
+  ],
+  "sacrum": [
+   -268.9,
+   -416.7
+  ],
+  "sacralLimits": [
+   0.305,
+   0.44,
+   0.6,
+   0.74
+  ],
+  "sternalLineMm": 41.6
+ },
+ "landmarks": {
+  "umero.epicondilo-medial": {
+   "depthMm": 10.2,
+   "level": "T12–L1",
+   "seenFrom": [
+    0.68,
+    -0.26,
+    -0.68
+   ],
+   "checks": [
+    {
+     "item": "Nervo ulnar ao epicôndilo medial",
+     "measured": "10,3 mm",
+     "norm": "passa por trás dele (0 a 15 mm)",
+     "ok": true,
+     "refs": [
+      "Moore"
+     ]
+    },
+    {
+     "item": "Epicôndilo medial (Úmero)",
+     "measured": "10 mm",
+     "norm": "3 a 25 mm",
+     "ok": true,
+     "refs": []
+    }
+   ]
+  },
+  "umero.epicondilo-lateral": {
+   "depthMm": 5.3,
+   "level": "T12",
+   "seenFrom": [
+    -0.91,
+    0.17,
+    -0.38
+   ],
+   "checks": [
+    {
+     "item": "Epicôndilo lateral (Úmero)",
+     "measured": "5 mm",
+     "norm": "3 a 25 mm",
+     "ok": true,
+     "refs": []
+    }
+   ]
+  },
+  "umero.colo-anatomico": {
+   "depthMm": 53.1,
+   "level": "T4",
+   "seenFrom": [
+    0.0,
+    0.17,
+    0.98
+   ]
+  },
+  "umero.tuberculo-maior": {
+   "depthMm": 22.6,
+   "level": "T2",
+   "seenFrom": [
+    -0.76,
+    0.57,
+    0.31
+   ],
+   "checks": [
+    {
+     "item": "Tubérculo maior (Úmero)",
+     "measured": "23 mm",
+     "norm": "3 a 30 mm",
+     "ok": true,
+     "refs": []
+    }
+   ]
+  },
+  "umero.tuberosidade-deltoidea": {
+   "depthMm": 36.6,
+   "level": "T7",
+   "seenFrom": [
+    -0.91,
+    0.17,
+    0.38
+   ]
+  },
+  "umero.tuberculo-menor": {
+   "depthMm": 28.3,
+   "level": "T3",
+   "seenFrom": [
+    -0.38,
+    0.17,
+    0.91
+   ]
+  },
+  "umero.crista-tuberculo-maior": {
+   "depthMm": 32.8,
+   "level": "T3–T4",
+   "seenFrom": [
+    -0.38,
+    0.17,
+    0.91
+   ]
+  },
+  "umero.sulco-radial": {
+   "depthMm": 37.7,
+   "level": "T8",
+   "seenFrom": [
+    0.7,
+    0.17,
+    -0.7
+   ],
+   "checks": [
+    {
+     "item": "Nervo radial ao sulco do nervo radial",
+     "measured": "7,6 mm",
+     "norm": "corre no sulco (0 a 10 mm)",
+     "ok": true,
+     "refs": [
+      "Moore"
+     ]
+    }
+   ]
+  },
+  "umero.colo-cirurgico": {
+   "depthMm": 51.0,
+   "level": "T4",
+   "seenFrom": [
+    -0.38,
+    0.17,
+    0.91
+   ],
+   "checks": [
+    {
+     "item": "Nervo axilar atrás do colo cirúrgico do úmero, distância ao osso",
+     "measured": "5,6 mm",
+     "norm": "contorna o colo (0 a 12 mm)",
+     "ok": true,
+     "refs": [
+      "Moore"
+     ]
+    },
+    {
+     "item": "Nervo axilar atrás do colo cirúrgico do úmero, altura",
+     "measured": "1,2 mm",
+     "norm": "na altura do colo (-12 a 12 mm)",
+     "ok": true,
+     "refs": [
+      "Moore"
+     ]
+    }
+   ]
+  },
+  "umero.crista-tuberculo-menor": {
+   "depthMm": 37.6,
+   "level": "T4",
+   "seenFrom": [
+    -0.38,
+    0.17,
+    0.91
+   ]
+  },
+  "umero.sulco-intertubercular": {
+   "depthMm": 29.7,
+   "level": "T3",
+   "seenFrom": [
+    -0.38,
+    0.17,
+    0.91
+   ]
+  },
+  "umero.cabeca": {
+   "depthMm": 26.1,
+   "level": "T2",
+   "seenFrom": [
+    -0.31,
+    0.57,
+    0.76
+   ]
+  },
+  "escapula.espinha": {
+   "depthMm": 16.5,
+   "level": "T2",
+   "seenFrom": [
+    -0.31,
+    0.57,
+    -0.76
+   ],
+   "spinous": "T2",
+   "spinousOffMm": -5,
+   "checks": [
+    {
+     "item": "Espinha da escápula",
+     "measured": "processo espinhoso de T2; +24 mm do alvo",
+     "norm": "raiz no processo espinhoso de T3 (±25 mm)",
+     "ok": true,
+     "refs": [
+      "Moore"
+     ]
+    },
+    {
+     "item": "Espinha da escápula (Escápula)",
+     "measured": "17 mm",
+     "norm": "3 a 25 mm",
+     "ok": true,
+     "refs": []
+    }
+   ]
+  },
+  "escapula.angulo-superior": {
+   "depthMm": 22.0,
+   "level": "T2",
+   "seenFrom": [
+    -0.31,
+    0.57,
+    -0.76
+   ],
+   "spinous": "T2",
+   "spinousOffMm": 11,
+   "checks": [
+    {
+     "item": "Ângulo superior da escápula",
+     "measured": "processo espinhoso de T2; +11 mm do alvo",
+     "norm": "processo espinhoso de T2 (±20 mm)",
+     "ok": true,
+     "refs": [
+      "Moore"
+     ]
+    }
+   ]
+  },
+  "escapula.margem-lateral": {
+   "depthMm": 46.8,
+   "level": "T5–T6",
+   "seenFrom": [
+    -0.7,
+    0.17,
+    -0.7
+   ],
+   "spinous": "T5",
+   "spinousOffMm": 20
+  },
+  "escapula.tuberculo-infraglenoidal": {
+   "depthMm": 56.2,
+   "level": "T4",
+   "seenFrom": [
+    -0.31,
+    0.57,
+    -0.76
+   ],
+   "spinous": "T3",
+   "spinousOffMm": -8
+  },
+  "escapula.margem-medial": {
+   "depthMm": 26.7,
+   "level": "T5–T6",
+   "seenFrom": [
+    0.38,
+    0.17,
+    -0.91
+   ],
+   "spinous": "T5",
+   "spinousOffMm": 18,
+   "checks": [
+    {
+     "item": "Margem medial (Escápula)",
+     "measured": "27 mm",
+     "norm": "3 a 40 mm",
+     "ok": true,
+     "refs": []
+    }
+   ]
+  },
+  "escapula.angulo-inferior": {
+   "depthMm": 26.0,
+   "level": "T8",
+   "seenFrom": [
+    -0.38,
+    0.17,
+    -0.91
+   ],
+   "spinous": "T7",
+   "spinousOffMm": 1,
+   "checks": [
+    {
+     "item": "Ângulo inferior da escápula",
+     "measured": "processo espinhoso de T7; +1 mm do alvo",
+     "norm": "processo espinhoso de T7, braço ao lado do corpo (±20 mm)",
+     "ok": true,
+     "refs": [
+      "Moore"
+     ]
+    },
+    {
+     "item": "Ângulo inferior (Escápula)",
+     "measured": "26 mm",
+     "norm": "3 a 40 mm",
+     "ok": true,
+     "refs": []
+    }
+   ]
+  },
+  "escapula.tuberculo-supraglenoidal": {
+   "depthMm": 36.9,
+   "level": "T2",
+   "seenFrom": [
+    -0.58,
+    0.57,
+    0.58
+   ],
+   "spinous": "T2",
+   "spinousOffMm": -5
+  },
+  "escapula.glenoide": {
+   "depthMm": 54.4,
+   "level": "T3",
+   "seenFrom": [
+    -0.58,
+    0.57,
+    -0.58
+   ],
+   "spinous": "T3",
+   "spinousOffMm": 4
+  },
+  "escapula.tuberculo-deltoideo": {
+   "depthMm": 25.6,
+   "level": "T3–T4",
+   "seenFrom": [
+    0.0,
+    0.17,
+    -0.98
+   ],
+   "spinous": "T3",
+   "spinousOffMm": 0
+  },
+  "escapula.incisura": {
+   "depthMm": 43.3,
+   "level": "T3",
+   "seenFrom": [
+    -0.31,
+    0.57,
+    -0.76
+   ],
+   "spinous": "T2",
+   "spinousOffMm": -10,
+   "checks": [
+    {
+     "item": "Nervo supraescapular à incisura da escápula",
+     "measured": "1,6 mm",
+     "norm": "passa sob o ligamento transverso (0 a 12 mm)",
+     "ok": true,
+     "refs": [
+      "Moore"
+     ]
+    },
+    {
+     "item": "Artéria supraescapular à incisura da escápula",
+     "measured": "6,6 mm",
+     "norm": "passa sobre o ligamento (0 a 20 mm)",
+     "ok": true,
+     "refs": [
+      "Moore"
+     ]
+    }
+   ]
+  },
+  "escapula.coracoide": {
+   "depthMm": 26.5,
+   "level": "T3",
+   "seenFrom": [
+    -0.38,
+    0.17,
+    0.91
+   ],
+   "spinous": "T2",
+   "spinousOffMm": -13,
+   "sternalLineMm": 136,
+   "checks": [
+    {
+     "item": "Nervo musculocutâneo entra no coracobraquial",
+     "measured": "4,1 cm do coracoide",
+     "norm": "3,1 a 8,2 cm",
+     "ok": true,
+     "refs": [
+      "Flatow"
+     ]
+    },
+    {
+     "item": "Veia axilar atrás do tendão do peitoral menor",
+     "measured": "5 secções atrás, 0 à frente",
+     "norm": "atrás",
+     "ok": true,
+     "refs": [
+      "Linfonodos"
+     ]
+    },
+    {
+     "item": "Artéria axilar atrás do tendão do peitoral menor",
+     "measured": "5 secções atrás, 0 à frente",
+     "norm": "atrás",
+     "ok": true,
+     "refs": [
+      "Linfonodos"
+     ]
+    },
+    {
+     "item": "Processo coracoide (Escápula)",
+     "measured": "26 mm",
+     "norm": "3 a 40 mm",
+     "ok": true,
+     "refs": []
+    }
+   ]
+  },
+  "escapula.fossa-subescapular": {
+   "depthMm": 44.7,
+   "level": "T5",
+   "seenFrom": [
+    -0.38,
+    0.17,
+    -0.91
+   ],
+   "spinous": "T4",
+   "spinousOffMm": -12
+  },
+  "escapula.margem-superior": {
+   "depthMm": 33.8,
+   "level": "T2",
+   "seenFrom": [
+    -0.31,
+    0.57,
+    -0.76
+   ],
+   "spinous": "T2",
+   "spinousOffMm": 1
+  },
+  "escapula.angulo-acromio": {
+   "depthMm": 12.8,
+   "level": "T2",
+   "seenFrom": [
+    -0.31,
+    0.57,
+    -0.76
+   ],
+   "spinous": "T2",
+   "spinousOffMm": 2,
+   "checks": [
+    {
+     "item": "Ângulo do acrômio (Escápula)",
+     "measured": "13 mm",
+     "norm": "3 a 25 mm",
+     "ok": true,
+     "refs": []
+    }
+   ]
+  },
+  "escapula.fossa-supraespinal": {
+   "depthMm": 35.0,
+   "level": "T3",
+   "seenFrom": [
+    0.0,
+    0.57,
+    -0.82
+   ],
+   "spinous": "T2",
+   "spinousOffMm": -13
+  },
+  "escapula.colo": {
+   "depthMm": 62.1,
+   "level": "T4",
+   "seenFrom": [
+    -0.38,
+    0.17,
+    -0.91
+   ],
+   "spinous": "T4",
+   "spinousOffMm": 5
+  },
+  "escapula.acromio": {
+   "depthMm": 11.9,
+   "level": "T1",
+   "seenFrom": [
+    -0.58,
+    0.57,
+    -0.58
+   ],
+   "spinous": "T1",
+   "spinousOffMm": -10,
+   "checks": [
+    {
+     "item": "Nervo axilar abaixo do acrômio, na face lateral",
+     "measured": "5,0 cm",
+     "norm": "4 a 7 cm",
+     "ok": true,
+     "refs": [
+      "Axilar-acromio"
+     ]
+    },
+    {
+     "item": "Acrômio (Escápula)",
+     "measured": "12 mm",
+     "norm": "3 a 25 mm",
+     "ok": true,
+     "refs": []
+    }
+   ]
+  },
+  "escapula.incisura-espinoglenoidal": {
+   "depthMm": 36.1,
+   "level": "T3",
+   "seenFrom": [
+    -0.7,
+    0.17,
+    -0.7
+   ],
+   "spinous": "T2",
+   "spinousOffMm": -14
+  },
+  "escapula.fossa-infraespinal": {
+   "depthMm": 41.1,
+   "level": "T5",
+   "seenFrom": [
+    -0.38,
+    0.17,
+    -0.91
+   ],
+   "spinous": "T4",
+   "spinousOffMm": -19
+  },
+  "clavicula.tuberculo-conoide": {
+   "depthMm": 30.1,
+   "level": "T2",
+   "seenFrom": [
+    -0.31,
+    0.57,
+    0.76
+   ],
+   "spinous": "T2",
+   "spinousOffMm": 12,
+   "sternalLineMm": 99
+  },
+  "clavicula.extremidade-acromial": {
+   "depthMm": 11.2,
+   "level": "T1",
+   "seenFrom": [
+    -0.76,
+    0.57,
+    -0.31
+   ],
+   "spinous": "T1",
+   "spinousOffMm": -2,
+   "sternalLineMm": 134,
+   "checks": [
+    {
+     "item": "Extremidade acromial (Clavícula)",
+     "measured": "11 mm",
+     "norm": "3 a 25 mm",
+     "ok": true,
+     "refs": []
+    }
+   ]
+  },
+  "clavicula.sulco-subclavio": {
+   "depthMm": 28.0,
+   "level": "T2",
+   "seenFrom": [
+    -0.31,
+    0.57,
+    0.76
+   ],
+   "spinous": "T2",
+   "spinousOffMm": 3,
+   "sternalLineMm": 83,
+   "checks": [
+    {
+     "item": "Vasos subclávios e axilares e fascículos do plexo sob a clavícula e o subclávio",
+     "measured": "0 secções acima do subclávio",
+     "norm": "todas abaixo ou encostadas nele",
+     "ok": true,
+     "refs": [
+      "Moore"
+     ]
+    }
+   ]
+  },
+  "clavicula.corpo": {
+   "depthMm": 18.4,
+   "level": "T2",
+   "seenFrom": [
+    -0.31,
+    0.57,
+    0.76
+   ],
+   "spinous": "T2",
+   "spinousOffMm": 8,
+   "sternalLineMm": 72,
+   "checks": [
+    {
+     "item": "Mamilo à linha hemiclavicular",
+     "measured": "3,4 cm para o lado",
+     "norm": "-2 a 4 cm",
+     "ok": true,
+     "refs": [
+      "StatPearls"
+     ]
+    },
+    {
+     "item": "Vasos subclávios e axilares e fascículos do plexo sob a clavícula e o subclávio",
+     "measured": "0 secções acima do subclávio",
+     "norm": "todas abaixo ou encostadas nele",
+     "ok": true,
+     "refs": [
+      "Moore"
+     ]
+    },
+    {
+     "item": "Corpo da clavícula (Clavícula)",
+     "measured": "18 mm",
+     "norm": "3 a 25 mm",
+     "ok": true,
+     "refs": []
+    }
+   ]
+  },
+  "clavicula.impressao-costoclavicular": {
+   "depthMm": 22.2,
+   "level": "T3",
+   "seenFrom": [
+    0.0,
+    -0.26,
+    0.97
+   ],
+   "spinous": "T3",
+   "spinousOffMm": 13,
+   "sternalLineMm": 26
+  },
+  "clavicula.linha-trapezoide": {
+   "depthMm": 20.7,
+   "level": "T1",
+   "seenFrom": [
+    -0.58,
+    0.57,
+    0.58
+   ],
+   "spinous": "T1",
+   "spinousOffMm": -8,
+   "sternalLineMm": 114
+  },
+  "clavicula.extremidade-esternal": {
+   "depthMm": 11.5,
+   "level": "T2",
+   "seenFrom": [
+    0.0,
+    0.17,
+    0.98
+   ],
+   "spinous": "T2",
+   "spinousOffMm": -1,
+   "sternalLineMm": 23,
+   "checks": [
+    {
+     "item": "Extremidade esternal (Clavícula)",
+     "measured": "12 mm",
+     "norm": "3 a 25 mm",
+     "ok": true,
+     "refs": []
+    }
+   ]
+  },
+  "esterno.incisura-clavicular": {
+   "depthMm": 24.2,
+   "level": "T3–T4",
+   "seenFrom": [
+    0.38,
+    0.17,
+    0.91
+   ],
+   "spinous": "T3",
+   "spinousOffMm": 1
+  },
+  "esterno.incisuras-costais": {
+   "depthMm": 37.1,
+   "level": "T8",
+   "seenFrom": [
+    0.0,
+    0.17,
+    0.98
+   ],
+   "spinous": "T6",
+   "spinousOffMm": -10,
+   "checks": [
+    {
+     "item": "Torácica interna à borda do esterno, 2º ao 4º espaço",
+     "measured": "1,2 cm",
+     "norm": "0,8 a 2,2 cm",
+     "ok": true,
+     "refs": [
+      "ATI-1997"
+     ]
+    }
+   ]
+  },
+  "esterno.angulo-esternal": {
+   "depthMm": 9.6,
+   "level": "T4",
+   "seenFrom": [
+    0.0,
+    0.17,
+    0.98
+   ],
+   "spinous": "T4",
+   "spinousOffMm": 3,
+   "sternalLineMm": 0,
+   "checks": [
+    {
+     "item": "Ângulo esternal",
+     "measured": "T4; +3 mm do alvo",
+     "norm": "disco T4–T5 (±15 mm)",
+     "ok": true,
+     "refs": [
+      "TC-1035",
+      "UAMS"
+     ]
+    },
+    {
+     "item": "Ângulo esternal (de Louis) (Corpo do esterno)",
+     "measured": "10 mm",
+     "norm": "3 a 25 mm",
+     "ok": true,
+     "refs": []
+    }
+   ]
+  },
+  "quadril.eias": {
+   "depthMm": 25.8,
+   "level": "S1",
+   "seenFrom": [
+    -0.7,
+    0.17,
+    0.7
+   ],
+   "spinous": "S1",
+   "spinousOffMm": 1,
+   "checks": [
+    {
+     "item": "Umbigo acima das espinhas ilíacas anterossuperiores",
+     "measured": "7,5 cm",
+     "norm": "2 a 12 cm",
+     "ok": true,
+     "refs": [
+      "Moore"
+     ]
+    },
+    {
+     "item": "Espinha ilíaca anterossuperior (Osso do quadril)",
+     "measured": "26 mm",
+     "norm": "3 a 40 mm",
+     "ok": true,
+     "refs": []
+    }
+   ]
+  },
+  "quadril.tuberculo-iliaco": {
+   "depthMm": 23.4,
+   "level": "L5",
+   "seenFrom": [
+    -0.91,
+    0.17,
+    -0.38
+   ],
+   "spinous": "L4",
+   "spinousOffMm": -5,
+   "checks": [
+    {
+     "item": "Tubérculo ilíaco (Osso do quadril)",
+     "measured": "23 mm",
+     "norm": "3 a 40 mm",
+     "ok": true,
+     "refs": []
+    }
+   ]
+  },
+  "quadril.eips": {
+   "depthMm": 21.1,
+   "level": "S1",
+   "seenFrom": [
+    0.0,
+    0.17,
+    -0.98
+   ],
+   "spinous": "S1",
+   "spinousOffMm": -4,
+   "checks": [
+    {
+     "item": "Espinha ilíaca posterossuperior",
+     "measured": "processo espinhoso de S1; +18 mm do alvo",
+     "norm": "processo espinhoso de S2 (±20 mm)",
+     "ok": true,
+     "refs": [
+      "McGaugh"
+     ]
+    },
+    {
+     "item": "Espinha ilíaca posterossuperior (Osso do quadril)",
+     "measured": "21 mm",
+     "norm": "3 a 40 mm",
+     "ok": true,
+     "refs": []
+    }
+   ]
+  },
+  "quadril.crista-iliaca": {
+   "depthMm": 22.5,
+   "level": "L4–L5",
+   "seenFrom": [
+    -0.91,
+    0.17,
+    -0.38
+   ],
+   "spinous": "L4",
+   "spinousOffMm": 5,
+   "checks": [
+    {
+     "item": "Ponto mais alto da crista ilíaca",
+     "measured": "processo espinhoso de L4; +5 mm do alvo",
+     "norm": "processo espinhoso de L4 (±25 mm)",
+     "ok": true,
+     "refs": [
+      "Moore",
+      "McGaugh"
+     ]
+    },
+    {
+     "item": "Crista ilíaca (Osso do quadril)",
+     "measured": "22 mm",
+     "norm": "3 a 40 mm",
+     "ok": true,
+     "refs": []
+    }
+   ]
+  },
+  "costela6.angulo": {
+   "depthMm": 29.7,
+   "level": "T6–T7",
+   "seenFrom": [
+    0.38,
+    0.17,
+    -0.91
+   ],
+   "spinous": "T5",
+   "spinousOffMm": -7
+  },
+  "costela6.tuberculo": {
+   "depthMm": 35.9,
+   "level": "T6",
+   "seenFrom": [
+    0.38,
+    0.17,
+    -0.91
+   ],
+   "spinous": "T5",
+   "spinousOffMm": 9
+  },
+  "costela6.sulco-costal": {
+   "depthMm": 37.7,
+   "level": "T6–T7",
+   "seenFrom": [
+    0.0,
+    0.17,
+    -0.98
+   ],
+   "spinous": "T5",
+   "spinousOffMm": -8
+  },
+  "costela6.cabeca": {
+   "depthMm": 51.8,
+   "level": "T5",
+   "seenFrom": [
+    0.0,
+    0.17,
+    -0.98
+   ],
+   "spinous": "T4",
+   "spinousOffMm": -19
+  },
+  "costela6.colo": {
+   "depthMm": 46.6,
+   "level": "T5–T6",
+   "seenFrom": [
+    -0.97,
+    -0.26,
+    -0.0
+   ],
+   "spinous": "T5",
+   "spinousOffMm": 16
+  },
+  "esterno.incisura-jugular": {
+   "depthMm": 18.9,
+   "level": "T3",
+   "seenFrom": [
+    0.0,
+    0.17,
+    0.98
+   ],
+   "spinous": "T2",
+   "spinousOffMm": -12,
+   "checks": [
+    {
+     "item": "Incisura jugular",
+     "measured": "T3; -5 mm do alvo",
+     "norm": "disco T2–T3 (±15 mm)",
+     "ok": true,
+     "refs": [
+      "TC-1035",
+      "UAMS"
+     ]
+    },
+    {
+     "item": "Esterno, C7, T3, T7, T12, L3 e S2 no mesmo plano",
+     "measured": "3,0 mm",
+     "norm": "0 a 5 mm",
+     "ok": true,
+     "refs": []
+    },
+    {
+     "item": "Fúrcula–mamilo em linha reta",
+     "measured": "22,6 cm",
+     "norm": "18 a 24 cm",
+     "ok": true,
+     "note": "o ideal é de 19 a 21,5 cm",
+     "refs": [
+      "Liu"
+     ]
+    },
+    {
+     "item": "Incisura jugular (Manúbrio)",
+     "measured": "19 mm",
+     "norm": "3 a 25 mm",
+     "ok": true,
+     "refs": []
+    }
+   ]
+  },
+  "esterno.xifoide": {
+   "depthMm": 36.4,
+   "level": "T9",
+   "seenFrom": [
+    0.0,
+    0.17,
+    0.98
+   ],
+   "spinous": "T8",
+   "spinousOffMm": 8,
+   "checks": [
+    {
+     "item": "Junção xifoesternal",
+     "measured": "T8–T9; +15 mm do alvo",
+     "norm": "corpo de T9 (±20 mm)",
+     "ok": true,
+     "refs": [
+      "UAMS",
+      "Loyola"
+     ]
+    },
+    {
+     "item": "Ápice do processo xifoide (Processo xifoide)",
+     "measured": "36 mm",
+     "norm": "3 a 40 mm",
+     "ok": true,
+     "refs": []
+    }
+   ]
+  },
+  "vertebra.t1-espinhoso": {
+   "depthMm": 13.7,
+   "level": "T1",
+   "seenFrom": [
+    0.0,
+    0.17,
+    -0.98
+   ],
+   "spinous": "T1",
+   "spinousOffMm": 0,
+   "checks": [
+    {
+     "item": "Processo espinhoso de T1 (Vértebra)",
+     "measured": "14 mm",
+     "norm": "3 a 25 mm",
+     "ok": true,
+     "refs": []
+    }
+   ]
+  },
+  "vertebra.t3-espinhoso": {
+   "depthMm": 11.6,
+   "level": "T3–T4",
+   "seenFrom": [
+    0.0,
+    0.17,
+    -0.98
+   ],
+   "spinous": "T3",
+   "spinousOffMm": 0,
+   "checks": [
+    {
+     "item": "Espinha da escápula",
+     "measured": "processo espinhoso de T2; +24 mm do alvo",
+     "norm": "raiz no processo espinhoso de T3 (±25 mm)",
+     "ok": true,
+     "refs": [
+      "Moore"
+     ]
+    },
+    {
+     "item": "Esterno, C7, T3, T7, T12, L3 e S2 no mesmo plano",
+     "measured": "3,0 mm",
+     "norm": "0 a 5 mm",
+     "ok": true,
+     "refs": []
+    },
+    {
+     "item": "Processo espinhoso de T3 (Vértebra)",
+     "measured": "12 mm",
+     "norm": "3 a 25 mm",
+     "ok": true,
+     "refs": []
+    }
+   ]
+  },
+  "vertebra.t7-espinhoso": {
+   "depthMm": 13.8,
+   "level": "T8–T9",
+   "seenFrom": [
+    0.0,
+    0.17,
+    -0.98
+   ],
+   "spinous": "T7",
+   "spinousOffMm": 0,
+   "checks": [
+    {
+     "item": "Ângulo inferior da escápula",
+     "measured": "processo espinhoso de T7; +1 mm do alvo",
+     "norm": "processo espinhoso de T7, braço ao lado do corpo (±20 mm)",
+     "ok": true,
+     "refs": [
+      "Moore"
+     ]
+    },
+    {
+     "item": "Esterno, C7, T3, T7, T12, L3 e S2 no mesmo plano",
+     "measured": "3,0 mm",
+     "norm": "0 a 5 mm",
+     "ok": true,
+     "refs": []
+    },
+    {
+     "item": "Processo espinhoso de T7 (Vértebra)",
+     "measured": "14 mm",
+     "norm": "3 a 25 mm",
+     "ok": true,
+     "refs": []
+    }
+   ]
+  },
+  "vertebra.t12-espinhoso": {
+   "depthMm": 15.4,
+   "level": "L1",
+   "seenFrom": [
+    0.0,
+    0.17,
+    -0.98
+   ],
+   "spinous": "T12",
+   "spinousOffMm": 0,
+   "checks": [
+    {
+     "item": "Esterno, C7, T3, T7, T12, L3 e S2 no mesmo plano",
+     "measured": "3,0 mm",
+     "norm": "0 a 5 mm",
+     "ok": true,
+     "refs": []
+    },
+    {
+     "item": "Processo espinhoso de T12 (Vértebra)",
+     "measured": "15 mm",
+     "norm": "3 a 25 mm",
+     "ok": true,
+     "refs": []
+    }
+   ]
+  },
+  "costela.1": {
+   "depthMm": 37.8,
+   "level": "T2",
+   "seenFrom": [
+    0.0,
+    0.57,
+    0.82
+   ],
+   "spinous": "T2",
+   "spinousOffMm": -2
+  },
+  "costela.2": {
+   "depthMm": 48.2,
+   "level": "T3",
+   "seenFrom": [
+    -0.38,
+    0.17,
+    0.91
+   ],
+   "spinous": "T3",
+   "spinousOffMm": 14,
+   "checks": [
+    {
+     "item": "Topo da mama na linha hemiclavicular",
+     "measured": "2º espaço intercostal",
+     "norm": "2ª ou 3ª costela",
+     "ok": true,
+     "refs": [
+      "StatPearls"
+     ]
+    }
+   ]
+  },
+  "costela.3": {
+   "depthMm": 64.2,
+   "level": "T4",
+   "seenFrom": [
+    -0.38,
+    0.17,
+    0.91
+   ],
+   "spinous": "T4",
+   "spinousOffMm": 4,
+   "checks": [
+    {
+     "item": "Topo da mama na linha hemiclavicular",
+     "measured": "2º espaço intercostal",
+     "norm": "2ª ou 3ª costela",
+     "ok": true,
+     "refs": [
+      "StatPearls"
+     ]
+    }
+   ]
+  },
+  "costela.4": {
+   "depthMm": 55.4,
+   "level": "T6",
+   "seenFrom": [
+    -0.7,
+    0.17,
+    0.7
+   ],
+   "spinous": "T5",
+   "spinousOffMm": 12,
+   "checks": [
+    {
+     "item": "Mamilo na linha do mamilo",
+     "measured": "5º espaço intercostal",
+     "norm": "4ª costela ao 5º espaço",
+     "ok": true,
+     "refs": [
+      "StatPearls"
+     ]
+    },
+    {
+     "item": "Nervo torácico longo atrás da linha axilar média, 4ª à 8ª costela",
+     "measured": "0,7 cm",
+     "norm": "-0,5 a 3 cm",
+     "ok": true,
+     "refs": [
+      "Toracico-longo"
+     ]
+    }
+   ]
+  },
+  "costela.5": {
+   "depthMm": 41.4,
+   "level": "T7",
+   "seenFrom": [
+    -0.7,
+    0.17,
+    0.7
+   ],
+   "spinous": "T6",
+   "spinousOffMm": 8,
+   "checks": [
+    {
+     "item": "Mamilo na linha do mamilo",
+     "measured": "5º espaço intercostal",
+     "norm": "4ª costela ao 5º espaço",
+     "ok": true,
+     "refs": [
+      "StatPearls"
+     ]
+    },
+    {
+     "item": "Nervo torácico longo atrás da linha axilar média, 4ª à 8ª costela",
+     "measured": "0,7 cm",
+     "norm": "-0,5 a 3 cm",
+     "ok": true,
+     "refs": [
+      "Toracico-longo"
+     ]
+    }
+   ]
+  },
+  "costela.6": {
+   "depthMm": 26.4,
+   "level": "T8–T9",
+   "seenFrom": [
+    -0.91,
+    0.17,
+    0.38
+   ],
+   "spinous": "T7",
+   "spinousOffMm": -2,
+   "checks": [
+    {
+     "item": "Sulco inframamário, ponto mais baixo",
+     "measured": "7ª costela",
+     "norm": "5ª à 7ª costela",
+     "ok": true,
+     "refs": [
+      "Sulco-TC",
+      "Sulco-peitoral"
+     ]
+    },
+    {
+     "item": "Nervo torácico longo atrás da linha axilar média, 4ª à 8ª costela",
+     "measured": "0,7 cm",
+     "norm": "-0,5 a 3 cm",
+     "ok": true,
+     "refs": [
+      "Toracico-longo"
+     ]
+    },
+    {
+     "item": "6ª costela",
+     "measured": "26 mm",
+     "norm": "3 a 40 mm",
+     "ok": true,
+     "refs": []
+    }
+   ]
+  },
+  "costela.7": {
+   "depthMm": 19.3,
+   "level": "T10",
+   "seenFrom": [
+    -0.91,
+    0.17,
+    0.38
+   ],
+   "spinous": "T8",
+   "spinousOffMm": -5,
+   "checks": [
+    {
+     "item": "Sulco inframamário, ponto mais baixo",
+     "measured": "7ª costela",
+     "norm": "5ª à 7ª costela",
+     "ok": true,
+     "refs": [
+      "Sulco-TC",
+      "Sulco-peitoral"
+     ]
+    },
+    {
+     "item": "Nervo torácico longo atrás da linha axilar média, 4ª à 8ª costela",
+     "measured": "0,7 cm",
+     "norm": "-0,5 a 3 cm",
+     "ok": true,
+     "refs": [
+      "Toracico-longo"
+     ]
+    },
+    {
+     "item": "7ª costela",
+     "measured": "19 mm",
+     "norm": "3 a 40 mm",
+     "ok": true,
+     "refs": []
+    }
+   ]
+  },
+  "costela.8": {
+   "depthMm": 23.4,
+   "level": "T11",
+   "seenFrom": [
+    -0.91,
+    0.17,
+    0.38
+   ],
+   "spinous": "T10",
+   "spinousOffMm": 9,
+   "checks": [
+    {
+     "item": "Nervo torácico longo atrás da linha axilar média, 4ª à 8ª costela",
+     "measured": "0,7 cm",
+     "norm": "-0,5 a 3 cm",
+     "ok": true,
+     "refs": [
+      "Toracico-longo"
+     ]
+    },
+    {
+     "item": "8ª costela",
+     "measured": "23 mm",
+     "norm": "3 a 40 mm",
+     "ok": true,
+     "refs": []
+    }
+   ]
+  },
+  "costela.9": {
+   "depthMm": 22.9,
+   "level": "T12",
+   "seenFrom": [
+    -0.91,
+    0.17,
+    -0.38
+   ],
+   "spinous": "T11",
+   "spinousOffMm": -7,
+   "checks": [
+    {
+     "item": "9ª costela",
+     "measured": "23 mm",
+     "norm": "3 a 40 mm",
+     "ok": true,
+     "refs": []
+    }
+   ]
+  },
+  "costela.10": {
+   "depthMm": 22.9,
+   "level": "L1",
+   "seenFrom": [
+    -0.91,
+    0.17,
+    -0.38
+   ],
+   "spinous": "T12",
+   "spinousOffMm": -8,
+   "checks": [
+    {
+     "item": "Ponto mais baixo da margem costal",
+     "measured": "L2; +23 mm do alvo",
+     "norm": "corpo de L3 (±30 mm)",
+     "ok": true,
+     "refs": [
+      "Moore"
+     ]
+    },
+    {
+     "item": "10ª costela",
+     "measured": "23 mm",
+     "norm": "3 a 40 mm",
+     "ok": true,
+     "refs": []
+    }
+   ]
+  },
+  "costela.11": {
+   "depthMm": 33.0,
+   "level": "L2",
+   "seenFrom": [
+    -0.91,
+    0.17,
+    -0.38
+   ],
+   "spinous": "L1",
+   "spinousOffMm": -15
+  },
+  "costela.12": {
+   "depthMm": 37.9,
+   "level": "L2",
+   "seenFrom": [
+    -0.38,
+    0.17,
+    -0.91
+   ],
+   "spinous": "L1",
+   "spinousOffMm": -16
+  },
+  "hilo.grande-dorsal": {
+   "depthMm": 22.8,
+   "level": "T7–T8",
+   "seenFrom": [
+    -0.89,
+    -0.26,
+    -0.37
+   ],
+   "checks": [
+    {
+     "item": "Artéria toracodorsal ao hilo do grande dorsal",
+     "measured": "2,5 mm",
+     "norm": "entra no hilo (0 a 5 mm)",
+     "ok": true,
+     "refs": [
+      "Grande-dorsal"
+     ]
+    },
+    {
+     "item": "Hilo do grande dorsal abaixo da artéria axilar",
+     "measured": "10,9 cm",
+     "norm": "6 a 13 cm",
+     "ok": true,
+     "refs": [
+      "Grande-dorsal"
+     ]
+    },
+    {
+     "item": "Hilo do grande dorsal à borda lateral do músculo",
+     "measured": "3,0 cm",
+     "norm": "1 a 4 cm",
+     "ok": true,
+     "refs": [
+      "Grande-dorsal"
+     ]
+    }
+   ]
+  },
+  "hilo.nervo-toracodorsal": {
+   "depthMm": 17.9,
+   "level": "T8",
+   "seenFrom": [
+    -0.98,
+    0.17,
+    -0.0
+   ],
+   "checks": [
+    {
+     "item": "Nervo toracodorsal ao grande dorsal",
+     "measured": "2,7 mm",
+     "norm": "entra no músculo (0 a 5 mm)",
+     "ok": true,
+     "refs": [
+      "Grande-dorsal"
+     ]
+    }
+   ]
+  },
+  "hilo.peitoral-medial": {
+   "depthMm": 43.9,
+   "level": "T3–T4",
+   "seenFrom": [
+    -0.38,
+    0.17,
+    0.91
+   ]
+  }
+ },
+ "structures": {
+  "breast": [
+   -0.68,
+   -0.26,
+   0.68
+  ],
+  "breast-fat": [
+   -0.38,
+   0.17,
+   0.91
+  ],
+  "breast-ligaments": [
+   -0.7,
+   0.17,
+   0.7
+  ],
+  "nipple-areola": [
+   0.0,
+   0.17,
+   0.98
+  ],
+  "contralateral-breast": [
+   0.38,
+   0.17,
+   0.91
+  ],
+  "latissimus-dorsi": [
+   -0.37,
+   -0.26,
+   -0.89
+  ],
+  "serratus-anterior": [
+   -0.7,
+   0.17,
+   0.7
+  ],
+  "pectoralis-major": [
+   -0.38,
+   0.17,
+   0.91
+  ],
+  "pectoralis-minor": [
+   -0.31,
+   0.57,
+   0.76
+  ],
+  "subclavius": [
+   -0.38,
+   0.17,
+   0.91
+  ],
+  "trapezius": [
+   0.0,
+   0.17,
+   -0.98
+  ],
+  "rhomboids": [
+   0.0,
+   0.17,
+   -0.98
+  ],
+  "levator-scapulae": [
+   -0.82,
+   0.57,
+   -0.0
+  ],
+  "teres-major": [
+   -0.38,
+   0.17,
+   -0.91
+  ],
+  "teres-minor": [
+   -0.38,
+   0.17,
+   -0.91
+  ],
+  "subscapularis": [
+   -0.38,
+   0.17,
+   -0.91
+  ],
+  "infraspinatus": [
+   -0.38,
+   0.17,
+   -0.91
+  ],
+  "supraspinatus": [
+   -0.58,
+   0.57,
+   0.58
+  ],
+  "deltoid": [
+   -0.82,
+   0.57,
+   -0.0
+  ],
+  "coracobrachialis-biceps": [
+   0.0,
+   0.17,
+   0.98
+  ],
+  "triceps": [
+   -0.38,
+   0.17,
+   -0.91
+  ],
+  "neck-muscles": [
+   -0.7,
+   0.17,
+   0.7
+  ],
+  "external-oblique": [
+   -0.7,
+   0.17,
+   0.7
+  ],
+  "internal-oblique": [
+   0.38,
+   0.17,
+   0.91
+  ],
+  "transversus-abdominis": [
+   0.89,
+   -0.26,
+   -0.37
+  ],
+  "rectus-abdominis": [
+   0.7,
+   0.17,
+   0.7
+  ],
+  "serratus-posterior": [
+   0.0,
+   -0.26,
+   -0.97
+  ],
+  "intercostal-muscles": [
+   0.0,
+   -0.26,
+   -0.97
+  ],
+  "contralateral-pectoral": [
+   0.7,
+   0.17,
+   0.7
+  ],
+  "contralateral-superficial-muscles": [
+   0.68,
+   -0.26,
+   -0.68
+  ],
+  "contralateral-deep-muscles": [
+   0.7,
+   0.17,
+   0.7
+  ],
+  "axillary-vessels": [
+   -0.38,
+   0.17,
+   0.91
+  ],
+  "subclavian-vessels": [
+   -0.58,
+   0.57,
+   0.58
+  ],
+  "thoracoacromial-vessels": [
+   -0.31,
+   0.57,
+   0.76
+  ],
+  "lateral-thoracic-vessels": [
+   -0.98,
+   0.17,
+   -0.0
+  ],
+  "subscapular-vessels": [
+   -0.91,
+   0.17,
+   -0.38
+  ],
+  "thoracodorsal-vessels": [
+   -0.91,
+   0.17,
+   -0.38
+  ],
+  "circumflex-humeral-vessels": [
+   -0.7,
+   0.17,
+   0.7
+  ],
+  "brachial-vessels": [
+   0.0,
+   0.17,
+   0.98
+  ],
+  "internal-thoracic-vessels": [
+   0.0,
+   0.57,
+   0.82
+  ],
+  "intercostal-vessels": [
+   0.0,
+   -0.26,
+   0.97
+  ],
+  "scapular-cervical-vessels": [
+   -0.31,
+   0.57,
+   0.76
+  ],
+  "epigastric-vessels": [
+   -0.7,
+   0.17,
+   0.7
+  ],
+  "contralateral-vessels": [
+   0.38,
+   0.17,
+   0.91
+  ],
+  "thoracodorsal-nerve": [
+   0.7,
+   0.17,
+   0.7
+  ],
+  "long-thoracic-nerve": [
+   -0.37,
+   -0.26,
+   0.89
+  ],
+  "pectoral-nerves": [
+   -0.31,
+   0.57,
+   0.76
+  ],
+  "intercostobrachial-nerve": [
+   0.0,
+   -0.26,
+   0.97
+  ],
+  "intercostal-nerves": [
+   0.82,
+   0.57,
+   0.0
+  ],
+  "brachial-plexus": [
+   -0.31,
+   0.57,
+   0.76
+  ],
+  "arm-nerves": [
+   0.0,
+   0.17,
+   0.98
+  ],
+  "contralateral-nerves": [
+   0.0,
+   0.17,
+   0.98
+  ],
+  "axillary-lymph-nodes": [
+   -0.97,
+   -0.26,
+   -0.0
+  ],
+  "chest-wall": [
+   0.0,
+   0.17,
+   -0.98
+  ],
+  "costal-cartilages": [
+   0.0,
+   0.17,
+   0.98
+  ],
+  "axilla": [
+   -0.7,
+   0.17,
+   -0.7
+  ],
+  "forearm-bones": [
+   -0.38,
+   0.17,
+   -0.91
+  ],
+  "iliac-crest": [
+   0.91,
+   0.17,
+   -0.38
+  ]
+ }
+}

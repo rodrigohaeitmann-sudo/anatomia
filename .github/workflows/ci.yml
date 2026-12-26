@@ -27,6 +27,9 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      - name: Check the views
+        run: npm run check:views
+
       - name: Build static site
         run: npm run build
 
@@ -55,7 +58,7 @@ jobs:
           pip install -r scripts/hybrid/requirements.txt
 
       - name: Check the model
-        run: npm run check -- mama habito marcos pele passos poses retalhos
+        run: npm run check -- vistas perguntas historico mama habito marcos vasos fascias pele palpacao desenho passos poses retalhos
 
       - name: Keep the reports
         if: always()

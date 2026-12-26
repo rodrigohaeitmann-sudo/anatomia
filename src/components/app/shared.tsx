@@ -2,14 +2,22 @@
 
 import { useMemo } from "react";
 import { surgicalSpaces } from "@/data/surgicalSpaces";
+import { inkOn } from "@/lib/annotations";
 import { allPacks, packEntry } from "@/lib/catalog";
 import { hybridTorsoModel, modelStructures } from "@/lib/modelConfig";
-import { FREE_PACK, useNotes, useProgress, useSettings, type Note, type TextSize } from "@/lib/store";
+import { learned } from "@/lib/quiz";
+import { optionKinds, questionIds, type OptionKind } from "@/lib/quizQuestions";
+import { FREE_PACK, useNotes, useProgress, useQuizStore, useSettings, type Note, type TextSize } from "@/lib/store";
+import { poseShort } from "@/lib/armPoses";
+import { breastShort, measurementsOf } from "@/lib/breastStates";
+import { stepMeasurements } from "@/lib/mammaplastySteps";
 import { relativeDay } from "@/lib/text";
+import { isLong, VIEW_ROOM, VIEW_SIZES } from "@/lib/textWidth";
 import { Cover } from "@/components/ui/Cover";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Circ, cx, Dots, Lbl, Stat, Switch } from "@/components/ui/kit";
-import { breastShort, breastStats, poseShort } from "./ToolPanels";
+import { StepTimeline } from "./StepTimeline";
+import { breastStats } from "./ToolPanels";
 import type { ToolId, ViewerController } from "./useViewerController";
 
 export const textSizes: Record<TextSize, string> = { s: "text-[13.5px]", m: "text-[14.5px]", l: "text-[16px]" };
@@ -32,6 +40,16 @@ export function useContinue() {
   }, [progress.last, notes]);
 }
 
+/** Questions of a pack (null: of the whole model) and how many were last answered right. */
+export function usePractice(packId: string | null) {
+  const store = useQuizStore();
+  return useMemo(() => {
+    const ids = questionIds(packId ? packEntry(packId)?.pack ?? null : null);
+    const sum = (count: (kind: OptionKind) => number) => optionKinds.reduce((total, kind) => total + count(kind), 0);
+    return { total: sum((kind) => ids[kind].length), known: sum((kind) => learned(kind, ids[kind], store)) };
+  }, [packId, store]);
+}
+
 /** Views seen in a pack and where the user stopped. */
 export function usePackProgress(packId: string) {
   const progress = useProgress();
@@ -51,19 +69,26 @@ export function ViewText({ ctl, clamp, className }: { ctl: ViewerController; cla
   );
 }
 
-/** Previous / title with progress dots / next. */
+/** Previous / title with progress dots / next, and the timeline of an operation; after the last view, the self-assessment of the pack. */
 export function ViewNav({ ctl, className }: { ctl: ViewerController; className?: string }) {
   const count = ctl.pack.views.length;
+  const last = ctl.viewIndex >= count - 1;
   return (
-    <div className={cx("flex items-center gap-2.5 rounded-[22px] border border-line bg-surface p-2 shadow-card", className)}>
-      <Circ icon="chevL" tone="warm" onClick={ctl.prevView} disabled={ctl.viewIndex === 0} label="Vista anterior" />
-      <div className="min-w-0 flex-1 text-center">
-        <div className="truncate text-base font-semibold">{ctl.view.title}</div>
-        <div className="mt-1.5 flex justify-center">
-          <Dots count={count} active={ctl.viewIndex} />
+    <div className={cx("rounded-[22px] border border-line bg-surface p-2 shadow-card", className)}>
+      <div className="flex items-center gap-2.5">
+        <Circ icon="chevL" tone="warm" onClick={ctl.prevView} disabled={ctl.viewIndex === 0} label="Vista anterior" />
+        <div className="min-w-0 flex-1 text-center">
+          <div className={cx("font-semibold", isLong(ctl.view.title, VIEW_SIZES, VIEW_ROOM) ? "line-clamp-2 text-balance text-sm leading-[1.2] [@media(min-width:460px)]:text-base [@media(min-width:460px)]:leading-[1.2]" : "truncate text-base")}>{ctl.view.title}</div>
+          {/* (in an operation the timeline tells how far it is) */}
+          {!ctl.steps && (
+            <div className="mt-1.5 flex justify-center">
+              <Dots count={count} active={ctl.viewIndex} />
+            </div>
+          )}
         </div>
+        <Circ icon={last ? "check" : "chevR"} tone="ink" onClick={last ? () => ctl.openTool("quiz") : ctl.nextView} label={last ? "Autoavaliação do pack" : "Próxima vista"} />
       </div>
-      <Circ icon="chevR" tone="ink" onClick={ctl.nextView} disabled={ctl.viewIndex >= count - 1} label="Próxima vista" />
+      <StepTimeline ctl={ctl} className="mt-1 pr-1" />
     </div>
   );
 }
@@ -73,12 +98,12 @@ export function ViewLegend({ ctl }: { ctl: ViewerController }) {
   if (!ctl.entries.length) return null;
   return (
     <div>
-      <Lbl className="mb-2">Nesta vista</Lbl>
+      <Lbl as="h3" className="mb-2">Nesta vista</Lbl>
       {ctl.entries.map((entry) => {
         const on = ctl.activePin === entry.key;
         return (
           <button key={entry.key} type="button" onClick={() => ctl.pickLegend(entry)} className={cx("flex w-full items-center gap-2.5 border-t border-line-soft py-2 text-left", on && "text-rose-deep")}>
-            <span className="grid h-[22px] w-[22px] shrink-0 place-items-center rounded-full text-[11.5px] font-bold text-on-ink" style={{ background: on ? "#8E5C68" : entry.kind === "label" ? "#221C20" : entry.color }}>
+            <span className="grid h-[22px] w-[22px] shrink-0 place-items-center rounded-full text-[11.5px] font-bold" style={on ? { background: "#8A5864", color: inkOn("#8A5864") } : { background: entry.color, color: inkOn(entry.color) }}>
               {entry.number}
             </span>
             <span className="min-w-0 flex-1 text-[14.5px] font-medium leading-snug">
@@ -92,14 +117,18 @@ export function ViewLegend({ ctl }: { ctl: ViewerController }) {
   );
 }
 
-/** Measurements of the breast in views about its shape (ptosis), as on the model. */
+/** Measurements of the breast in views about its shape (ptosis), as on the model; in those of an operation, before it, and in its result what is expected beside what there was. */
 export function ViewMeasures({ ctl, columns = 2 }: { ctl: ViewerController; columns?: 2 | 4 }) {
   if (!ctl.breastSettled && !ctl.view.breast) return null;
-  const stats = breastStats(ctl.breastSettled);
+  const { surgery } = ctl.view;
+  const result = (surgery?.instant && stepMeasurements(surgery.technique)) || null; // (a reconstruction has none)
+  const before = breastStats(result ? result.before : measurementsOf(ctl.breastSettled));
+  const stats = result ? breastStats(result.after) : before;
   return (
     <div className={cx("grid gap-3 rounded-2xl bg-surface-alt px-4 py-3.5", columns === 4 ? "grid-cols-4" : "grid-cols-2")}>
-      {stats.map((item) => (
-        <Stat key={item.label} label={item.label} value={item.value} unit={item.unit} size={20} />
+      {surgery && <Lbl as="h3" className="col-span-full">{result ? "Resultado esperado" : "Antes da cirurgia"}</Lbl>}
+      {stats.map((item, k) => (
+        <Stat key={item.label} label={item.label} value={item.value} unit={item.unit} note={result ? `antes, ${before[k].value}` : undefined} size={20} />
       ))}
     </div>
   );
@@ -116,9 +145,9 @@ export function ViewDetails({ ctl, showText = true }: { ctl: ViewerController; s
       <ViewMeasures ctl={ctl} />
       {(ctl.view.relations.length > 0 || space) && (
         <div>
-          <Lbl className="mb-2">Relações</Lbl>
+          <Lbl as="h3" className="mb-2">Relações</Lbl>
           <ul className="flex flex-col gap-2">
-            {[...ctl.view.relations, ...(space?.pearls ?? [])].map((item) => (
+            {[...new Set([...ctl.view.relations, ...(space?.pearls ?? [])])].map((item) => (
               <li key={item} className="flex gap-2.5 text-sm leading-[1.45] text-ink-2">
                 <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-rose" />
                 {item}
@@ -129,7 +158,7 @@ export function ViewDetails({ ctl, showText = true }: { ctl: ViewerController; s
       )}
       {!ctl.free && (
         <div>
-          <Lbl className="mb-2">Estruturas nesta vista</Lbl>
+          <Lbl as="h3" className="mb-2">Estruturas nesta vista</Lbl>
           <div className="flex flex-wrap gap-1.5">
             {shown.map((id) => {
               const structure = modelStructures.find((item) => item.id === id);
@@ -148,21 +177,28 @@ export function ViewDetails({ ctl, showText = true }: { ctl: ViewerController; s
   );
 }
 
-type MoreItem = { id: string; icon: IconName; label: string; sub: string; tool?: ToolId; on?: boolean; toggle?: () => void };
+/** `closes`: what it turns on is done on the model, not in the menu */
+type MoreItem = { id: string; icon: IconName; label: string; sub: string; tool?: ToolId; on?: boolean; toggle?: () => void; closes?: boolean };
 
-/** Panels and switches that do not fit the five tools: study layers, dissection, single structures, skin, vessels. */
+/** Panels and switches that do not fit the five tools: palpation, study layers, dissection, single structures, skin, vessels. */
 export function moreItems(ctl: ViewerController): MoreItem[] {
   return [
-    { id: "study", icon: "study", label: "Estudo", sub: "Marcos ósseos, fibras, zonas de perfurantes, régua e autoavaliação", tool: "study" },
+    { id: "palpate", icon: "touch", label: "Palpar", sub: "Toque a pele: osso, marco mais próximo, altura e camadas sob o dedo", on: ctl.study.palpate, toggle: () => ctl.chooseStudy({ ...ctl.study, palpate: !ctl.study.palpate }), closes: true },
+    { id: "study", icon: "study", label: "Estudo", sub: "Régua, desenho na pele, marcos ósseos, fibras, linhas de referência e zonas de perfurantes", tool: "study" },
+    { id: "quiz", icon: "check", label: "Autoavaliação", sub: "Identificar, relacionar, pôr em ordem, palpar e desenhar, com o seu progresso", tool: "quiz" },
     { id: "dissection", icon: "scalpel", label: "Dissecção", sub: "Profundidade, janelas de pele, rebater estruturas e espaços cirúrgicos", tool: "dissection" },
+    { id: "compare", icon: "compare", label: "Comparar", sub: "Antes e depois, duas técnicas ou duas formas da mama lado a lado, com a mesma câmera", tool: "compare" },
+    // (a computer has no camera to walk about with; on a phone whose browser cannot, the panel says which one can)
+    ...(ctl.compact || (ctl.ar.way && ctl.ar.way !== "none") ? [{ id: "ar", icon: "cube", label: "Realidade aumentada", sub: "Pôr o modelo desta vista sobre a mesa, pela câmera do celular", tool: "ar" } satisfies MoreItem] : []),
     { id: "structures", icon: "layers", label: "Estruturas", sub: "Ligar e desligar cada estrutura do modelo", tool: "structures" },
     { id: "skin", icon: "skin", label: "Pele", sub: "Mostrar a pele (nas vistas de lado, sem os braços)", on: Boolean(ctl.visibility.skin), toggle: () => ctl.toggleStructure("skin") },
     { id: "neuro", icon: "vessel", label: "Vasos e nervos", sub: "Acrescentar os feixes neurovasculares à vista", on: ctl.neuro, toggle: ctl.toggleNeuro },
     { id: "focus", icon: "target", label: "Foco cirúrgico", sub: "Destaca as estruturas da vista e esmaece o resto", on: ctl.viewMode === "surgical", toggle: () => ctl.setViewMode(ctl.viewMode === "surgical" ? "anatomical" : "surgical") },
+    { id: "review", icon: "doc", label: "Revisão", sub: "Para especialistas: conferir cada vista e anotar o que corrigir", tool: "review" },
   ];
 }
 
-export function MoreList({ ctl, onTool }: { ctl: ViewerController; onTool: (tool: ToolId) => void }) {
+export function MoreList({ ctl, onTool, onClose }: { ctl: ViewerController; onTool: (tool: ToolId) => void; onClose: () => void }) {
   return (
     <div className="flex flex-col">
       {moreItems(ctl).map((item, index) => (
@@ -176,7 +212,14 @@ export function MoreList({ ctl, onTool }: { ctl: ViewerController; onTool: (tool
                 <div className="text-[15.5px] font-semibold">{item.label}</div>
                 <div className="text-[13px] leading-snug text-muted">{item.sub}</div>
               </div>
-              <Switch on={Boolean(item.on)} onChange={() => item.toggle!()} label={item.label} />
+              <Switch
+                on={Boolean(item.on)}
+                onChange={() => {
+                  item.toggle!();
+                  if (item.closes) onClose();
+                }}
+                label={item.label}
+              />
             </>
           ) : (
             <button type="button" onClick={() => onTool(item.tool!)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
@@ -193,12 +236,34 @@ export function MoreList({ ctl, onTool }: { ctl: ViewerController; onTool: (tool
   );
 }
 
-/** Model description, credits and licences. */
+/** What the app is for, in a line, on the two home screens (the rest is in "Sobre o modelo"). */
+export function PurposeLine({ onOpen }: { onOpen: () => void }) {
+  return (
+    <p className="text-[13.5px] leading-relaxed text-muted">
+      Atlas de anatomia e cirurgia da mama, para estudo e ensino médico. As figuras são de um modelo anatômico, não de pacientes.{" "}
+      <button type="button" onClick={onOpen} className="font-semibold text-ink-2 underline decoration-line underline-offset-4 hover:text-ink">
+        Sobre o modelo
+      </button>
+    </p>
+  );
+}
+
+/** What the app is for, how it is used, model description, credits and licences. */
 export function AboutContent() {
   return (
     <div className="flex flex-col gap-5 text-[14.5px] leading-relaxed text-ink-2">
       <section>
-        <Lbl className="mb-1.5">Como usar</Lbl>
+        <Lbl as="h2" className="mb-1.5">Finalidade</Lbl>
+        <p>
+          Atlas para estudo e ensino da anatomia e da cirurgia da mama, dirigido a quem se forma, ensina ou trabalha em mastologia, cirurgia plástica e áreas próximas: as camadas, os vasos, os nervos e a drenagem, as formas que a mama assume e a sequência das operações.
+        </p>
+        <p className="mt-2">
+          A mama, o tórax e a axila aparecem descobertos porque é sobre a pele que se palpa, se mede e se marca. A pele e as mamas foram segmentadas das imagens de um corpo doado à ciência (Visible Human Project). Nenhuma figura é de paciente, e as operações são
+          reconstruções didáticas feitas sobre esse modelo, com os planos e as medidas de cada técnica.
+        </p>
+      </section>
+      <section>
+        <Lbl as="h2" className="mb-1.5">Como usar</Lbl>
         <ul className="flex list-disc flex-col gap-1 pl-5">
           <li>Arraste para girar, pince ou role para aproximar, dois dedos (ou botão direito) para deslocar.</li>
           <li>Toque numa estrutura para abrir a ficha. Os pinos numerados são os rótulos da vista.</li>
@@ -206,7 +271,7 @@ export function AboutContent() {
         </ul>
       </section>
       <section>
-        <Lbl className="mb-1.5">Modelo</Lbl>
+        <Lbl as="h2" className="mb-1.5">Modelo</Lbl>
         <p>
           Modelo híbrido feminino com {(hybridTorsoModel.totalTriangles / 1e6).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} milhões de triângulos: pele e mamas do Visible Human Female (HRA/NIH); esqueleto, músculos, vasos e nervos do BodyParts3D 4.3 (DBCLS); grande dorsal do
           BodyParts3D 3.0; linfonodos, fáscias, músculos do pescoço e do abdome e alguns nervos do Z-Anatomy. As malhas vêm de exames e atlas publicados. A exceção, marcada como esquemática, são os ramos vasculares e nervosos que entram na mama, o septo
@@ -218,7 +283,7 @@ export function AboutContent() {
         </p>
       </section>
       <section>
-        <Lbl className="mb-1.5">Créditos e licenças</Lbl>
+        <Lbl as="h2" className="mb-1.5">Créditos e licenças</Lbl>
         <ul className="flex list-disc flex-col gap-1 pl-5">
           <li>HRA / NIH Visible Human Female — CC BY 4.0</li>
           <li>BodyParts3D, © The Database Center for Life Science</li>

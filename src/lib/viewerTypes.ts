@@ -4,6 +4,9 @@ export type ViewMode = "anatomical" | "surgical";
 
 export type StructureVisibility = Record<string, boolean>;
 
+/** Structures of the skeleton. */
+export const skeleton = ["axilla", "forearm-bones", "chest-wall", "costal-cartilages", "iliac-crest"];
+
 export type CutScope = "all" | "superficial";
 
 export type CutState = {
@@ -37,13 +40,13 @@ export const dissectionLayers: { label: string; remove: string[] }[] = [
   { label: "Intacto", remove: [] },
   { label: "Sem pele", remove: ["skin", "arm-skin"] },
   {
-    label: "Sem mama e fáscias",
+    label: "Sem mama e fáscias de revestimento",
     remove: ["breast", "breast-fat", "breast-ligaments", "nipple-areola", "contralateral-breast", "pectoral-fascia", "deltoid-fascia", "thoracolumbar-fascia", "abdominal-fascia", "contralateral-fasciae"],
   },
   { label: "Sem músculos superficiais", remove: ["pectoralis-major", "contralateral-pectoral", "trapezius", "latissimus-dorsi", "deltoid", "external-oblique", "contralateral-superficial-muscles"] },
   {
     label: "Sem músculos intermediários",
-    remove: ["pectoralis-minor", "subclavius", "serratus-anterior", "rhomboids", "levator-scapulae", "teres-major", "teres-minor", "infraspinatus", "supraspinatus", "coracobrachialis-biceps", "triceps", "serratus-posterior", "neck-muscles", "rectus-abdominis", "internal-oblique", "contralateral-deep-muscles"],
+    remove: ["clavipectoral-fascia", "pectoralis-minor", "subclavius", "serratus-anterior", "rhomboids", "levator-scapulae", "teres-major", "teres-minor", "infraspinatus", "supraspinatus", "coracobrachialis-biceps", "triceps", "serratus-posterior", "neck-muscles", "rectus-abdominis", "internal-oblique", "contralateral-deep-muscles"],
   },
   { label: "Neurovascular e esqueleto", remove: ["subscapularis", "intercostal-muscles", "transversus-abdominis"] },
 ];
@@ -67,9 +70,19 @@ export type StudyState = {
   /** distance map: colour surfaces by distance (mm) to these structures */
   proximity: string[] | null;
   ruler: boolean;
+  /** the ruler goes along the skin, as a tape does, and not straight through the body */
+  rulerOnSkin: boolean;
+  /** a tap on the skin tells what lies under the finger */
+  palpate: boolean;
 };
 
-export const defaultStudy: StudyState = { landmarks: false, attachments: "selected", fibres: "off", markings: false, zones: [], proximity: null, ruler: false };
+export const defaultStudy: StudyState = { landmarks: false, attachments: "selected", fibres: "off", markings: false, zones: [], proximity: null, ruler: false, rulerOnSkin: true, palpate: false };
 
-/** point: tapped surface point as shown (posed); restPoint: the same point in the anatomical position */
-export type PickInfo = { meshName: string; point: [number, number, number]; restPoint?: [number, number, number] };
+/** A point kept on a mesh by one of its triangles: it stays on the same spot of the tissue when the model changes its shape. */
+export type SkinAnchor = { mesh: string; corners: [number, number, number]; weights: [number, number, number] };
+
+/** An end of the ruler: a spot of the tissue (it follows the shape of the breast and the arm), a landmark, or a place in space. */
+export type RulerEnd = { point: [number, number, number]; anchor?: SkinAnchor; landmark?: string };
+
+/** point: tapped surface point as shown (posed); restPoint: the same point in the anatomical position; anchor: the point on its mesh */
+export type PickInfo = { meshName: string; point: [number, number, number]; restPoint?: [number, number, number]; anchor?: SkinAnchor };
